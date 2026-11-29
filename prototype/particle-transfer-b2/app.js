@@ -34,6 +34,7 @@ function bootEconomy() {
 	const diagnostics = new EconomyDiagnostics(model);
 	const tracked = new TrackedPanel(model, diagnostics);
 	const panel = new EconomyPanel(diagnostics, PANEL_ROWS, () => model.tracker.list);
+	const wealth = new WorkerWealthPanel(model, () => { tracked.refresh(); dirty = true; paint(); });
 	const guide = $('field-guide'), runButton = $('run-button'), runState = $('run-state');
 	const speedSelect = $('speed'), decay = $('price-decay'), derived = $('derived-bid'), suppression = $('stock-suppression'), flow = $('show-flow');
 	const creditBox = $('credit-notes'), redeemButton = $('redeem-notes'), creditMessage = $('credit-message');
@@ -101,7 +102,7 @@ function bootEconomy() {
 
 	// Text panels refresh at 4 Hz while running; when paused only the handler that changed something calls this.
 	function texts() {
-		stats.refresh(model); tracked.refresh(); panel.refresh(); readings();
+		stats.refresh(model); tracked.refresh(); panel.refresh(); wealth.refresh(); readings();
 	}
 
 	function readings() {
@@ -125,8 +126,7 @@ function bootEconomy() {
 				const [gx, gy] = plot.coordsAt(event);
 				const pickedWorker = model.workers.pickNear(gx, gy, 1.8);
 				if (pickedWorker > 0) {
-					model.workers.watch(pickedWorker);
-					tracked.refresh();
+					wealth.watch(pickedWorker);
 				}
 			}
 			pinned = !(pinned && owner === plot && selected === i);
@@ -175,7 +175,7 @@ function bootEconomy() {
 	function toggleRun() { running = !running; syncPlayback(); texts(); }
 
 	function reset() {
-		model.reset(); stats.reset(model); tracked.reset(); syncActors(); clearSelection();
+		model.reset(); stats.reset(model); tracked.reset(); wealth.reset(); syncActors(); clearSelection();
 		accumulator = 0; lastFrame = performance.now();
 		message.textContent = 'Reset · goods and workers run as conserved SoA particles.';
 		texts(); paint();
@@ -248,6 +248,7 @@ function bootEconomy() {
 			return;
 		}
 		const { fill, queued } = model.bank.redeemWorker(w, held);
+		texts(); paint();
 		const susp = model.bank.isSuspended() ? '; reserve empty — credit suspended, issuance refused' : '';
 		creditMessage.textContent = `Redeemed ${fill.toFixed(2)} g of ${held.toFixed(2)} g notes; ${queued.toFixed(2)} g queued${susp}.`;
 	});
@@ -268,6 +269,8 @@ function bootEconomy() {
 		dirty = true;
 	});
 	labBindCopy($('copy-reading'), () => `# cell reading · ${plots[0].resource} · t=${$('sim-time').textContent}\n${readingPlot.tooltip.textContent || 'Hover or pin a cell on either map first.'}`);
+	$('watched-worker').addEventListener('click', () => { wealth.refresh(); dirty = true; paint(); });
+	$('watched-worker').addEventListener('change', () => { wealth.refresh(); dirty = true; paint(); });
 	$('new-map').addEventListener('click', reset);
 	clearButton.addEventListener('click', () => { model.clearTowns(); syncActors(); texts(); paint(); message.textContent = 'Towns removed. Tired workers shelter-rest, forage and found a young town.'; });
 	$('guide-button').addEventListener('click', () => guide.showModal());
@@ -293,6 +296,7 @@ function bootEconomy() {
 	tracked.tick();
 	tracked.refresh();
 	panel.refresh();
+	wealth.refresh();
 	requestAnimationFrame(frame);
 }
 
