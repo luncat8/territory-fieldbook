@@ -265,34 +265,45 @@ class GoodsPool {
 				this.removeAt(p);
 				continue;
 			}
-			this.arriving[p] = 0;
-			const cell = economyIndex(Math.floor(this.x[p]), Math.floor(this.y[p]));
-			const priceField = this.model.pricesAt(k);
-			const ask = this.model.derived ? this.unitPrice(p) : 0;
-			if (this.isBuyer(k, cell)) {
-				const bid = priceField[cell], eps = this.model.money.eps();
-				const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9 && (this.model.money.cashAt(cell) > eps || bid <= 0);
-				if (hasRoom && bid >= ask * (1 - 1e-9)) {
-					this.arriving[p] = 1;
-					this.waitTicks[p] = 0;
-					p++;
-					continue;
-				}
-				if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
-					this.moveParticle(p);
-					p++;
-					continue;
-				}
-				// At a local maximum while underwater: non-perishables hold twice as long before clearing at spot bid.
-				if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-				if (hasRoom && bid > 0 && this.waitTicks[p] >= holdTicks) {
-					this.arriving[p] = 1;
-				}
-				this.hx[p] = 0;
-				this.hy[p] = 0;
+		this.arriving[p] = 0;
+		const cell = economyIndex(Math.floor(this.x[p]), Math.floor(this.y[p]));
+		const priceField = this.model.pricesAt(k);
+		const ask = this.model.derived ? this.unitPrice(p) : 0;
+		if (this.isBuyer(k, cell)) {
+			const bid = priceField[cell], eps = this.model.money.eps();
+			// A facility buyer can take deliveries beyond its cash on input trade credit; towns pay cash only.
+			const claimRoom = this.model.money.inputClaimRoom(cell);
+			const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9
+				&& (this.model.money.cashAt(cell) > eps || bid <= 0 || claimRoom > eps);
+			if (hasRoom && bid >= ask * (1 - 1e-9)) {
+				this.arriving[p] = 1;
+				this.waitTicks[p] = 0;
 				p++;
 				continue;
+			}
+			if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
+				this.moveParticle(p);
+				p++;
+				continue;
+			}
+			// At a local maximum while underwater: non-perishables hold twice as long before clearing at spot bid.
+			if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
+			const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+			if (hasRoom && bid > 0 && this.waitTicks[p] >= holdTicks) {
+				this.arriving[p] = 1;
+			} else if (this.waitTicks[p] >= holdTicks * 2) {
+				// No buyer can pay and no road clears the ask: abandon the shipment where it sits (value to
+				// writtenDown). Stopped cargo that never leaves would fill the pool and wedge every depot
+				// behind it (log 11-29: pool at 2046 particles, 116.9 coal cannot sell).
+				this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
+				this.spoiled[k] += this.amount[p];
+				this.removeAt(p);
+				continue;
+			}
+			this.hx[p] = 0;
+			this.hy[p] = 0;
+			p++;
+			continue;
 			}
 			steering.sampleField(priceField, null, 0, cell, 0);
 			if (steering.grad.bestSlope > 0) this.moveParticle(p);
@@ -352,9 +363,11 @@ class GoodsPool {
 			if (availRoom <= 1e-9) { p++; continue; }
 			const buyerUnitPrice = priceField[cell];
 			const availCash = money.cashAt(cell);
-			if (buyerUnitPrice > 0 && availCash <= money.eps()) { p++; continue; }
+			const claimRoom = money.inputClaimRoom(cell);
+			if (availCash <= money.eps() && claimRoom <= money.eps()) { p++; continue; }
 			const maxByCash = buyerUnitPrice > 0 ? availCash / buyerUnitPrice : this.amount[p];
-			const take = Math.min(this.amount[p], availRoom, maxByCash);
+			const maxByClaim = buyerUnitPrice > 0 ? claimRoom / buyerUnitPrice : 0;
+			const take = Math.min(this.amount[p], availRoom, maxByCash + maxByClaim);
 			const all = take >= this.amount[p] - 1e-11;
 			if (take <= 1e-11 || (!all && stock[cell] > 0 && take < SPAWN_DUST)) { p++; continue; }
 			const share = all ? 1 : take / this.amount[p];
@@ -365,6 +378,10 @@ class GoodsPool {
 			const itemUnitPrice = (facSlice + trSlice) / accepted;
 			const buyerPay = Math.min(availCash, accepted * buyerUnitPrice);
 			const effectiveUnitBid = buyerPay / accepted;
+			// The buyer pays cash/notes for what it can cover and books the shortfall as input trade credit in
+			// favour of the payee owner, settled FIFO by the owner waterfall.
+			const claimPay = accepted * buyerUnitPrice - buyerPay;
+			if (claimPay > money.eps()) money.bookInputDebt(cell, this.payee[p], claimPay);
 			// The buyer pays notes-first; split that note portion across transport and payee so both ledgers
 			// stay exact (dig-site payees never see notes because the default parameters are zero).
 			const notePaid = money.debit(cell, buyerPay);
@@ -385,7 +402,9 @@ class GoodsPool {
 			const origin = this.origin[p];
 			if (this.model.owners.facilityId[origin] === this.originFacility[p]) this.model.earned[origin] += realizedProfit / ECONOMY_DT;
 			stock[cell] += accepted;
-			costBuf[cell] += buyerPay;
+			// Cost basis carries the full economic cost (cash paid plus booked input debt), so goods made from
+			// credited inputs price in the debt and its repayment.
+			costBuf[cell] += buyerPay + claimPay;
 			if (all || this.amount[p] - accepted <= 1e-11) {
 				if (!all && this.amount[p] - accepted > 0) this.spoiled[kind] += this.amount[p] - accepted;
 				this.removeAt(p);
