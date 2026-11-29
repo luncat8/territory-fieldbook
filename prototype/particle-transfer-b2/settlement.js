@@ -3,7 +3,13 @@
 'use strict';
 
 const FOUND_RADIUS = 2;
-const FOUND_REACH = 0.25;
+// Share of the smoothed peak town-field below which a resting worker counts as beyond town reach. The rest/home
+// fields are quality-scaled (workforce.js) and diffuse, so an absolute floor can never separate far cells from
+// near ones: the ambient sits at ~0.2 of the town peak and rises as the town network densifies, which is what
+// eventually shuts founding off. 0.25 sat inside the ambient band and flickered with crowd/tax swings, so the
+// intent ramp (150 ticks) never completed — no town has ever been founded past the initial two.
+const FOUND_REACH = 0.4;
+const FOUND_PEAK_SMOOTH_SECONDS = 60;
 const FOUND_SETTLERS = 3.2;
 const INTENT_SECONDS = 3;
 const FOUND_COOLDOWN_TICKS = 300;
@@ -25,7 +31,10 @@ class Settlements {
 		this.forestCap = new Float64Array(ECONOMY_SIZE);
 		this.gather = new Float64Array(ECONOMY_SIZE);
 		this.cellIntent = new Float64Array(ECONOMY_SIZE);
+		this.wrote = new Uint8Array(MAX_WORKERS);
 		this.intentStep = ECONOMY_DT / INTENT_SECONDS;
+		this.peakSmooth = 1 - Math.exp(-ECONOMY_DT / FOUND_PEAK_SMOOTH_SECONDS);
+		this.fieldPeak = 0;
 		this.regrowShare = 1 - Math.exp(-ECONOMY_DT * FOREST_REGROW);
 		this.buildShare = 1 - Math.exp(-ECONOMY_DT * BUILD_RATE);
 		this.seedForest();
@@ -41,8 +50,10 @@ class Settlements {
 		this.forest.set(this.forestCap);
 		this.gather.fill(0);
 		this.cellIntent.fill(0);
+		this.wrote.fill(0);
 		this.model.land.refresh();
 		this.ticks = this.founded = this.felled = 0;
+		this.wroteCount = 0;
 		this.lastFound = -FOUND_COOLDOWN_TICKS;
 		this.bestSite = -1;
 		this.bestScore = FOUND_SETTLERS;
@@ -75,25 +86,51 @@ class Settlements {
 	step() {
 		const m = this.model, { workers, forage } = m;
 		const open = ++this.ticks - this.lastFound >= FOUND_COOLDOWN_TICKS;
-		if (this.pledged) this.gather.fill(0);
 		this.cellIntent.fill(0);
 		this.bestSite = -1;
 		this.bestScore = FOUND_SETTLERS;
 		this.pledged = false;
+		// Worker removals compact the pool and shift indexes — drop the write latches so no settler is lost.
+		if (workers.count !== this.wroteCount) {
+			this.wroteCount = workers.count;
+			this.wrote.fill(0);
+		}
+		// Peak service coverage any living town offers, smoothed over FOUND_PEAK_SMOOTH_SECONDS: the instantaneous
+		// peak swings with crowd/tax multipliers and the flickering limit broke the 150-tick intent ramp. The
+		// founding test compares local reach against this peak (FOUND_REACH as a share) instead of an absolute
+		// constant: an absolute threshold sits inside the diffused ambient of the rest/home fields, so either
+		// nothing or everywhere qualifies depending on emission scale.
+		let fieldPeak = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (!forage.plotOwner[i] && !m.farms.plotOwner[i]) this.forest[i] += this.regrowShare * (this.forestCap[i] - this.forest[i]);
-			if (m.actors[i] === ECONOMY_TOWN && this.tier[i] < 1) this.growTier(i);
+			if (m.actors[i] === ECONOMY_TOWN) {
+				if (this.tier[i] < 1) this.growTier(i);
+				const reach = m.priceHome[i] + m.priceRest[i];
+				if (reach > fieldPeak) fieldPeak = reach;
+			}
 		}
+		this.fieldPeak = fieldPeak > this.fieldPeak
+			? fieldPeak
+			: this.fieldPeak + (fieldPeak - this.fieldPeak) * this.peakSmooth;
+		const reachLimit = this.fieldPeak > 1e-6 ? FOUND_REACH * this.fieldPeak : FOUND_REACH;
 		for (let w = 0; w < workers.count; w++) {
 			const c = workers.cell[w];
-			const eligible = workers.state[w] === WORKER_STILL && workers.tired[w] > 1e-4 && !m.actors[c];
+			// Resting tired workers pledge wherever they are: the gather grid scores only empty target cells, so a
+			// worker resting on a firm or road cell still counts toward a neighbouring site (plan B2 makes no
+			// empty-cell requirement on the settler — demanding one starved founding of eligible writers).
+			const eligible = workers.state[w] === WORKER_STILL && workers.tired[w] > 1e-4;
 			const reach = m.priceHome[c] + m.priceRest[c];
-			const goal = eligible ? Math.max(0, 1 - reach / FOUND_REACH) : 0;
+			const goal = eligible && reach < reachLimit ? 1 : 0;
 			workers.intent[w] = Math.min(1, Math.max(0, workers.intent[w] + this.intentStep * (2 * goal - 1)));
-			if (workers.intent[w] > this.cellIntent[c]) this.cellIntent[c] = workers.intent[w];
-			if (eligible && workers.intent[w] >= 1 && open) this.pledge(c, workers.amount[w]);
+			// One gather write per rest episode: the grid accumulates distinct settlers until a town is placed
+			// (plan B2); the founding cooldown gates placement, not writing, and the per-tick wipe is gone.
+			if (workers.intent[w] < 1) this.wrote[w] = 0;
+			else if (eligible && !this.wrote[w]) {
+				this.wrote[w] = 1;
+				this.pledge(c, workers.amount[w]);
+			}
 		}
-		if (this.bestSite >= 0) this.foundTown(this.bestSite);
+		if (open && this.bestSite >= 0) this.foundTown(this.bestSite);
 	}
 
 	pledge(i, amount) {
@@ -181,6 +218,9 @@ class Settlements {
 		if (settlers > 0) m.localWealth[c] = wealthSum / settlers;
 		m.rooms[c] = Math.min(this.popCap(c), Math.max(POP_BASE, settlers + 2));
 		this.lastFound = this.ticks;
+		this.gather.fill(0);
+		this.wrote.fill(0);
+		this.wroteCount = workers.count;
 		m.land.refresh();
 		this.founded++;
 	}
