@@ -173,8 +173,13 @@ class ActorOptimizer {
 		}
 		const budgetCap = Math.min(0.85, Math.max(0.42, (inputs.length > 1 ? JOINT_BUDGET_SHARE : 0.82) * (1 + 0.14 * drive))) * outValue * sellRoom;
 		const fit = m.derived && rawSum > budgetCap && rawSum > 0 ? budgetCap / rawSum : 1;
+		// Material bids need cash or input trade credit behind them: a firm with neither cannot settle a
+		// delivery, so its bid would only strand cargo in the pool (log 11-29). Labor bids stay allowed —
+		// unpaid entry wages accrue as claims bounded by the admission ceiling.
+		const payable = m.money.cashAt(i) > m.money.eps() || m.money.inputClaimRoom(i) > m.money.eps();
 		for (let k = 0; k < inputs.length; k++) {
-			this.bidOut[k] = (this.rawOut[k] * fit) / (inputs[k].need * cool);
+			const skipMaterial = !payable && inputs[k].item !== ITEM_LABOR;
+			this.bidOut[k] = skipMaterial ? 0 : (this.rawOut[k] * fit) / (inputs[k].need * cool);
 			if (this.bidOut[k] > this.maxOut[k]) this.bidOut[k] = this.maxOut[k];
 		}
 	}
