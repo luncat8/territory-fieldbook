@@ -276,7 +276,7 @@ class WorkerPool {
 		const quote = opt.entryWage(c);
 		if (quote <= 0) return false;
 		const bill = (m.priceLabor[c] > 0 ? Math.min(quote, m.priceLabor[c]) : quote) * fr;
-		if (m.money.cashAt(c) <= m.money.eps() && m.owners.owedAt(c) > m.money.unitScale() * START_PRICE * 1.5) return false;
+		if (m.money.cashAt(c) <= m.money.eps() && m.owners.owedAt(c) > m.money.claimCeiling()) return false;
 		m.money.payEntryWage(c, w, bill);
 		opt.laborCost[c] += bill;
 		if (bill > 0) this.logEvent(w, EVT_WAGE, bill);
