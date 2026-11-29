@@ -196,6 +196,8 @@ class EconomyDiagnostics {
 		s.defaults = bank.defaults;
 		s.refusals = bank.refusals;
 		s.bonuses = m.money.bonuses;
+		s.firmsClosed = m.founding.closed;
+		s.claimWriteOff = m.founding.claimWriteOff;
 		s.depot = 0;
 		for (const k of GOODS_ITEMS) s.depot += m.goodsPool.spawnBufferTotal(k);
 	}
@@ -220,6 +222,7 @@ class EconomyDiagnostics {
 	// Ask = particle book cost + accrued haulage per unit; a shipment sells only where a buyer's field price clears it.
 	countPrices(s, m) {
 		const P = m.goodsPool;
+		s.poolParticles = P.count;
 		let coalSum = 0, coalMax = 0, coalBest = 0, goodsSum = 0, goodsMax = 0, goodsBest = 0;
 		let foodSum = 0, foodMax = 0, foodBest = 0;
 		let woodSum = 0, woodMax = 0, woodBest = 0;
@@ -337,6 +340,7 @@ class EconomyDiagnostics {
 		if (s.foodFlight > 1 && s.foodAsk > s.foodBestBuyer) out.push(`in-flight food ask ${s.foodAsk.toFixed(3)} g/u > best town bid ${s.foodBestBuyer.toFixed(3)} g/u: ${s.foodFlight.toFixed(1)} food cannot sell`);
 		if (s.firmOwed > s.firmPurse && s.firmOwed > this.model.money.unitScale()) out.push(`owners owe ${s.firmOwed.toFixed(2)} g but hold ${s.firmPurse.toFixed(2)} g (unpaid wage claims ${s.unpaidWages.toFixed(2)} g)`);
 		if (s.defaults) out.push(`${s.defaults} bank loan(s) defaulted: ${s.writtenOff.toFixed(2)} g written off bank equity; borrowers' cash and wage claims are untouched`);
+		if (s.poolParticles >= MAX_GOODS_PARTICLES * 0.9) out.push(`goods pool near cap (${s.poolParticles}/${MAX_GOODS_PARTICLES}): stopped shipments wedge depots and production spoils at emit`);
 		if (Math.abs(s.goldError) > Math.max(1e-9, s.goldTotal * 1e-8)) out.push(`gold ledger off by ${s.goldError.toExponential(2)} g: initial + mined must equal every bucket`);
 		if (s.noteSuspended) out.push(`credit suspended: reserve empty with ${s.noteOut.toFixed(2)} g of notes outstanding and ${s.noteQueue.toFixed(2)} g queued for redemption — issuance is refused until gold returns`);
 		if (s.bazaarEmpty) out.push(`${s.bazaarEmpty} town bazaar(s) are empty while populated: food bids go dead until a farm delivers`);
@@ -458,7 +462,7 @@ class EconomyDiagnostics {
 			`wallet_share=${f(s.walletShare * 100, 1)}% wallet_mean=${f(s.walletMean, 4)} wallet_median=${f(s.walletMedian, 4)} wallet_max=${f(s.walletMax)} broke_workers=${s.walletBroke} firm_owed=${f(s.firmOwed)} unpaid_wage_claims=${f(s.unpaidWages)}`,
 			`notes_out=${f(s.noteOut)} notes_held=${f(s.noteHeld)} notes_queued=${f(s.noteQueue)} credit=${s.creditState}${s.noteSuspended ? ' (suspended)' : ''} consent=${s.consentMode} transport_preset=${s.transportPreset} currencies=${s.currencies} note_issued=${f(s.noteIssued)} note_retired=${f(s.noteRetired)}`,
 			'## owners & bank',
-			`owners=${s.owners} debt=${f(s.debt)} lent=${f(s.lent)} repaid=${f(s.repaid)} interest=${f(s.interest)} gold_interest=${f(s.goldInterest)} note_interest=${f(s.noteInterest)} written_off=${f(s.writtenOff)} written_down=${f(s.writtenDown)} loans=${s.loans} cleared=${s.cleared} defaults=${s.defaults} refusals=${s.refusals} bank_capital=${f(s.bankCapital)} bank_equity=${f(s.bankEquity)} bonuses=${f(s.bonuses)} depot=${f(s.depot)}`,
+			`owners=${s.owners} debt=${f(s.debt)} lent=${f(s.lent)} repaid=${f(s.repaid)} interest=${f(s.interest)} gold_interest=${f(s.goldInterest)} note_interest=${f(s.noteInterest)} written_off=${f(s.writtenOff)} written_down=${f(s.writtenDown)} loans=${s.loans} cleared=${s.cleared} defaults=${s.defaults} refusals=${s.refusals} bank_capital=${f(s.bankCapital)} bank_equity=${f(s.bankEquity)} bonuses=${f(s.bonuses)} depot=${f(s.depot)} firms_closed=${s.firmsClosed} claim_writeoff=${f(s.claimWriteOff)}`,
 			this.ownerRows(),
 			'## wages & taxes',
 			`wage_field_at_firms=${f(s.wageAtFirms, 4)} wage_field_max=${f(s.wageFieldMax, 4)} entry_wage_per_worker=${f(s.entryWage, 4)} pay_per_labor_unit=${f(s.payPerLabor, 4)}`,
