@@ -1,5 +1,7 @@
-// Owns: the free-workforce idle grid, resource deposit mask, construction sites, worker-owner selection and firm founding without minted gold.
-// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founder build work and reference owners.
+// Owns: the free-workforce idle grid, resource deposit mask, construction sites, worker-owner selection, firm founding
+// with staked financing and insolvency closure.
+// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founder stakes and
+// build work, closure of insolvent firms and reference owners.
 'use strict';
 
 const FIRM_SCAN_TICKS = 150;
@@ -11,6 +13,9 @@ const FIRM_BUILD_WORK = 1.0;
 const FOUNDER_BUILD_RATE = 0.45;
 const SAWMILL_SPACING = 12;
 const FARM_SPACING = 22;
+const FACTORY_SPACING = 8;
+const FOUNDER_STAKE_SHIFTS = 2;
+const FIRM_FAIL_SECONDS = 45;
 
 class FirmFounding {
 	constructor(model) {
@@ -19,6 +24,10 @@ class FirmFounding {
 		this.idle = new Float64Array(ECONOMY_SIZE);
 		this.building = new Uint8Array(ECONOMY_SIZE);
 		this.buildProgress = new Float64Array(ECONOMY_SIZE);
+		this.failTicks = new Uint16Array(ECONOMY_SIZE);
+		this.reach = new Uint8Array(ECONOMY_SIZE);
+		this.closed = 0;
+		this.claimWriteOff = 0;
 		this.seedDeposits();
 	}
 
@@ -34,15 +43,11 @@ class FirmFounding {
 		this.idle.fill(0);
 		this.building.fill(0);
 		this.buildProgress.fill(0);
+		this.failTicks.fill(0);
+		this.closed = this.claimWriteOff = 0;
 		this.ticks = this.founded = this.completed = 0;
-		this.seed = 977;
 		this.lastFound = -FIRM_COOLDOWN_TICKS;
 		this.hadIdle = false;
-	}
-
-	random(n) {
-		this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
-		return Math.floor(this.seed / 4294967296 * n);
 	}
 
 	hasProject(workerId, workerCell = -1) {
@@ -67,13 +72,13 @@ class FirmFounding {
 			&& Math.abs(torusDelta(Math.floor(wc / ECONOMY_WIDTH) - sy, ECONOMY_HEIGHT)) <= FIRM_SEARCH_RADIUS;
 	}
 
-	// A random free (still, rested) worker within reach of the site; else the nearest local worker; else -1.
+	// The wealthiest free (still, rested) worker within reach becomes the founder; with stakes, capital access is
+	// the binding constraint. Falls back to the nearest worker so passing traffic can still seed a site.
 	pickFounder(cell) {
 		const { workers } = this.model;
 		const sx = cell % ECONOMY_WIDTH, sy = Math.floor(cell / ECONOMY_WIDTH);
-		let free = 0, nearest = -1, nearestD = Infinity;
+		let best = -1, bestMoney = 0, nearest = -1, nearestD = Infinity;
 		for (let w = 0; w < workers.count; w++) {
-			if (this.isFreeNear(w, sx, sy)) free++;
 			const wc = workers.cell[w];
 			const dx = Math.abs(torusDelta(wc % ECONOMY_WIDTH - sx, ECONOMY_WIDTH));
 			const dy = Math.abs(torusDelta(Math.floor(wc / ECONOMY_WIDTH) - sy, ECONOMY_HEIGHT));
@@ -81,14 +86,26 @@ class FirmFounding {
 				nearestD = dx + dy;
 				nearest = w;
 			}
-		}
-		if (!free) return nearest;
-		let pick = this.random(free);
-		for (let w = 0; w < workers.count; w++) {
 			if (!this.isFreeNear(w, sx, sy)) continue;
-			if (pick-- === 0) return w;
+			const money = workers.gold[w] + workers.notes[w];
+			if (money > bestMoney) { bestMoney = money; best = w; }
 		}
-		return nearest;
+		return best >= 0 ? best : nearest;
+	}
+
+	// Worker founding stakes real working capital: the founder pays FOUNDER_STAKE_SHIFTS prepaid shifts in from
+	// his own wallet, so a new firm never lives on wage claims no revenue can cover (log 11-29 gridlock: 515 g
+	// of unpaid claims from zero-stake firms). In a moneyless world the stake is zero and sweat equity suffices.
+	stakedFounder(cell) {
+		const m = this.model, workers = m.workers;
+		const stake = FOUNDER_STAKE_SHIFTS * Math.max(Math.min(m.optimizer.entryWage(cell), m.priceLabor[cell]), 0);
+		const w = this.pickFounder(cell);
+		if (w < 0 || workers.gold[w] + workers.notes[w] < stake) return -1;
+		const id = workers.id[w];
+		const o = m.owners.ownerOfWorker(id) || m.owners.create(id);
+		if (stake > 0 && m.owners.invest(o, stake) <= 0) return -1;
+		m.owners.attach(cell, o);
+		return o;
 	}
 
 	// Worker-owner founding (plan M.1a): no paid initiation and an empty purse; a founder who already owns
@@ -128,6 +145,7 @@ class FirmFounding {
 		const m = this.model, { workers } = m;
 		this.ticks++;
 		this.stepConstruction();
+		this.stepFailure();
 		if (this.hadIdle) this.idle.fill(0);
 		this.hadIdle = false;
 		let bestAnchor = -1, bestCount = FIRM_FOUNDERS - 1e-6;
@@ -185,6 +203,40 @@ class FirmFounding {
 		}
 	}
 
+	// Insolvency exit: a firm with no staff that owes unpaid wages while holding no cash can neither hire nor
+	// produce — it only blocks the cell and spams the bank for loans (log 11-29: 17k refusals, 51 defaults).
+	// After a sustained window the site closes; claims of a fully closed owner are liabilities with no gold
+	// behind them and are written off with the account.
+	stepFailure() {
+		const m = this.model, eps = m.money.eps();
+		const failTicks = Math.round(FIRM_FAIL_SECONDS / ECONOMY_DT);
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			const a = m.actors[i];
+			if (!a || a === ECONOMY_TOWN || a === ECONOMY_GARDEN || a === ECONOMY_FARM) continue;
+			if (this.building[i]) { this.failTicks[i] = 0; continue; }
+			const o = m.owners.ownerAt(i);
+			const dead = o && m.shiftCount[i] + m.poolCount[i] <= 0
+				&& m.owners.cash[o] + m.owners.notes[o] <= eps && m.owners.owed[o] > eps;
+			if (!dead) { this.failTicks[i] = 0; continue; }
+			if (++this.failTicks[i] < failTicks) continue;
+			this.closeFirm(i, o);
+		}
+	}
+
+	closeFirm(i, o) {
+		const m = this.model;
+		this.failTicks[i] = 0;
+		this.closed++;
+		if (m.owners.facilities[o] === 1) {
+			this.claimWriteOff += m.owners.owed[o];
+			for (let k = 0; k < m.money.claimCount;) {
+				if (m.money.claimOwner[k] === o) m.money.dropClaim(k); else k++;
+			}
+			m.owners.owed[o] = 0;
+		}
+		m.setActor(i, 0);
+	}
+
 	hasNear(cell, kind, radius) {
 		const { actors } = this.model;
 		const cx = cell % ECONOMY_WIDTH, cy = Math.floor(cell / ECONOMY_WIDTH);
@@ -198,8 +250,25 @@ class FirmFounding {
 	}
 
 	scanAndFound(anchor) {
-		const m = this.model, { actors, land, forage } = m;
+		const m = this.model, { actors, land, forage, workers } = m;
 		const ax = anchor % ECONOMY_WIDTH, ay = Math.floor(anchor / ECONOMY_WIDTH);
+		// A firm needs a real founder within walking reach: stamp the cells any rested idle worker could start from,
+		// so the siting scan never picks a corner candidate that would found with a phantom owner (and never finish).
+		const reach = this.reach;
+		reach.fill(0);
+		for (let w = 0; w < workers.count; w++) {
+			if (workers.state[w] !== WORKER_STILL || workers.tired[w] > 1e-6) continue;
+			const wc = workers.cell[w], wx = wc % ECONOMY_WIDTH, wy = Math.floor(wc / ECONOMY_WIDTH);
+			for (let y = wy - FIRM_SEARCH_RADIUS, yEnd = wy + FIRM_SEARCH_RADIUS; y <= yEnd; y++) {
+				const sy = MAP_WRAP ? wrapY(y) : y;
+				if (sy < 0 || sy >= ECONOMY_HEIGHT) continue;
+				for (let x = wx - FIRM_SEARCH_RADIUS, xEnd = wx + FIRM_SEARCH_RADIUS; x <= xEnd; x++) {
+					const sx = MAP_WRAP ? wrapX(x) : x;
+					if (sx < 0 || sx >= ECONOMY_WIDTH) continue;
+					reach[economyIndex(sx, sy)] = 1;
+				}
+			}
+		}
 		const wageRef = Math.max(m.priceLabor[anchor], m.workers.meanGold() * WORK_RATE * 0.1);
 		let bestCell = -1, bestKind = 0, bestValue = wageRef * WORK_RATE * 0.2;
 		for (let y = ay - FIRM_SEARCH_RADIUS, yEnd = ay + FIRM_SEARCH_RADIUS; y <= yEnd; y++) {
@@ -211,6 +280,7 @@ class FirmFounding {
 				const i = economyIndex(wx, wy);
 				if (actors[i] || land.terrain[i] === TERRAIN_WATER || forage.plotOwner[i] || m.farms.plotOwner[i]) continue;
 				if (land.claim[i] > 0.72) continue;
+				if (!reach[i]) continue;
 				const farmYield = FARM_YIELD * Math.min(1, Math.max(0.4, m.farms.quality(i) * 1.6));
 				const farmGate = Math.max(m.priceLabor[i] * WORK_RATE * FARM_SEASON_SECONDS / farmYield, wageRef * 0.15);
 				if (m.priceFood[i] > farmGate && m.farms.canSite(i) && !this.hasNear(i, ECONOMY_FARM, FARM_SPACING)) {
@@ -221,7 +291,7 @@ class FirmFounding {
 					const mineVal = (m.priceCoal[i] - m.priceLabor[i] * MINE_LABOR * 0.5) * SOURCE_RATE;
 					if (mineVal > bestValue) { bestValue = mineVal; bestCell = i; bestKind = ECONOMY_MINE; }
 				}
-				if (m.priceCoal[i] > 0 && m.priceGoods[i] > m.priceCoal[i] * 1.15) {
+				if (m.priceCoal[i] > 0 && m.priceGoods[i] > m.priceCoal[i] * 1.15 && !this.hasNear(i, ECONOMY_FACTORY, FACTORY_SPACING)) {
 					const facVal = (m.priceGoods[i] * FACTORY_YIELD - m.priceCoal[i] * 1.05 - m.priceLabor[i] * FACTORY_LABOR * FACTORY_YIELD * 0.5) * FACTORY_RATE;
 					if (facVal > bestValue) { bestValue = facVal; bestCell = i; bestKind = ECONOMY_FACTORY; }
 				}
@@ -233,11 +303,12 @@ class FirmFounding {
 		}
 		if (bestCell < 0) return;
 		actors[bestCell] = bestKind;
+		const o = this.stakedFounder(bestCell);
+		if (o < 0) { actors[bestCell] = 0; return; }
 		m.scale[bestCell] = 0.7;
 		m.workLoad[bestCell] = m.profit[bestCell] = 0;
 		this.building[bestCell] = 1;
 		this.buildProgress[bestCell] = 0;
-		this.assignOwner(bestCell);
 		if (bestKind === ECONOMY_FARM) m.farms.init(bestCell);
 		this.lastFound = this.ticks;
 		this.founded++;
