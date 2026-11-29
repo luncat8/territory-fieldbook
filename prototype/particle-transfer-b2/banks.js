@@ -92,6 +92,12 @@ class GoldBank {
 	request(o, costRate) {
 		const now = this.model.ticks * ECONOMY_DT, eps = this.eps();
 		if (this.defaulted[o] || this.principal[o] > eps || now < this.retryAt[o]) return 0;
+		// Claims outrank loans in the owner waterfall, so a borrower at the claim ceiling pays every cent of a
+		// new loan into old claims and defaults anyway — lending it only burns bank equity (log 11-29).
+		if (this.model.owners.owed[o] > this.model.money.claimCeiling()) {
+			this.retryAt[o] = now + LOAN_RETRY_SECONDS;
+			return 0;
+		}
 		if (this.isSuspended()) {
 			if (now >= this.refusalCool[o]) {
 				this.refusals++;
