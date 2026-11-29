@@ -21,7 +21,8 @@ class GoldMoney {
 		this.notePurse = model.currencies ? model.currencies.townNotes[0] : new Float64Array(ECONOMY_SIZE);
 		this.noteTransport = 0;
 		this.noteCustody = 0;
-		// SoA FIFO of unpaid entry wages: debt belongs to the owner and the original hire, even after either moves on.
+		// SoA FIFO of unpaid claims: wage debt belongs to the owner and the original hire, input debt to the payee
+	// owner (negative worker ref), even after either moves on.
 		this.claimOwner = new Int32Array(WAGE_CLAIM_CAP);
 		this.claimWorkerId = new Int32Array(WAGE_CLAIM_CAP);
 		this.claimAmount = new Float64Array(WAGE_CLAIM_CAP);
@@ -236,21 +237,44 @@ class GoldMoney {
 		const owed = bill - paid;
 		if (owed > eps) {
 			owners.owed[o] += owed;
-			this.addWageClaim(o, m.workers.id[workerIdx], owed);
+			this.addClaim(o, m.workers.id[workerIdx], owed);
 		}
 		return paid;
 	}
 
-	addWageClaim(o, workerId, amount) {
+	// Total unpaid claims a single facility may carry (wages and input debt share one seniority waterfall).
+	claimCeiling() {
+		return this.unitScale() * START_PRICE * 1.5;
+	}
+
+	// Input trade credit room: how much more a facility buyer may admit beyond its cash. Towns stay cash-only.
+	inputClaimRoom(cell) {
+		if (this.isTown(cell)) return 0;
+		const o = this.model.owners.ownerAt(cell);
+		if (!o) return 0;
+		return Math.max(0, this.claimCeiling() - this.model.owners.owedAt(cell));
+	}
+
+	// A facility buyer that took deliveries beyond its cash books the shortfall as a claim in favour of the
+	// payee owner; the owner waterfall settles it FIFO from revenue like wage claims.
+	bookInputDebt(cell, payeeOwner, amount) {
+		const o = this.model.owners.ownerAt(cell);
+		if (!o || amount <= 0 || payeeOwner === o) return 0;
+		this.model.owners.owed[o] += amount;
+		this.addClaim(o, -payeeOwner, amount);
+		return amount;
+	}
+
+	addClaim(o, creditorRef, amount) {
 		for (let k = 0; k < this.claimCount; k++) {
-			if (this.claimOwner[k] !== o || this.claimWorkerId[k] !== workerId) continue;
+			if (this.claimOwner[k] !== o || this.claimWorkerId[k] !== creditorRef) continue;
 			this.claimAmount[k] += amount;
 			return;
 		}
 		if (this.claimCount >= this.claimCap) this.growClaims();
 		const k = this.claimCount++;
 		this.claimOwner[k] = o;
-		this.claimWorkerId[k] = workerId;
+		this.claimWorkerId[k] = creditorRef;
 		this.claimAmount[k] = amount;
 	}
 
@@ -260,7 +284,8 @@ class GoldMoney {
 		return total;
 	}
 
-	// Pays an owner's wage claims FIFO (notes-first, then gold) to the original hires; dead workers' shares go to custody.
+	// Pays an owner's claims FIFO (notes-first, then gold): wage claims credit the original hires, input-debt
+	// claims reimburse the payee owner; dead workers' shares and erased payees go to custody.
 	payWageClaims(o, goldBudget, noteBudget = 0) {
 		const workers = this.model.workers, eps = this.eps() * 1e-3;
 		let goldLeft = goldBudget, noteLeft = noteBudget;
@@ -269,14 +294,19 @@ class GoldMoney {
 			const pay = Math.min(goldLeft + noteLeft, this.claimAmount[k]);
 			const notePay = Math.min(pay, noteLeft);
 			const goldPay = pay - notePay;
-			const w = workers.indexOfId(this.claimWorkerId[k]);
-			if (w >= 0) {
-				workers.notes[w] += notePay;
-				workers.gold[w] += goldPay;
-				if (goldPay > 0) this.model.tracker.income(w, goldPay, workers.cell[w]);
+			const ref = this.claimWorkerId[k];
+			if (ref >= 0) {
+				const w = workers.indexOfId(ref);
+				if (w >= 0) {
+					workers.notes[w] += notePay;
+					workers.gold[w] += goldPay;
+					if (goldPay > 0) this.model.tracker.income(w, goldPay, workers.cell[w]);
+				} else {
+					this.noteCustody += notePay;
+					this.custody += goldPay;
+				}
 			} else {
-				this.noteCustody += notePay;
-				this.custody += goldPay;
+				this.creditOwner(-ref, goldPay, notePay);
 			}
 			this.claimAmount[k] -= pay;
 			noteLeft -= notePay;
