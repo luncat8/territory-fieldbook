@@ -173,6 +173,9 @@ class EconomyDiagnostics {
 		s.noteIssued = m.bank.noteIssued;
 		s.noteRetired = m.bank.noteRetired;
 		s.creditState = m.creditOn ? (m.creditStop ? 'stopped' : 'active') : 'off';
+		s.consentMode = m.currencies && m.currencies.consentMode === CONSENT_SELECTIVE ? 'selective' : 'all';
+		s.transportPreset = m.money.transportPreset;
+		s.currencies = m.currencies ? m.currencies.count : 1;
 	}
 
 	countOwners(s, m) {
@@ -184,7 +187,10 @@ class EconomyDiagnostics {
 		s.lent = bank.lent;
 		s.repaid = bank.repaid;
 		s.interest = bank.interest;
+		s.goldInterest = bank.goldInterest;
+		s.noteInterest = bank.noteInterest;
 		s.writtenOff = bank.writtenOff;
+		s.writtenDown = m.goodsPool.totalWrittenDown();
 		s.loans = bank.loans;
 		s.cleared = bank.cleared;
 		s.defaults = bank.defaults;
@@ -450,9 +456,9 @@ class EconomyDiagnostics {
 			'## gold',
 			`total=${f(s.goldTotal)} initial=${f(s.initial)} mined=${f(s.mined)} error=${s.goldError.toExponential(1)} town_purse=${f(s.townPurse)} owner_cash=${f(s.firmPurse)} bank_reserve=${f(s.bankReserve)} transport=${f(s.transport)} custody=${f(s.custody)} wallets=${f(s.wallets)}`,
 			`wallet_share=${f(s.walletShare * 100, 1)}% wallet_mean=${f(s.walletMean, 4)} wallet_median=${f(s.walletMedian, 4)} wallet_max=${f(s.walletMax)} broke_workers=${s.walletBroke} firm_owed=${f(s.firmOwed)} unpaid_wage_claims=${f(s.unpaidWages)}`,
-			`notes_out=${f(s.noteOut)} notes_held=${f(s.noteHeld)} notes_queued=${f(s.noteQueue)} credit=${s.creditState}${s.noteSuspended ? ' (suspended)' : ''} note_issued=${f(s.noteIssued)} note_retired=${f(s.noteRetired)}`,
+			`notes_out=${f(s.noteOut)} notes_held=${f(s.noteHeld)} notes_queued=${f(s.noteQueue)} credit=${s.creditState}${s.noteSuspended ? ' (suspended)' : ''} consent=${s.consentMode} transport_preset=${s.transportPreset} currencies=${s.currencies} note_issued=${f(s.noteIssued)} note_retired=${f(s.noteRetired)}`,
 			'## owners & bank',
-			`owners=${s.owners} debt=${f(s.debt)} lent=${f(s.lent)} repaid=${f(s.repaid)} interest=${f(s.interest)} written_off=${f(s.writtenOff)} loans=${s.loans} cleared=${s.cleared} defaults=${s.defaults} refusals=${s.refusals} bank_capital=${f(s.bankCapital)} bank_equity=${f(s.bankEquity)} bonuses=${f(s.bonuses)} depot=${f(s.depot)}`,
+			`owners=${s.owners} debt=${f(s.debt)} lent=${f(s.lent)} repaid=${f(s.repaid)} interest=${f(s.interest)} gold_interest=${f(s.goldInterest)} note_interest=${f(s.noteInterest)} written_off=${f(s.writtenOff)} written_down=${f(s.writtenDown)} loans=${s.loans} cleared=${s.cleared} defaults=${s.defaults} refusals=${s.refusals} bank_capital=${f(s.bankCapital)} bank_equity=${f(s.bankEquity)} bonuses=${f(s.bonuses)} depot=${f(s.depot)}`,
 			this.ownerRows(),
 			'## wages & taxes',
 			`wage_field_at_firms=${f(s.wageAtFirms, 4)} wage_field_max=${f(s.wageFieldMax, 4)} entry_wage_per_worker=${f(s.entryWage, 4)} pay_per_labor_unit=${f(s.payPerLabor, 4)}`,
@@ -502,9 +508,9 @@ const PANEL_ROWS = [
 	['Owners & bank', [
 		['Owners · debt', s => `${s.owners} · ${s.debt.toFixed(2)} g`],
 		['Lent · repaid', s => `${s.lent.toFixed(2)} · ${s.repaid.toFixed(2)} g`],
-		['Interest earned', s => `${s.interest.toFixed(3)} g`],
+		['Interest (g · n)', s => `${s.goldInterest.toFixed(3)} · ${s.noteInterest.toFixed(3)} g`],
 		['Loans · repaid · defaults', s => `${s.loans} · ${s.cleared} · ${s.defaults}`, s => s.defaults > 0],
-		['Written off', s => `${s.writtenOff.toFixed(2)} g`, s => s.writtenOff > 0],
+		['Written off · inv down', s => `${s.writtenOff.toFixed(2)} · ${s.writtenDown.toFixed(2)} g`, s => s.writtenOff > 0],
 		['Refused requests', s => `${s.refusals}`],
 		['Bank capital · equity', s => `${s.bankCapital.toFixed(1)} · ${s.bankEquity.toFixed(1)} g`],
 		['Earned-work bonuses', s => `${s.bonuses.toFixed(2)} g`],

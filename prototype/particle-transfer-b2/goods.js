@@ -44,6 +44,7 @@ class GoodsPool {
 		this.room = new Float64Array(ECONOMY_SIZE);
 		this.accept = new Float64Array(ECONOMY_SIZE);
 		this.spoiled = new Float64Array(6);
+		this.writtenDown = new Float64Array(6);
 		this.spoilShare = [0, 1 - Math.exp(-ECONOMY_DT * SPOIL_GOODS), 0, 0, 1 - Math.exp(-ECONOMY_DT * 0.012), 0];
 		this.queueBlend = 1 - Math.exp(-ECONOMY_DT * 3);
 		this.maxProfitError = 0;
@@ -63,11 +64,18 @@ class GoodsPool {
 			this.sellFloor[k].fill(0);
 			this.buyerQueue[k].fill(0);
 			this.spoiled[k] = 0;
+			this.writtenDown[k] = 0;
 		}
 		this.looseWood.fill(0);
 		this.maxProfitError = 0;
 		this.arrivals = 0;
 		this.underwaterLosses = 0;
+	}
+
+	totalWrittenDown() {
+		let sum = 0;
+		for (const k of GOODS_ITEMS) sum += this.writtenDown[k];
+		return sum;
 	}
 
 	produce(kind, cell, made, cost) {
@@ -190,7 +198,11 @@ class GoodsPool {
 						if (to >= 0 && price[to] > best) best = price[to];
 					}
 					const over = unitCost - Math.min(unitCost, best);
-					if (over > 0) sCost[i] = Math.max(0, sCost[i] - over * relax * avail);
+					if (over > 0) {
+						const drop = Math.min(sCost[i], over * relax * avail);
+						sCost[i] -= drop;
+						this.writtenDown[k] += drop;
+					}
 					continue;
 				}
 				const share = Math.min(1, batch / avail);
@@ -365,7 +377,10 @@ class GoodsPool {
 			const identityProfit = accepted * (effectiveUnitBid - itemUnitPrice);
 			const err = Math.abs(realizedProfit - identityProfit);
 			if (err > this.maxProfitError) this.maxProfitError = err;
-			if (realizedProfit < -Math.max(money.eps(), accepted * itemUnitPrice * 1e-9)) this.underwaterLosses++;
+			if (realizedProfit < -Math.max(money.eps(), accepted * itemUnitPrice * 1e-9)) {
+				this.underwaterLosses++;
+				this.writtenDown[kind] += -realizedProfit;
+			}
 			this.arrivals++;
 			const origin = this.origin[p];
 			if (this.model.owners.facilityId[origin] === this.originFacility[p]) this.model.earned[origin] += realizedProfit / ECONOMY_DT;

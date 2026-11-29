@@ -171,18 +171,24 @@ the next job — same `id`, same `amount` throughout.
   shrink slowly only when long vacant or broke.
 - Town rules never create or remove workers, change their wallets except through explicit purchases, or
   relocate them. Empty rooms, comfort, taxes and town wealth affect services, not headcount.
-- Rest fee derives in derived mode from observed worker wallet wealth (`REST_WALLET_SHARE = 0.24` of local wallet
-  average) with no permanent nominal `BASE_REST_FEE` floor; excess town purse above operating reserve
-  (`max(4, pop) · 1.5 · refRestFee`) rebates to resting workers so towns circulate rather than sterilize gold.
-- Bazaar food target `max(2, demandPop · 0.5)`; bids cool with stock, incoming queues and available gold.
+- Rest fee derives in derived mode from observed worker money wealth (`REST_WALLET_SHARE = 0.24` of mean worker
+  gold + notes, with a credit-discovery floor before the first loan at `0 g/worker`) and no permanent nominal
+  `BASE_REST_FEE` floor; towns spend their purses on comfort goods and bazaar food without town-to-worker cash
+  rebates. Under selective town consent (`CONSENT_SELECTIVE`), Cheap/Med towns accept unsuspended notes while
+  Rich towns demand gold, triggering endogenous par redemption at the bank window.
+- Bazaar food target `max(2, demandPop · 0.5)`; bids cool with stock, incoming queues and spendable town money.
   Rations cost `max(0.18 · restTax, delivered food cost · 1.15)` per unit in derived mode (`0.45` legacy). Sales
   remove food cost basis proportionally.
-- Gold: the scenario's starting gold is the only non-mined gold; placement, founding, erase and reset mint
-  nothing. Splitting shares wallets; the gold mine is the only source. Holdings: town purses, owner cash, bank
-  reserve, transport account, custody (estates of the dead and of erased towns, dripped back to towns), wallets.
-- Owner waterfall each tick: wage claims; a bank loan when cash is below the next-shift reserve (owners that
-  extract gold self-fund); debt service from cash above the reserve; then bonuses to credited workers, only
-  from earnings — never while a loan is open and never out of paid-in capital.
+- Gold & notes: the scenario's starting gold is the only non-mined gold; placement, founding, erase and reset mint
+  nothing. Splitting shares gold and note wallets; the gold mine is the only gold source, while F3 credit loans
+  originate and retire paper notes (`currencies.js`, `banks.js`). Transport fees follow `T0` (drip to active towns)
+  or `T1` (retained company earnings); residual `custody` (deceased worker estates and erased town purses) stays
+  separate and never drips into town purses (M.2).
+- Firm entry wage uses the employer's own marginal reservation quote (`min(entryWage, priceLabor)`) rather than a
+  neighbor's diffused `priceLabor` halo. Owner waterfall each tick: wage claims (notes-first, then gold); a bank
+  loan when spendable money is below the next-shift reserve (gold mines self-fund); debt service from spendable
+  money above the reserve; then bonuses to credited workers (notes-first, then gold), only from earnings — never
+  while a loan is open and never out of paid-in capital.
 
 ## Settlement founding (still depleted workers)
 
@@ -242,15 +248,15 @@ B2 `Settlements` / `Land`, per worker:
 - Each worker tracks comfort history (5-second smoothing), personal split cooldown and time without
   food. History samples town coal/goods comfort and is retained while away; it belongs to the worker, not town.
 - A worker at least 45 seconds old (or 45 seconds since its last split) may split when needs ≥ 0.75,
-  bag ≥ 0.9, wallet ≥ `0.5 · money.unitScale()` in derived mode (`16` gold legacy) and tired portion ≤ 30%. The
+  bag ≥ 0.9, money (`gold + notes`) ≥ `0.5 · money.unitScale()` in derived mode (`16` gold legacy) and tired portion ≤ 30%. The
   cooldown measures age, not uninterrupted prosperity: otherwise ordinary eating/refill cycles prevent reproduction.
   No vacant room is required.
-- Parent keeps its identity. Child receives a new ID in `STILL` at the parent's location. Gold, food and tired
+- Parent keeps its identity. Child receives a new ID in `STILL` at the parent's location. Gold, notes, food and tired
   amount are divided equally, never minted. Both must qualify again. A full pool leaves the parent unchanged.
 - Foraging is the first response to hunger. Only 120 continuous seconds with an empty personal food bag
   despawns a worker. Receiving food resets the grace period. Location, comfort, tax and wealth cannot kill.
-- Swap-remove all worker and lifecycle columns; watched IDs remain stable. The removed wallet enters the
-  custody account, preserving gold. Removed tired mass is explicitly booked for the labor ledger.
+- Swap-remove all worker and lifecycle columns; watched IDs remain stable. Removed gold and note wallets enter
+  separate residual custody accounts without dripping into towns. Removed tired mass is explicitly booked for the labor ledger.
 
 ## Steering & movement (`steering.js`, shared by goods and workers)
 

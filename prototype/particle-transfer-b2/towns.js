@@ -47,13 +47,15 @@ class TownRules {
 	initTown(i) {
 		this.model.food[i] = 0;
 		this.revenueTick[i] = 0;
-		this.model.localWealth[i] = this.model.workers ? this.model.workers.meanGold() : 0;
+		this.model.localWealth[i] = this.model.workers ? this.model.workers.meanMoney() : 0;
+		if (this.model.currencies) this.model.currencies.stampTown(i);
 	}
 
 	clearTown(i) {
 		this.model.food[i] = 0;
 		this.revenueTick[i] = 0;
 		this.model.localWealth[i] = 0;
+		if (this.model.currencies) this.model.currencies.unstampTown(i);
 	}
 
 	recordRevenue(i, amount) {
@@ -100,7 +102,8 @@ class TownRules {
 	baseRestFee(i) {
 		const m = this.model;
 		if (!m.derived) return BASE_REST_FEE;
-		const w = m.localWealth[i] > 0 ? m.localWealth[i] : m.workers.meanGold();
+		let w = m.localWealth[i] > 0 ? m.localWealth[i] : m.workers.meanMoney();
+		if (w <= 0 && m.creditOn && !m.creditStop) w = 0.2 * m.money.unitScale();
 		return w * REST_WALLET_SHARE;
 	}
 
@@ -113,7 +116,7 @@ class TownRules {
 			sum += this.baseRestFee(i);
 			n++;
 		}
-		return n > 0 ? sum / n : m.workers.meanGold() * REST_WALLET_SHARE;
+		return n > 0 ? sum / n : m.workers.meanMoney() * REST_WALLET_SHARE;
 	}
 
 	wealthRatio(i) {
@@ -124,7 +127,7 @@ class TownRules {
 	baseTaxRate(i) {
 		const m = this.model;
 		const walletFlow = this.baseRestFee(i) * WORK_RATE;
-		const purseFlow = m.money.purse[i] / (Math.max(1, this.demandPop(i)) * PURSE_SECONDS);
+		const purseFlow = m.money.townSpendable(i) / (Math.max(1, this.demandPop(i)) * PURSE_SECONDS);
 		return Math.max(walletFlow, purseFlow);
 	}
 
@@ -217,14 +220,16 @@ class TownRules {
 		const m = this.model, { workers } = m, eps = m.money.eps();
 		const avail = this.model.food[i];
 		const want = FOOD_BAG - workers.food[w];
-		const spendable = workers.gold[w] + workers.notes[w];
-		if (avail <= 1e-4 || want <= 1e-4 || spendable <= eps) return 0;
+		if (avail <= 1e-4 || want <= 1e-4) return 0;
 		const unitFee = this.foodFee(i);
+		const spendable = workers.spendableAtTown(w, i, Math.min(want, avail) * unitFee);
+		if (spendable <= eps) return 0;
 		const maxBuy = unitFee > 0 ? spendable / unitFee : want;
 		const bought = Math.min(want, avail, maxBuy);
 		if (bought <= 1e-5) return 0;
 		const cost = Math.min(spendable, bought * unitFee);
-		const notePaid = Math.min(cost, workers.notes[w]);
+		const availNotes = m.money.townAcceptsNotes(i) ? workers.notes[w] : 0;
+		const notePaid = Math.min(cost, availNotes);
 		const goldPaid = cost - notePaid;
 		const stockCost = m.goodsPool.stockCost[ITEM_FOOD];
 		stockCost[i] *= 1 - bought / avail;
@@ -272,7 +277,8 @@ class TownRules {
 		m.goodsPool.cap[ITEM_FOOD][i] = Math.max(m.food[i], this.foodTarget(i));
 
 		const occ = m.rooms[i] > 1e-9 ? m.pop[i] / m.rooms[i] : 0;
-		if (m.pop[i] > 0 && m.workerGold[i] > 0) m.localWealth[i] += this.wealthBlend * (m.workerGold[i] / m.pop[i] - m.localWealth[i]);
+		const residentMoney = m.workerGold[i] + (m.workerNotes && m.money.townAcceptsNotes(i) ? m.workerNotes[i] : 0);
+		if (m.pop[i] > 0 && residentMoney > 0) m.localWealth[i] += this.wealthBlend * (residentMoney / m.pop[i] - m.localWealth[i]);
 		if (occ < VACANT_OCC && this.revenueTick[i] <= m.money.eps()) m.vacantTicks[i] += ECONOMY_DT;
 		else m.vacantTicks[i] = Math.max(0, m.vacantTicks[i] - ECONOMY_DT * 2);
 
@@ -304,7 +310,7 @@ class TownRules {
 			if (cls === WEALTH_CHEAP && waitOcc > 0.6) target = Math.max(target, Math.min(popCap, rooms + 2));
 			target = Math.max(target, rooms);
 		}
-		const brokeTown = m.money.purse[i] <= m.money.eps() && this.baseRestFee(i) > 0 && m.pop[i] <= 0;
+		const brokeTown = m.money.townSpendable(i) <= m.money.eps() && this.baseRestFee(i) > 0 && m.pop[i] <= 0;
 		if (m.vacantTicks[i] > VACANT_SECONDS || brokeTown) target = Math.min(target, rooms * 0.985);
 		return Math.min(popCap, Math.max(POP_BASE, target));
 	}

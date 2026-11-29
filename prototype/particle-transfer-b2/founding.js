@@ -45,15 +45,29 @@ class FirmFounding {
 		return Math.floor(this.seed / 4294967296 * n);
 	}
 
+	hasProject(workerId, workerCell = -1) {
+		const m = this.model, o = m.owners.ownerOfWorker(workerId);
+		if (!o) return false;
+		const wx = workerCell >= 0 ? workerCell % ECONOMY_WIDTH : 0;
+		const wy = workerCell >= 0 ? Math.floor(workerCell / ECONOMY_WIDTH) : 0;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			if (!this.building[i] || m.actors[i] === ECONOMY_FARM || m.owners.facilityOwner[i] !== o) continue;
+			if (workerCell < 0) return true;
+			if (Math.abs(torusDelta(wx - (i % ECONOMY_WIDTH), ECONOMY_WIDTH)) <= FIRM_SEARCH_RADIUS
+				&& Math.abs(torusDelta(wy - Math.floor(i / ECONOMY_WIDTH), ECONOMY_HEIGHT)) <= FIRM_SEARCH_RADIUS) return true;
+		}
+		return false;
+	}
+
 	isFreeNear(w, sx, sy) {
 		const { workers } = this.model;
-		if (workers.state[w] !== WORKER_STILL || workers.tired[w] > 1e-6) return false;
+		if (workers.state[w] !== WORKER_STILL || workers.tired[w] > 1e-6 || this.hasProject(workers.id[w])) return false;
 		const wc = workers.cell[w];
 		return Math.abs(torusDelta(wc % ECONOMY_WIDTH - sx, ECONOMY_WIDTH)) <= FIRM_SEARCH_RADIUS
 			&& Math.abs(torusDelta(Math.floor(wc / ECONOMY_WIDTH) - sy, ECONOMY_HEIGHT)) <= FIRM_SEARCH_RADIUS;
 	}
 
-	// A random free (still, rested) worker within reach of the site; else the nearest worker of any state; else -1.
+	// A random free (still, rested) worker within reach of the site; else the nearest local worker; else -1.
 	pickFounder(cell) {
 		const { workers } = this.model;
 		const sx = cell % ECONOMY_WIDTH, sy = Math.floor(cell / ECONOMY_WIDTH);
@@ -61,8 +75,12 @@ class FirmFounding {
 		for (let w = 0; w < workers.count; w++) {
 			if (this.isFreeNear(w, sx, sy)) free++;
 			const wc = workers.cell[w];
-			const d = Math.abs(torusDelta(wc % ECONOMY_WIDTH - sx, ECONOMY_WIDTH)) + Math.abs(torusDelta(Math.floor(wc / ECONOMY_WIDTH) - sy, ECONOMY_HEIGHT));
-			if (d < nearestD) { nearestD = d; nearest = w; }
+			const dx = Math.abs(torusDelta(wc % ECONOMY_WIDTH - sx, ECONOMY_WIDTH));
+			const dy = Math.abs(torusDelta(Math.floor(wc / ECONOMY_WIDTH) - sy, ECONOMY_HEIGHT));
+			if (dx <= FIRM_SEARCH_RADIUS && dy <= FIRM_SEARCH_RADIUS && dx + dy < nearestD) {
+				nearestD = dx + dy;
+				nearest = w;
+			}
 		}
 		if (!free) return nearest;
 		let pick = this.random(free);

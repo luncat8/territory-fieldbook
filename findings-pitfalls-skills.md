@@ -573,10 +573,20 @@ Carried over from the particle-transfer lab; these govern the persistent-worker 
   per-cell haulage (`HAUL_COST_RATE`) exceeding spatial price decay `κ · p` strands coal/food particles across 8+ cells;
   nominal gates (`SAWMILL_GATE`, `PRICE_GATE`, `FARM_MIN_PRICE`, `wealthRatio ≥ 0.45`, `BASE_REST_FEE`, `BASE_RATION_FEE`,
   `START_PRICE · 1.5`, `WORKER_SPLIT_GOLD`) and fixed `[g^1]` epsilons (`GRADIENT_KNEE`, `DOCK_SLOPE`, `gLen > 1e-9`,
-  `bid + 1e-6 ≥ ask`, `1e-9` wallet/cash checks) break micro-scale trade; unrebated town purses sterilize >40% of gold;
+  `bid + 1e-6 ≥ ask`, `1e-9` wallet/cash checks) break micro-scale trade;
   and proportional `room / req` particle shaving in `admitKind` splits large queues into hundreds of unsellable crumbs.
-  Expressing haulage, gates, knees, fees, town-reserve rebates and epsilons relative to live prices/wallets/`unitScale()`
-  plus sequential whole-particle FIFO admission restores exact 15-digit closed-economy invariance across `1e-6 .. 1e6` g/worker.
+  Expressing haulage, gates, knees, fees and epsilons relative to live prices/wallets/`unitScale()` (without town-to-worker
+  cash rebates) plus sequential whole-particle FIFO admission restores exact 15-digit closed-economy invariance across `1e-6 .. 1e6` g/worker.
+- Zero-gold credit bootstrap (`goldPerWorker = 0`, `creditOn = true`) stalls at tick 0 if `townCool` returns `∞` when
+  `townSpendable(i) === 0` or `eps()` collapses to `0`: consenting towns need a cooled finite discovery divisor while
+  unsuspended credit is active so upstream firms see demand and request the first F3 note loan, and `unitScale()`/`eps()`
+  must fall back to `noteLiability / workers` when `initial + mined === 0`.
+- Billing raw `m.priceLabor[cell]` on firm entry lets a rich factory's diffused wage halo overbill a neighboring cheap
+  mine; billing raw `entryWage` without capping by `priceLabor` makes newly founded farms overpay local market wages,
+  and gating `entryWage` on `roomNeed` (`present < shiftSlots`) kills `poolSlots` standby admissions. Compute marginal
+  reservation `entryWage` without `roomNeed` and bill `min(entryWage, priceLabor)`.
+- Storing live worker pool indices in `GoldBank`'s redemption queue corrupts wallets when `workerLife.remove()` swap-compacts
+  a survivor into a despawned worker's slot; store stable `workers.id[w]` and resolve via `indexOfId`.
 - A bonus rule "pay cash above N seconds of cost" drains the scenario capital on tick one, because the cost
   reserve is ~0 before wage fields form. Pay bonuses only from earnings: never while a loan is open and never
   below paid-in capital (`owners.capital`).

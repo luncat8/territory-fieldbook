@@ -42,7 +42,7 @@ class WorkerLife {
 			}
 			const minGold = m.derived ? SPLIT_GOLD_SHARE * m.money.unitScale() : WORKER_SPLIT_GOLD;
 			const eligible = this.needs[w] >= WORKER_SPLIT_NEEDS && pool.food[w] >= WORKER_SPLIT_FOOD
-				&& pool.gold[w] >= minGold && pool.tired[w] <= 0.3 * pool.amount[w];
+				&& pool.gold[w] + pool.notes[w] >= minGold && pool.tired[w] <= 0.3 * pool.amount[w];
 			this.splitAge[w] += ECONOMY_DT;
 			if (eligible && this.splitAge[w] >= WORKER_SPLIT_SECONDS) this.split(w);
 		}
@@ -55,6 +55,7 @@ class WorkerLife {
 		pool.gold[w] /= 2;
 		pool.notes[child] = pool.notes[w] / 2;
 		pool.notes[w] /= 2;
+		if (this.model.currencies) this.model.currencies.splitWorker(w, child);
 		pool.food[w] /= 2;
 		pool.tired[child] = pool.tired[w] / 2;
 		pool.tired[w] /= 2;
@@ -75,8 +76,11 @@ class WorkerLife {
 		this.removedTired += pool.tired[w];
 		this.lostFood += pool.food[w];
 		const last = --pool.count;
+		if (m.currencies) m.currencies.removeWorker(w, last);
 		for (const col of pool.columns) col[w] = col[last];
+		pool.notes[last] = 0;
 		for (const col of this.columns) col[w] = col[last];
+		if (m.currencies) m.currencies.syncPrimary();
 	}
 }
 

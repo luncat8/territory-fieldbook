@@ -93,11 +93,12 @@ class Steering {
 	hasBetterNeighbor(field, alt, mix, i) {
 		const cond = this.conductance, base = i * DEGREE;
 		const here = alt ? field[i] + mix * (alt[i] - field[i]) : field[i];
+		const tol = alt ? 1e-9 : Math.max(Math.abs(here) * 1e-12, 1e-30);
 		for (let k = 0; k < DEGREE; k++) {
 			if (cond[base + k] <= 0) continue;
 			const to = NEIGHBORS[base + k];
 			const there = alt ? field[to] + mix * (alt[to] - field[to]) : field[to];
-			if (there > here + 1e-9) return true;
+			if (there > here + tol) return true;
 		}
 		return false;
 	}

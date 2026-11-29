@@ -36,14 +36,15 @@ class GoldBank {
 		this.overdue = growColumn(this.overdue, Float64Array, cap);
 		this.defaulted = growColumn(this.defaulted, Uint8Array, cap);
 		this.retryAt = growColumn(this.retryAt, Float64Array, cap);
+		this.refusalCool = growColumn(this.refusalCool, Float64Array, cap);
 		// 1 while the owner's outstanding loan was originated in the bank's own notes (F3).
 		this.noteLoan = growColumn(this.noteLoan, Uint8Array, cap);
 	}
 
 	reset() {
-		for (const col of [this.principal, this.original, this.interestDue, this.principalDue, this.overdue, this.defaulted, this.retryAt, this.noteLoan]) col.fill(0);
+		for (const col of [this.principal, this.original, this.interestDue, this.principalDue, this.overdue, this.defaulted, this.retryAt, this.refusalCool, this.noteLoan]) col.fill(0);
 		this.reserve = this.capital = 0;
-		this.lent = this.repaid = this.interest = this.writtenOff = 0;
+		this.lent = this.repaid = this.interest = this.goldInterest = this.noteInterest = this.writtenOff = 0;
 		this.loans = this.cleared = this.defaults = this.refusals = 0;
 		this.noteLiability = this.noteIssued = this.noteRetired = 0;
 		this.qCount = 0;
@@ -73,18 +74,16 @@ class GoldBank {
 		return Math.max(mEps, this.capital * 1e-12);
 	}
 
-	// Reserve exhausted while notes are still outstanding: no new credit until gold returns (M.4). Computed
-	// live, so the flag can never go stale after repayments refill the vault.
+	// Suspension triggers only on uncovered redemption demand (M.4/M.5), so a 0 g F3 economy can lend until redemption fails.
 	isSuspended() {
-		const eps = this.eps();
-		return this.reserve <= eps && this.noteLiability > eps;
+		return this.queuedNotes() > this.eps();
 	}
 
 	// The credit switch may only fall once every note is settled: no liability and no open note loan (M.3).
 	notesSettled() {
-		const eps = this.eps();
+		const eps = this.eps(), count = this.model.owners ? this.model.owners.count : 0;
 		if (this.noteLiability > eps) return false;
-		for (let o = 1; o < OWNER_CAP; o++) if (this.noteLoan[o] && this.principal[o] > eps) return false;
+		for (let o = 1; o < count; o++) if (this.noteLoan[o] && this.principal[o] > eps) return false;
 		return true;
 	}
 
@@ -94,7 +93,10 @@ class GoldBank {
 		const now = this.model.ticks * ECONOMY_DT, eps = this.eps();
 		if (this.defaulted[o] || this.principal[o] > eps || now < this.retryAt[o]) return 0;
 		if (this.isSuspended()) {
-			this.refusals++;
+			if (now >= this.refusalCool[o]) {
+				this.refusals++;
+				this.refusalCool[o] = now + LOAN_RETRY_SECONDS;
+			}
 			return 0;
 		}
 		const owners = this.model.owners;
@@ -117,6 +119,7 @@ class GoldBank {
 			this.interestDue[o] = this.principalDue[o] = this.overdue[o] = 0;
 			this.noteLoan[o] = 1;
 			this.loans++;
+			if (this.model.currencies) this.model.currencies.syncPrimary();
 			return amount;
 		}
 		this.reserve -= amount;
@@ -146,6 +149,7 @@ class GoldBank {
 		const paid = interest + principal;
 		const notePaid = this.noteLoan[o] ? Math.min(paid, owners.notes[o]) : 0;
 		const goldPaid = paid - notePaid;
+		const nInt = Math.min(interest, notePaid);
 		owners.notes[o] -= notePaid;
 		owners.cash[o] -= goldPaid;
 		this.noteLiability -= notePaid;
@@ -154,9 +158,11 @@ class GoldBank {
 		this.interestDue[o] -= interest;
 		this.principalDue[o] -= principal;
 		this.principal[o] -= principal;
+		this.noteInterest += nInt;
+		this.goldInterest += interest - nInt;
 		this.interest += interest;
-		// lent/repaid stay the F1 gold books; note flows live in noteIssued/noteRetired (never mixed).
 		if (!this.noteLoan[o]) this.repaid += principal;
+		if (this.model.currencies) this.model.currencies.syncPrimary();
 		if (goldPaid > eps) this.drainQueue();
 		if (this.principal[o] <= eps) {
 			if (!this.noteLoan[o]) this.repaid += this.principal[o];
@@ -186,27 +192,37 @@ class GoldBank {
 	heldNotes(kind, ref) {
 		const m = this.model;
 		if (kind === REDEEM_OWNER) return m.owners.notes[ref];
-		if (kind === REDEEM_WORKER) return m.workers.notes[ref];
+		if (kind === REDEEM_WORKER) {
+			const idx = m.workers.indexOfId(ref);
+			return idx >= 0 ? m.workers.notes[idx] : 0;
+		}
 		return m.money.notePurse[ref];
 	}
 
 	takeNotes(kind, ref, amount) {
 		const m = this.model;
 		if (kind === REDEEM_OWNER) m.owners.notes[ref] -= amount;
-		else if (kind === REDEEM_WORKER) m.workers.notes[ref] -= amount;
-		else m.money.notePurse[ref] -= amount;
+		else if (kind === REDEEM_WORKER) {
+			const idx = m.workers.indexOfId(ref);
+			if (idx >= 0) m.workers.notes[idx] -= amount;
+		} else m.money.notePurse[ref] -= amount;
 	}
 
+	// Redeeming worker notes converts notes into personal gold, so the watched-worker gold ledger books the inflow.
 	creditGold(kind, ref, amount) {
 		const m = this.model;
 		if (kind === REDEEM_OWNER) m.owners.cash[ref] += amount;
-		else if (kind === REDEEM_WORKER) m.workers.gold[ref] += amount;
-		else m.money.purse[ref] += amount;
+		else if (kind === REDEEM_WORKER) {
+			const idx = m.workers.indexOfId(ref);
+			if (idx >= 0) {
+				m.workers.gold[idx] += amount;
+				if (m.tracker) m.tracker.income(idx, amount, m.workers.cell[idx]);
+			} else m.money.custody += amount;
+		} else m.money.purse[ref] += amount;
 	}
 
 	// Redemption window (M.4): holders swap notes for gold at par from the reserve. Uncovered demand queues
 	// FIFO; once the reserve is empty the queue keeps the outstanding claim visible and new credit is suspended.
-	// Returns { fill, queued } — the queued notes stay with their holder until gold returns.
 	redeem(kind, ref, amt) {
 		const eps = this.eps();
 		const held = this.heldNotes(kind, ref);
@@ -219,6 +235,7 @@ class GoldBank {
 			this.reserve -= fill;
 			this.noteLiability -= fill;
 			this.noteRetired += fill;
+			if (this.model.currencies) this.model.currencies.syncPrimary();
 		}
 		const queued = want - fill;
 		if (queued > eps) this.pushQueue(kind, ref, queued);
@@ -226,8 +243,19 @@ class GoldBank {
 	}
 
 	redeemOwner(o, amt) { return this.redeem(REDEEM_OWNER, o, amt); }
-	redeemWorker(w, amt) { return this.redeem(REDEEM_WORKER, w, amt); }
+	redeemWorker(w, amt) {
+		const pool = this.model.workers;
+		return w >= 0 && w < pool.count ? this.redeem(REDEEM_WORKER, pool.id[w], amt) : { fill: 0, queued: 0 };
+	}
 	redeemTown(i, amt) { return this.redeem(REDEEM_TOWN, i, amt); }
+
+	hasQueuedWorker(workerId) {
+		const eps = this.eps();
+		for (let k = 0; k < this.qCount; k++) {
+			if (this.qKind[k] === REDEEM_WORKER && this.qRef[k] === workerId && this.qAmt[k] > eps) return true;
+		}
+		return false;
+	}
 
 	pushQueue(kind, ref, amount) {
 		if (this.qCount === this.qCap) this.growQueue();
@@ -249,18 +277,30 @@ class GoldBank {
 		this.qCap = cap;
 	}
 
-	popQueue() {
+	dropQueueAt(idx) {
 		this.qCount--;
-		for (let k = 0; k < this.qCount; k++) {
+		for (let k = idx; k < this.qCount; k++) {
 			this.qKind[k] = this.qKind[k + 1];
 			this.qRef[k] = this.qRef[k + 1];
 			this.qAmt[k] = this.qAmt[k + 1];
 		}
 	}
 
+	popQueue() {
+		this.dropQueueAt(0);
+	}
+
 	queuedNotes() {
-		let sum = 0;
-		for (let k = 0; k < this.qCount; k++) sum += this.qAmt[k];
+		const eps = this.eps();
+		let sum = 0, k = 0;
+		while (k < this.qCount) {
+			if (this.heldNotes(this.qKind[k], this.qRef[k]) <= eps || this.qAmt[k] <= eps) {
+				this.dropQueueAt(k);
+				continue;
+			}
+			sum += this.qAmt[k];
+			k++;
+		}
 		return sum;
 	}
 
@@ -284,6 +324,7 @@ class GoldBank {
 			this.qAmt[0] -= take;
 			if (this.qAmt[0] <= eps) this.popQueue();
 		}
+		if (this.model.currencies) this.model.currencies.syncPrimary();
 	}
 }
 

@@ -188,8 +188,11 @@ Before all topics has minimal implementation Do not try to implement 100% of som
   map-money-particle.js); its rules lift from prototype/price-model-b2 plus worker-owned splitting and prolonged starvation, commercial food farms,
   coarse food-gradient foraging and Monastery gardens. Towns never manage worker lifecycle.
   Particle lab owners: worker-life.js (splits/starvation), farms.js (fields/harvest), towns.js (services/bazaar),
-  gold.js (gold origin ledger, scenario funding, owner cash waterfall, wage claims), owners.js (shared owners,
-  facility ids, budgets, debt limits), banks.js (F1 gold lending, debt service, default).
+  gold.js (gold origin ledger, scenario funding, T0/T1 transport policy, non-dripping custody, owner cash/note waterfall, wage claims),
+  owners.js (shared owners, facility ids, capital investment/resale, budgets, debt limits),
+  currencies.js (SoA multi-issuer paper notes, town consent, conservation drift),
+  banks.js (F1 gold & F3 note lending, debt service, FIFO par redemption, default),
+  wealth.js (worker personal/business wealth plot), settings.js (versioned lab settings persistence).
 - prototype-to-game boundary (plan-gold-and-paper-money.md M.10): the particle lab is a rules lab, not a
   second game. It ends at the money end-to-end gate (G1+O2+D1+G2+B0/P1); the validated kernel then ports to
   map-money-particle.js and the default flips. Transport staffing, science and other gameplay features build

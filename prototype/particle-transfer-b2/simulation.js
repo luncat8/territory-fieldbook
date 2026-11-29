@@ -134,6 +134,7 @@ class PriceEconomy {
 		this.stillDep = new Float64Array(ECONOMY_SIZE);
 		this.forageCount = new Float64Array(ECONOMY_SIZE);
 		this.workerGold = new Float64Array(ECONOMY_SIZE);
+		this.workerNotes = new Float64Array(ECONOMY_SIZE);
 		this.localWealth = new Float64Array(ECONOMY_SIZE);
 		this.priceCoal = new Float64Array(ECONOMY_SIZE);
 		this.priceGoods = new Float64Array(ECONOMY_SIZE);
@@ -171,6 +172,7 @@ class PriceEconomy {
 		this.land = new Land(this);
 		this.steering = new Steering(this);
 		this.forage = new ForageSystem(this);
+		this.currencies = typeof Currencies === 'function' ? new Currencies(this) : null;
 		this.money = new GoldMoney(this);
 		this.bank = new GoldBank(this);
 		this.owners = new OwnerRegistry(this);
@@ -230,7 +232,7 @@ class PriceEconomy {
 		for (const [x, y] of REFERENCE_GOLD) this.actors[economyIndex(x, y)] = ECONOMY_GOLD;
 		for (const [x, y] of REFERENCE_GARDENS) this.actors[economyIndex(x, y)] = ECONOMY_GARDEN;
 		for (const [x, y] of REFERENCE_SAWMILLS) this.actors[economyIndex(x, y)] = ECONOMY_SAWMILL;
-		for (const field of [this.coal, this.goods, this.labor, this.depleted, this.pop, this.rooms, this.priceCoal, this.priceGoods, this.priceLabor, this.priceHome, this.priceRest, this.scale, this.taxMult, this.vacantTicks, this.satCoal, this.satGoods, this.workLoad, this.shiftLabor, this.profit, this.earned, this.localWealth]) field.fill(0);
+		for (const field of [this.coal, this.goods, this.labor, this.depleted, this.pop, this.rooms, this.priceCoal, this.priceGoods, this.priceLabor, this.priceHome, this.priceRest, this.scale, this.taxMult, this.vacantTicks, this.satCoal, this.satGoods, this.workLoad, this.shiftLabor, this.profit, this.earned, this.localWealth, this.workerNotes]) field.fill(0);
 		this.wealthClass.fill(0);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = this.actors[i];
@@ -348,6 +350,7 @@ class PriceEconomy {
 		this.stillDep.fill(0);
 		this.forageCount.fill(0);
 		this.workerGold.fill(0);
+		this.workerNotes.fill(0);
 		this.workers.accumulateView();
 	}
 

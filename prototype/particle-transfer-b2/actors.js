@@ -185,6 +185,43 @@ class ActorOptimizer {
 	goldLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_GOLD]); return this.bidOut[1]; }
 	sawmillLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_SAWMILL]); return this.bidOut[0]; }
 
+	// Employer's reservation wage per unit labor (cooled by creditCool, never inflated by a rival's priceLabor halo).
+	entryWage(i) {
+		const m = this.model, actor = m.actors[i];
+		if (actor === ECONOMY_FARM) {
+			const depotCap = FARM_YIELD * 1.5;
+			const sellRoom = m.suppression ? Math.max(0, 1 - m.goodsPool.outputHeld(ITEM_FOOD, i) / depotCap) : 1;
+			const cool = m.money.creditCool(i, m.priceFood[i] * FARM_YIELD);
+			return sellRoom > 0 && Number.isFinite(cool) ? m.priceFood[i] * FARM_YIELD / (FARM_SEASON_SECONDS * WORK_RATE) * INPUT_SHARE * sellRoom / cool : 0;
+		}
+		const recipe = this.recipes[actor];
+		if (!recipe || m.founding.isBuilding(i)) return 0;
+		const { inputs, rate, outItem, outYield } = recipe, scale = m.scale[i] || 1;
+		const fallback = outItem === ITEM_COAL ? START_PRICE * 0.5 : START_PRICE;
+		const outPrice = outItem < 0 ? (m.priceHome[i] + m.priceRest[i] > 0.02 || !m.derived ? 1 : 0) : (m.derived ? m.pricesAt(outItem)[i] : fallback);
+		const gate = outItem >= 0 ? this.itemGate(outItem, i) : 0;
+		if ((gate > 0 && outPrice <= gate) || outPrice * outYield <= 0) return 0;
+		const outValue = outPrice * outYield;
+		const outTarget = Math.max(0.25, rate * scale * BUFFER_SECONDS);
+		let sellRoom = outItem < 0 || !m.suppression ? 1 : Math.max(0, 1 - m.goodsPool.outputHeld(outItem, i) / outTarget);
+		if (recipe.patch) sellRoom = Math.min(sellRoom, m.farms.forestRoom(i));
+		if (sellRoom <= 0) return 0;
+		const cool = m.money.creditCool(i, INPUT_SHARE * outValue * rate * scale * PURSE_SECONDS);
+		if (!Number.isFinite(cool)) return 0;
+		let otherCost = 0;
+		const last = inputs.length - 1, need = inputs[last].need;
+		if (m.derived || outItem < 0) {
+			for (let j = 0; j < last; j++) otherCost += m.pricesAt(inputs[j].item)[i] * inputs[j].need;
+		}
+		const remain = Math.max(0, outValue - otherCost);
+		if (remain <= 0) return 0;
+		const ref = outValue * rate * 0.12;
+		const drive = m.derived && ref > 0 ? Math.tanh(m.profit[i] / ref) : 0;
+		const share = Math.min(0.82, Math.max(0.32, INPUT_SHARE * (1 + 0.28 * drive)));
+		const quote = (share * remain * sellRoom) / (need * cool);
+		return m.derived ? Math.min(quote, (remain * 0.96) / need) : quote;
+	}
+
 	stepFirms() {
 		const m = this.model;
 		m.goodsPool.cap[ITEM_COAL].fill(0);

@@ -27,7 +27,7 @@ class OwnerRegistry {
 		this.capital = growColumn(this.capital, Float64Array, cap);
 		this.owed = growColumn(this.owed, Float64Array, cap);
 		// Note balances (plan M.4 F3): the bank's own notes held by the owner, separate from gold cash.
-		this.notes = growColumn(this.notes, Float64Array, cap);
+		this.notes = this.model.currencies ? this.model.currencies.growOwners(cap) : growColumn(this.notes, Float64Array, cap);
 		this.workerId = growColumn(this.workerId, Int32Array, cap);
 		this.facilities = growColumn(this.facilities, Int32Array, cap);
 		this.debtLimit = growColumn(this.debtLimit, Float64Array, cap);
@@ -58,6 +58,57 @@ class OwnerRegistry {
 		if (workerId < 0) return OWNER_NONE;
 		for (let o = 1; o < this.count; o++) if (this.workerId[o] === workerId) return o;
 		return OWNER_NONE;
+	}
+
+	ensureForWorker(workerId) {
+		return this.ownerOfWorker(workerId) || this.create(workerId);
+	}
+
+	// Owner injects personal wallet funds (notes-first, then gold) into paid-in firm capital without minting money.
+	invest(o, amount) {
+		const m = this.model, w = o > 0 && o < this.count ? m.workers.indexOfId(this.workerId[o]) : -1;
+		if (w < 0 || amount <= 0) return 0;
+		const paid = Math.min(amount, m.workers.gold[w] + m.workers.notes[w]);
+		const notePart = Math.min(paid, m.workers.notes[w]);
+		const goldPart = paid - notePart;
+		m.workers.notes[w] -= notePart;
+		m.workers.gold[w] -= goldPart;
+		this.notes[o] += notePart;
+		this.cash[o] += goldPart;
+		this.capital[o] += paid;
+		if (goldPart > 0 && m.tracker) m.tracker.expense(w, goldPart, m.workers.cell[w]);
+		return paid;
+	}
+
+	// Transfers facility ownership to a buyer worker; prior wage claims and bank loans stay on the seller account.
+	buyFacility(cell, buyerWorkerIdx, price = 0) {
+		const m = this.model, seller = this.facilityOwner[cell];
+		if (!seller || buyerWorkerIdx < 0 || buyerWorkerIdx >= m.workers.count || price < 0) return false;
+		const buyer = this.ensureForWorker(m.workers.id[buyerWorkerIdx]);
+		if (buyer === seller) return true;
+		const bCash = this.cash[buyer] + this.notes[buyer];
+		const wCash = m.workers.gold[buyerWorkerIdx] + m.workers.notes[buyerWorkerIdx];
+		if (bCash + wCash + 1e-9 < price) return false;
+		if (price > 0) {
+			const fromAccount = Math.min(price, bCash);
+			const accNotes = Math.min(fromAccount, this.notes[buyer]);
+			const accGold = fromAccount - accNotes;
+			const fromWallet = price - fromAccount;
+			const walNotes = Math.min(fromWallet, m.workers.notes[buyerWorkerIdx]);
+			const walGold = fromWallet - walNotes;
+			this.notes[buyer] -= accNotes;
+			this.cash[buyer] -= accGold;
+			m.workers.notes[buyerWorkerIdx] -= walNotes;
+			m.workers.gold[buyerWorkerIdx] -= walGold;
+			this.notes[seller] += accNotes + walNotes;
+			this.cash[seller] += accGold + walGold;
+			this.capital[buyer] += fromWallet;
+			if (walGold > 0 && m.tracker) m.tracker.expense(buyerWorkerIdx, walGold, cell);
+		}
+		this.facilities[seller] = Math.max(0, this.facilities[seller] - 1);
+		this.facilityOwner[cell] = buyer;
+		this.facilities[buyer]++;
+		return true;
 	}
 
 	attach(cell, o) {
@@ -97,8 +148,10 @@ class OwnerRegistry {
 	}
 
 	debtHeadroom(o) {
-		const scale = this.model.money ? this.model.money.unitScale() : 1;
-		return Math.max(0, this.debtLimit[o] * scale - this.model.bank.principal[o]);
+		const m = this.model, money = m.money;
+		const scale = money ? money.unitScale() : 1;
+		const capScale = money && money.initial + money.mined <= 0 && m.creditOn && !m.creditStop ? Math.max(1, scale) : scale;
+		return Math.max(0, this.debtLimit[o] * capScale - m.bank.principal[o]);
 	}
 
 	totalCash() {

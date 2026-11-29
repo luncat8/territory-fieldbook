@@ -61,12 +61,13 @@
 
 		<section class="bench" aria-label="Experiment controls">
 			<article class="panel"><div class="panel-heading"><i data-icon="sliders"></i><h2>Experiment settings</h2></div>
-				<div class="setting"><div><h3>New map</h3><p>Reset to the reference chain: 1 g starting gold per worker split between named owners, the bank and wallets; full food bags; Monastery garden.</p></div><div class="presets"><button id="new-map" type="button" aria-label="New map"><i data-icon="reset"></i>Reset</button></div></div>
+				<div class="setting"><div><h3>New map &amp; funding</h3><p>Reset to the reference chain with scenario starting gold per worker and transport policy (<tt>T0</tt> drips fees to towns; <tt>T1</tt> retains them).</p></div><div class="presets"><div class="speed-box"><select id="gold-preset" aria-label="Starting gold per worker"><option value="0">0 g/w</option><option value="1" selected>1 g/w</option><option value="10">10 g/w</option></select><i data-icon="chevron"></i></div><div class="speed-box"><select id="transport-preset" aria-label="Transport preset"><option value="T0" selected>T0 · drip</option><option value="T1">T1 · retain</option></select><i data-icon="chevron"></i></div><button id="new-map" type="button" aria-label="New map"><i data-icon="reset"></i>Reset</button></div></div>
 				<label class="setting pressure-setting" for="price-decay"><span><strong>Price &amp; haul decay</strong><small>Bids fade with distance and hauled particles accrue terrain-effort transport cost.</small></span><input id="price-decay" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
 				<label class="setting pressure-setting" for="derived-bid"><span><strong>Derived bid &amp; sell floor</strong><small>Firms and towns derive bids from margins and worker wealth; output respects cost basis.</small></span><input id="derived-bid" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
 				<label class="setting pressure-setting" for="stock-suppression"><span><strong>Stock suppression</strong><small>Buy bids cool smoothly down to zero once local buffers cover operating need.</small></span><input id="stock-suppression" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
 				<label class="setting pressure-setting" for="credit-notes"><span><strong>Credit notes</strong><small>The bank lends its own notes instead of gold: expansion adds notes, never gold. Holders redeem at par while the reserve lasts; empty reserve suspends new credit and queues redemption.</small></span><input id="credit-notes" type="checkbox"><span class="switch" aria-hidden="true"></span></label>
-				<div class="setting"><div><h3>Redeem notes</h3><p>Swap the watched worker's notes for gold at par from the bank reserve; uncovered demand queues FIFO.</p></div><div class="presets"><button id="redeem-notes" type="button">Redeem</button></div></div>
+				<label class="setting pressure-setting" for="selective-consent"><span><strong>Selective town consent</strong><small>Rich towns insist on gold while Cheap/Med towns accept notes, driving endogenous par redemption at the bank window.</small></span><input id="selective-consent" type="checkbox"><span class="switch" aria-hidden="true"></span></label>
+				<div class="setting"><div><h3>Redeem &amp; saved prefs</h3><p>Swap the watched worker's notes for gold at par, copy settings JSON or clear saved preferences.</p></div><div class="presets"><button id="redeem-notes" type="button">Redeem</button><button id="export-settings" type="button">Copy prefs</button><button id="reset-settings" type="button">Reset prefs</button></div></div>
 				<div class="setting"><span id="credit-message" role="status"></span></div>
 			</article>
 			<article class="panel"><div class="panel-heading"><i data-icon="cursor"></i><h2>Map tools &amp; watched worker</h2><span id="actor-count" class="actor-count"></span></div>
@@ -95,6 +96,7 @@
 	<script src="forage.js"></script>
 	<script src="gold.js"></script>
 	<script src="owners.js"></script>
+	<script src="currencies.js"></script>
 	<script src="banks.js"></script>
 	<script src="goods.js"></script>
 	<script src="workforce.js"></script>
@@ -113,6 +115,7 @@
 	<script src="../shared/lab-ui.js"></script>
 	<script src="../shared/economy-panel.js"></script>
 	<script src="wealth.js"></script>
+	<script src="settings.js"></script>
 	<script src="app.js"></script>
 </body>
 </html>
