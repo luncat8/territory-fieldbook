@@ -54,3 +54,16 @@ decisions: cap[ITEM_WOOD] is never zeroed in stepFirms — farms rewrite it in f
 decisions: town demand is the negative feedback — when the young town matures (tier ≥ 0.5) bids stop, priceWood collapses below the sawmill gate and felling idles
 pitfalls: isBuyer wood arm must precede the isBuilding guard or farms mid-construction refuse their own deliveries; vm.load order makes SAWMILL_* usable from farms.js before actors.js defines the recipe
 next: browser playtest of the preview (place sawmills, watch wood flow), then Phase 4 game port stays deferred per plan
+
+plan: prototype/particle-transfer-b2 — long-run regression: debt-spiral fix + settlement founding repair
+changed: prototype/particle-transfer-b2/founding.js — staked founding (FOUNDER_STAKE_SHIFTS × wage via owners.invest), wealthiest-founder pick, FIRM_SPACING 22/12/8, founder-reach mask so scans never site past any rested worker, insolvency closure (no staff + empty purse + owed 45s → drop claims, zero owed, setActor 0, claimWriteOff counter) (fix)
+changed: prototype/particle-transfer-b2/goods.js — input trade credit: admission pays cash then books the shortfall as input debt (bookInputDebt), underwater stuck consignments abandoned after 2× hold, debt enters the cost basis (fix)
+changed: prototype/particle-transfer-b2/gold.js — addClaim owner-ref claims, claimCeiling/inputClaimRoom, payWageClaims routes owner-ref claims through creditOwner (fix)
+changed: prototype/particle-transfer-b2/{workers,actors,banks}.js — admission refuses claim-maxed owners, material bids need cash or claim room, bank refuses lending at the claim ceiling (fix)
+changed: prototype/particle-transfer-b2/settlement.js — town founding was dead since t=0: absolute FOUND_REACH sat inside the diffused rest/home ambient (unreachable 10–27×), the softened intent ramp needed reach < limit/2, the gather grid wiped every pledge tick so settlers never accumulated, and eligibility demanded an empty home cell; now FOUND_REACH is a 0.4 share of the smoothed peak town reach, the ramp is binary per plan, writes accumulate per rest episode until founding (cooldown gates placement), and resting workers pledge wherever they are (fix)
+changed: prototype/particle-transfer-b2/diagnostics.js — firmsClosed/claimWriteOff/poolParticles + pool-stall flag (instrument)
+changed: experiments/probe_{longrun,census,towns,flows,firms}.js — TSV long-run probes, not loaded by the page (instrument)
+validation: full suite 74/74; 113k run: towns 2→13, labor worked 9491 (+22% vs log), goods eaten 1171 (×1.9), wage-claim write-off 47.6 (log 5736), abandoned write-down 1410 (log 8486), food spoil 0, owed 66 (log 515), gold conserved err 2.3e-9
+decisions: workforce.js rest/home emission rescale (quality-scale bids) was tried and reverted — it descaled the walk-home knee/dock calibration, cut shift throughput 14% and broke 3 pins; the relative founding threshold works at any scale
+decisions: bank equity winds to ~0 by 112k (90 small defaults ≈ 5.5 of 6.0 written off) — M.4 makes write-offs the loss sink and redemption suspends credit when the reserve empties; the economy continues on stakes, trade credit and retained earnings
+next: browser playtest of the preview; consider capping mine founding to visible coal demand to cut the coal surplus (spoil 1886)
