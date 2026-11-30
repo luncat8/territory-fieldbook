@@ -94,3 +94,12 @@ decisions: depot + loose-wood outputHeld reverted — counting in-transit partic
 decisions: diagnostics wallet-share threshold raised to 0.85 because a 70% worker share is the designed steady state (returns only through paid town rest), not a stall — the flag now fires only on genuine hoarding
 pitfalls: goods-pool saturation at 100k (2048/2048, food spoiled 6583 vs log4 7116) predates these fixes and remains the top long-run bottleneck; bisect note — reverting actors.js alone made invariance worse (rel 0.065), only reverting goods.js restored exact 0, so the gate-boundary coupling lived entirely in the outputHeld generalization
 next: attack the pool saturation (stopped shipments wedge depots → production spoils at emit), then browser playtest of the forest tint and sawmill radius in the preview
+
+plan: particle-transfer — goods-pool saturation investigation (2026-11-30)
+changed: experiments/particle_pool.js — observational lifetime/cap-loss census, experiment-only capacity override and sub-dust admission stall reproduction
+changed: archive/20261130-particle-pool-{report.md,2048.jsonl,4096.jsonl,stall.jsonl} — findings and decision evidence; no browser/runtime edits
+validation: full lab suite 84/84; node --check probe; 100k baseline exactly reproduces reported rounded gold error/equity/births; 100k doubled-cap comparison; focused stall assertions pass
+validation: baseline first full tick 29255, 20559 ticks ending full, 432/2048 zero headings at 100k; zero rejected food emits, 334 rejected wood bundles (86.15 u)
+decisions: do not raise capacity as a fix — 4096 slots never fills, but food consumed +0.77%, food spoiled +58.10%, comfort goods consumed −8.91% on the compared trajectory
+pitfalls: positive cash can mark cargo arriving/reset wait, while admitKind rejects sub-dust partial purchases; one coal parcel survives 5000 goods updates with no delivery and wait=0
+next: regress and repair timeout resets on attempted rather than successful admission/movement; measure released slots before changing dispatch fairness or farm output
