@@ -210,7 +210,7 @@ class PriceEconomy {
 
 	fieldDock(field) {
 		if (!this.derived || field === this.priceHome || field === this.priceRest) return DOCK_SLOPE;
-		if (field === this.priceLabor) return 2.5e-3 * this.peakLabor;
+		if (field === this.priceLabor) return 2.5e-3 * (this.refLabor || this.peakLabor);
 		return REL_DOCK * this.peakFor(field);
 	}
 
@@ -257,7 +257,7 @@ class PriceEconomy {
 		this.nextPriceFood.fill(0);
 		this.priceWood.fill(0);
 		this.nextPriceWood.fill(0);
-		this.peakCoal = this.peakGoods = this.peakFood = this.peakWood = this.peakLabor = 0;
+		this.peakCoal = this.peakGoods = this.peakFood = this.peakWood = this.peakLabor = this.refLabor = 0;
 		this.producedFood = this.consumedFood = 0;
 		this.goodsPool.reset();
 		this.optimizer.reset();
@@ -400,7 +400,7 @@ class PriceEconomy {
 	updatePrices() {
 		const { actors, optimizer, towns, workforce, founding, priceCoal, priceGoods, priceLabor, priceHome, priceRest, priceWood, nextPriceCoal, nextPriceGoods, nextPriceLabor, nextPriceHome, nextPriceRest, nextPriceWood } = this;
 		const decay = this.decay ? PRICE_DECAY : 0;
-		let peakCoal = 0, peakGoods = 0, peakFood = 0, peakWood = 0, peakLabor = 0;
+		let peakCoal = 0, peakGoods = 0, peakFood = 0, peakWood = 0, peakLabor = 0, firmLaborSum = 0, firmLaborCount = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = actors[i];
 			let bCoal = -1, bGoods = -1, bLabor = -1, bHome = -1, bRest = -1, bFood = -1, bWood = -1;
@@ -436,6 +436,10 @@ class PriceEconomy {
 			nextPriceHome[i] = stepBid(priceHome, i, priceHome[i], bHome, decay);
 			nextPriceRest[i] = stepBid(priceRest, i, priceRest[i], bRest, decay);
 			nextPriceWood[i] = nWood;
+			if (a && a !== ECONOMY_TOWN && a !== ECONOMY_GARDEN && !founding.isBuilding(i) && nLabor > 0) {
+				firmLaborSum += nLabor;
+				firmLaborCount++;
+			}
 			if (nCoal > peakCoal) peakCoal = nCoal;
 			if (nGoods > peakGoods) peakGoods = nGoods;
 			if (nFood > peakFood) peakFood = nFood;
@@ -447,6 +451,8 @@ class PriceEconomy {
 		this.peakFood = peakFood;
 		this.peakWood = peakWood;
 		this.peakLabor = peakLabor;
+		const targetRef = firmLaborCount > 0 ? Math.min(peakLabor, (firmLaborSum / firmLaborCount) * 1.8) : peakLabor;
+		this.refLabor = this.refLabor > 0 ? this.refLabor + (1 - Math.exp(-ECONOMY_DT * 0.25)) * (targetRef - this.refLabor) : targetRef;
 		const foodSwap = this.priceFood;
 		this.priceFood = this.nextPriceFood;
 		this.nextPriceFood = foodSwap;

@@ -87,3 +87,39 @@ test('idle fresh workers found and complete a sweat-equity coal mine on a coal d
 	assert.ok(mines >= 1, 'expected founded firm to be a coal mine');
 	assert.ok(Math.abs(model.money.initial + model.money.mined - model.money.total()) < 1e-7, 'firm founding must not mint gold');
 });
+
+test('low coal price, decayed buyer reach and nearby mines block unprofitable coal mine founding', () => {
+	const model = new PriceEconomy();
+	for (let i = 0; i < ECONOMY_SIZE; i++) if (model.actors[i]) model.setActor(i, 0);
+	model.workers.reset();
+	model.money.reset();
+	const dep = economyIndex(20, 14), nearDep = economyIndex(23, 14);
+	model.founding.deposit.fill(0);
+	model.founding.deposit[dep] = 1;
+	model.founding.deposit[nearDep] = 1;
+	for (let n = 0; n < 6; n++) {
+		model.workers.spawn(20.5, 14.5, WORKER_STILL, 0, 2, 0.95, true);
+		model.money.recordFunding(2);
+	}
+	model.rebuildCellView();
+	model.priceLabor.fill(0.2);
+	model.refLabor = 0.2;
+	// Coal price below full recipe labor + gate + margin must not found a mine.
+	model.priceCoal.fill(0.18);
+	model.peakCoal = 0.18;
+	for (let t = 0; t < 700; t++) model.founding.step();
+	assert.equal(model.founding.founded, 0, 'unprofitable low coal price must not found a mine');
+	// Profitable local margin still on a remote decayed tail (< 0.2 * peakCoal) must not found a stranded mine.
+	model.priceCoal.fill(0.6);
+	model.peakCoal = 4.0;
+	for (let t = 0; t < 120; t++) model.founding.step();
+	assert.equal(model.founding.founded, 0, 'decayed coal tail outside buyer reach must not found a mine');
+	// Strong reachable margin founds one mine, and MINE_SPACING blocks a second mine within 6 cells.
+	model.peakCoal = 0.6;
+	for (let t = 0; t < 120; t++) model.founding.step();
+	assert.equal(model.founding.founded, 1, 'profitable reachable coal deposit should found one mine');
+	model.founding.lastFound = -1000;
+	for (let t = 0; t < 120; t++) model.founding.step();
+	assert.equal(model.founding.founded, 1, 'MINE_SPACING should block clustering a second mine within 6 cells');
+});
+

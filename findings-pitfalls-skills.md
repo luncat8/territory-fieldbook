@@ -592,3 +592,12 @@ Carried over from the particle-transfer lab; these govern the persistent-worker 
   below paid-in capital (`owners.capital`).
 - A `money.reset()` that clears only its own arrays leaks gold once balances move to other owners (owner
   registry, bank): reset must zero every gold balance while keeping identities and facility links.
+- Relaxing `spawnCost` on active depots (`sIdle < SPAWN_FLUSH_TICKS`) defeats D1 inventory backpressure: mines mark
+  freshly dug stock down to remote decayed bids every tick, keeping `outputHeld ≈ 0` and flooding transit with underwater
+  cargo. Gate cost markdown on `sIdle >= SPAWN_FLUSH_TICKS`, and apply the `2 · holdTicks` abandonment write-down to
+  zero-slope road cells (`!isBuyer`) as well as saturated buyers so non-perishable particles (`spoilShare === 0`) never
+  leak pool slots when downstream buyers fill up mid-haul.
+- In `GoldBank.service`, splitting `cap` into `interest = min(cap, interestDue)` and `principal = min(cap - interest, principalDue)`
+  can round `interest + principal` 1 ULP above `owners.notes[o]` when `owners.cash[o] === 0`; clamp `goldPaid` to
+  `owners.cash[o]` so zero-gold credit runs stay bit-exact at `0` gold.
+

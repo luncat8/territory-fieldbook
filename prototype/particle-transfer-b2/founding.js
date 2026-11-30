@@ -12,8 +12,9 @@ const FIRM_FOUNDERS = 3;
 const FIRM_BUILD_WORK = 1.0;
 const FOUNDER_BUILD_RATE = 0.45;
 const SAWMILL_SPACING = 12;
-const FARM_SPACING = 22;
+const FARM_SPACING = 11;
 const FACTORY_SPACING = 8;
+const MINE_SPACING = 6;
 const FOUNDER_STAKE_SHIFTS = 2;
 const FIRM_FAIL_SECONDS = 45;
 
@@ -269,8 +270,19 @@ class FirmFounding {
 				}
 			}
 		}
-		const wageRef = Math.max(m.priceLabor[anchor], m.workers.meanGold() * WORK_RATE * 0.1);
-		let bestCell = -1, bestKind = 0, bestValue = wageRef * WORK_RATE * 0.2;
+		let firmWageSum = 0, firmCount = 0, hasTown = false;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			const a = actors[i];
+			if (a === ECONOMY_TOWN) hasTown = true;
+			else if (a && a !== ECONOMY_GARDEN && !this.building[i] && m.priceLabor[i] > 0) {
+				firmWageSum += m.priceLabor[i];
+				firmCount++;
+			}
+		}
+		const meanWage = firmCount > 0 ? firmWageSum / firmCount : 0;
+		const restWage = hasTown ? m.towns.refRestFee() * 0.12 : 0;
+		const wageRef = Math.max(m.priceLabor[anchor], meanWage * 0.75, restWage, m.workers.meanMoney() * WORK_RATE * 0.1);
+		let bestCell = -1, bestKind = 0, bestValue = wageRef * WORK_RATE * 0.35;
 		for (let y = ay - FIRM_SEARCH_RADIUS, yEnd = ay + FIRM_SEARCH_RADIUS; y <= yEnd; y++) {
 			const wy = MAP_WRAP ? wrapY(y) : y;
 			if (wy < 0 || wy >= ECONOMY_HEIGHT) continue;
@@ -279,24 +291,33 @@ class FirmFounding {
 				if (wx < 0 || wx >= ECONOMY_WIDTH) continue;
 				const i = economyIndex(wx, wy);
 				if (actors[i] || land.terrain[i] === TERRAIN_WATER || forage.plotOwner[i] || m.farms.plotOwner[i]) continue;
-				if (land.claim[i] > 0.72) continue;
-				if (!reach[i]) continue;
+				if (land.claim[i] > 0.72 || !reach[i]) continue;
+				const laborUnit = Math.max(m.priceLabor[i], m.priceLabor[anchor], meanWage * 0.75, restWage);
 				const farmYield = FARM_YIELD * Math.min(1, Math.max(0.4, m.farms.quality(i) * 1.6));
-				const farmGate = Math.max(m.priceLabor[i] * WORK_RATE * FARM_SEASON_SECONDS / farmYield, wageRef * 0.15);
-				if (m.priceFood[i] > farmGate && m.farms.canSite(i) && !this.hasNear(i, ECONOMY_FARM, FARM_SPACING)) {
-					const value = m.priceFood[i] * farmYield / FARM_SEASON_SECONDS - m.priceLabor[i] * WORK_RATE;
+				const farmGate = Math.max(laborUnit * WORK_RATE * FARM_SEASON_SECONDS / farmYield, m.optimizer.itemGate(ITEM_FOOD, i) * 1.5, wageRef * 0.15);
+				const foodReach = !m.decay || m.peakFood <= 0 || m.priceFood[i] >= 0.12 * m.peakFood;
+				if (foodReach && m.priceFood[i] > farmGate && m.farms.canSite(i) && !this.hasNear(i, ECONOMY_FARM, FARM_SPACING)) {
+					const value = m.priceFood[i] * farmYield / FARM_SEASON_SECONDS - laborUnit * WORK_RATE * (1 + SELL_MARGIN);
 					if (value > bestValue) { bestValue = value; bestCell = i; bestKind = ECONOMY_FARM; }
 				}
-				if (this.deposit[i] && m.priceCoal[i] > m.optimizer.itemGate(ITEM_COAL, i) * 2) {
-					const mineVal = (m.priceCoal[i] - m.priceLabor[i] * MINE_LABOR * 0.5) * SOURCE_RATE;
+				const coalGate = m.optimizer.itemGate(ITEM_COAL, i) * 2;
+				const coalReach = !m.decay || m.peakCoal <= 0 || m.priceCoal[i] >= 0.2 * m.peakCoal;
+				if (this.deposit[i] && coalReach && m.priceCoal[i] > coalGate && !this.hasNear(i, ECONOMY_MINE, MINE_SPACING)) {
+					const mineCost = (laborUnit * MINE_LABOR + coalGate) * (1 + SELL_MARGIN);
+					const mineVal = (m.priceCoal[i] - mineCost) * SOURCE_RATE;
 					if (mineVal > bestValue) { bestValue = mineVal; bestCell = i; bestKind = ECONOMY_MINE; }
 				}
-				if (m.priceCoal[i] > 0 && m.priceGoods[i] > m.priceCoal[i] * 1.15 && !this.hasNear(i, ECONOMY_FACTORY, FACTORY_SPACING)) {
-					const facVal = (m.priceGoods[i] * FACTORY_YIELD - m.priceCoal[i] * 1.05 - m.priceLabor[i] * FACTORY_LABOR * FACTORY_YIELD * 0.5) * FACTORY_RATE;
+				const goodsReach = !m.decay || m.peakGoods <= 0 || m.priceGoods[i] >= 0.18 * m.peakGoods;
+				if (m.priceCoal[i] > 0 && goodsReach && !this.hasNear(i, ECONOMY_FACTORY, FACTORY_SPACING)) {
+					const facCost = (m.priceCoal[i] * 1.05 + laborUnit * FACTORY_LABOR * FACTORY_YIELD + m.optimizer.itemGate(ITEM_GOODS, i)) * (1 + SELL_MARGIN);
+					const facVal = (m.priceGoods[i] * FACTORY_YIELD - facCost) * FACTORY_RATE;
 					if (facVal > bestValue) { bestValue = facVal; bestCell = i; bestKind = ECONOMY_FACTORY; }
 				}
-				if (m.priceWood[i] > m.optimizer.itemGate(ITEM_WOOD, i) * 1.5 && m.farms.forestShare(i) > 0.3 && !this.hasNear(i, ECONOMY_SAWMILL, SAWMILL_SPACING)) {
-					const sawVal = (m.priceWood[i] - m.priceLabor[i] * SAWMILL_LABOR) * SAWMILL_RATE;
+				const woodGate = m.optimizer.itemGate(ITEM_WOOD, i) * 1.5;
+				const woodReach = !m.decay || m.peakWood <= 0 || m.priceWood[i] >= 0.18 * m.peakWood;
+				if (woodReach && m.priceWood[i] > woodGate && m.farms.forestShare(i) > 0.3 && !this.hasNear(i, ECONOMY_SAWMILL, SAWMILL_SPACING)) {
+					const sawCost = (laborUnit * SAWMILL_LABOR + woodGate) * (1 + SELL_MARGIN);
+					const sawVal = (m.priceWood[i] - sawCost) * SAWMILL_RATE;
 					if (sawVal > bestValue) { bestValue = sawVal; bestCell = i; bestKind = ECONOMY_SAWMILL; }
 				}
 			}

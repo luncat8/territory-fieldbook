@@ -4,6 +4,8 @@
 
 const MAX_GOODS_PARTICLES = 2048;
 const SPAWN_UNIT = 0.06;
+const COAL_SPAWN_UNIT = 0.15;
+const FOOD_SPAWN_UNIT = 0.36;
 const SPAWN_DUST = 0.006;
 const SPAWN_FLUSH_TICKS = 150;
 const HAUL_COST_RATE = 0.032;
@@ -177,6 +179,7 @@ class GoodsPool {
 		const relax = 1 - Math.exp(-ECONOMY_DT * COST_RELAX_RATE);
 		for (const k of GOODS_ITEMS) {
 			const price = this.model.pricesAt(k);
+			const unit = k === ITEM_FOOD ? FOOD_SPAWN_UNIT : k === ITEM_COAL ? COAL_SPAWN_UNIT : SPAWN_UNIT;
 			const sAmt = this.spawnAmount[k], sCost = this.spawnCost[k], sIdle = this.spawnIdle[k];
 			for (let i = 0; i < ECONOMY_SIZE; i++) {
 				const avail = sAmt[i];
@@ -186,11 +189,11 @@ class GoodsPool {
 				const gate = optimizer.itemGate(k, i);
 				const floor = this.model.derived ? Math.max(gate, unitCost * (1 + SELL_MARGIN)) : gate;
 				this.sellFloor[k][i] = floor;
-				const batch = avail >= SPAWN_UNIT ? SPAWN_UNIT : avail >= SPAWN_DUST && sIdle[i] >= SPAWN_FLUSH_TICKS ? avail : 0;
+				const batch = avail >= unit ? unit : avail >= SPAWN_DUST && sIdle[i] >= SPAWN_FLUSH_TICKS ? avail : 0;
 				if (batch <= 0 || this.count >= MAX_GOODS_PARTICLES) continue;
 				if (steering.sampleField(price, null, 0, i, floor) <= 0) {
-					// No road pays this batch's floor: relax the book toward the best price the road can see, so
-					// inventory that outran its buyers cannot wedge the site's buffers forever.
+					// Only mark down idle depots once production pauses, so D1 buffer pressure throttles oversupply first.
+					if (sIdle[i] < SPAWN_FLUSH_TICKS) continue;
 					let best = price[i];
 					const base = i * DEGREE;
 					for (let d = 0; d < DEGREE; d++) {
@@ -281,6 +284,7 @@ class GoodsPool {
 				p++;
 				continue;
 			}
+			// Saturated (!hasRoom) buyers act as pass-through road cells when a downstream path still clears ask.
 			if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
 				this.moveParticle(p);
 				p++;
@@ -310,6 +314,14 @@ class GoodsPool {
 			else {
 				this.hx[p] = 0;
 				this.hy[p] = 0;
+				if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
+				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+				if (this.waitTicks[p] >= holdTicks * 2) {
+					this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
+					this.spoiled[k] += this.amount[p];
+					this.removeAt(p);
+					continue;
+				}
 			}
 			p++;
 		}

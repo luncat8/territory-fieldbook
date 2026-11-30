@@ -145,3 +145,39 @@ test('over-hauled goods particle consigns into a hungry town after CONSIGN_WAIT_
 	assert.ok(model.goodsPool.underwaterLosses >= 1, 'consignment below haul cost should record an underwater spot sale');
 	assert.ok(model.goods[town] > 0 || model.consumedGoods > 0);
 });
+
+test('non-perishable cargo stranded on a road with zero buyer gradient writes down and clears without leaking pool slots', () => {
+	const model = new PriceEconomy();
+	for (let i = 0; i < ECONOMY_SIZE; i++) if (model.actors[i]) model.setActor(i, 0);
+	model.workers.reset();
+	model.money.reset();
+	const road = economyIndex(20, 14);
+	assert.equal(model.goodsPool.emit(ITEM_COAL, road, 0.15, 0.04), true);
+	model.producedCoal += 0.15;
+	run(model, 22);
+	checkLedgers(model);
+	assert.equal(model.goodsPool.count, 0, 'stranded road coal particle must write down and free its pool slot');
+	assert.ok(Math.abs(model.goodsPool.spoiled[ITEM_COAL] - 0.15) < 1e-12);
+	assert.ok(model.goodsPool.writtenDown[ITEM_COAL] >= 0.04 - 1e-12);
+});
+
+test('uncrowded town with treasury surplus cools rest and ration fees scale-invariantly', () => {
+	function measure(scale) {
+		const m = new PriceEconomy();
+		m.scenario.goldPerWorker = scale;
+		m.reset();
+		const town = economyIndex(28, 12);
+		m.food[town] = 2;
+		m.goodsPool.stockCost[ITEM_FOOD][town] = 0.4 * scale;
+		m.money.purse[town] = 0.5 * scale;
+		const baseRest = m.towns.restTax(town), baseFood = m.towns.foodFee(town);
+		m.money.purse[town] = 30 * scale;
+		const flushRest = m.towns.restTax(town), flushFood = m.towns.foodFee(town);
+		assert.ok(flushRest < baseRest * 0.5, 'flush uncrowded treasury should cool rest tax');
+		assert.ok(flushFood < baseFood, 'flush uncrowded treasury should cool ration markup');
+		return [baseRest / scale, flushRest / scale, baseFood / scale, flushFood / scale];
+	}
+	const a = measure(1), b = measure(1000);
+	for (let k = 0; k < a.length; k++) assert.ok(Math.abs(a[k] - b[k]) < 1e-12, `expected scale-invariant town fee at index ${k}`);
+});
+

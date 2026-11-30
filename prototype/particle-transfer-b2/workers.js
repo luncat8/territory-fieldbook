@@ -501,7 +501,7 @@ class WorkerPool {
 		if (!m.steering.hasBetterNeighbor(m.priceLabor, null, 0, c) && this.tryAdmitFirm(w, c)) return;
 		if (m.founding.hasProject(this.id[w], c)) return;
 		m.steering.sampleField(m.priceLabor, null, 0, c, 0);
-		if (m.steering.grad.bestSlope > 0 && m.steering.grad.bestPull >= m.fieldDock(m.priceLabor)) this.setState(w, WORKER_WALK_JOB);
+		if (m.steering.grad.bestSlope > 0 && m.steering.grad.bestPull >= m.fieldDock(m.priceLabor) * 1.5) this.setState(w, WORKER_WALK_JOB);
 	}
 
 	relaunchTired(w, refFee = this.model.towns.refRestFee()) {

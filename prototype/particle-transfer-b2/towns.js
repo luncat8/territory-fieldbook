@@ -64,7 +64,8 @@ class TownRules {
 
 	observeWallet(i, perWorkerGold) {
 		const cur = this.model.localWealth[i];
-		this.model.localWealth[i] = cur > 0 ? cur + 0.18 * (perWorkerGold - cur) : perWorkerGold;
+		const sample = cur > 0 ? Math.min(perWorkerGold, cur * 2.5) : perWorkerGold;
+		this.model.localWealth[i] = cur > 0 ? cur + 0.18 * (sample - cur) : sample;
 	}
 
 	waitCap(i) {
@@ -146,9 +147,22 @@ class TownRules {
 		return 1 + WAIT_SPOT_TAX * waitExcess + 0.35 * roomFull * roomFull;
 	}
 
+	purseRatio(i) {
+		const reserve = Math.max(1, this.demandPop(i)) * this.baseRestFee(i) * WORK_RATE * PURSE_SECONDS;
+		return reserve > 0 ? this.model.money.townSpendable(i) / reserve : 0;
+	}
+
+	// Flush uncrowded treasuries cool rest and ration fees so municipal surpluses recycle into trade rather than hoarding.
+	surplusCool(i) {
+		const m = this.model;
+		if (!m.derived || m.optimizer.poolOccupancy(i) > WAIT_POOL_FREE) return 1;
+		const excess = Math.max(0, this.purseRatio(i) - 2.5);
+		return 1 / (1 + 0.55 * excess);
+	}
+
 	effectiveMult(i) {
 		const m = this.model;
-		return m.derived ? (m.taxMult[i] || 1) * this.crowdMult(i) * m.settlements.taxFactor(i) : 1;
+		return m.derived ? (m.taxMult[i] || 1) * this.crowdMult(i) * m.settlements.taxFactor(i) * this.surplusCool(i) : 1;
 	}
 
 	restTax(i) {
@@ -170,7 +184,8 @@ class TownRules {
 	foodFee(i) {
 		const m = this.model, cost = m.unitCostAt(ITEM_FOOD, i);
 		if (!m.derived) return Math.max(BASE_RATION_FEE, cost * 1.15);
-		return cost > 0 ? cost * 1.15 : Math.max(m.priceFood[i] * 1.15, this.restTax(i) * 0.4);
+		const markup = 1.15 * Math.max(0.65, 1 / (1 + 0.25 * Math.max(0, this.purseRatio(i) - 2.5)));
+		return cost > 0 ? cost * markup : Math.max(m.priceFood[i] * markup, this.restTax(i) * 0.4);
 	}
 
 	foodBid(i) {
@@ -278,7 +293,13 @@ class TownRules {
 
 		const occ = m.rooms[i] > 1e-9 ? m.pop[i] / m.rooms[i] : 0;
 		const residentMoney = m.workerGold[i] + (m.workerNotes && m.money.townAcceptsNotes(i) ? m.workerNotes[i] : 0);
-		if (m.pop[i] > 0 && residentMoney > 0) m.localWealth[i] += this.wealthBlend * (residentMoney / m.pop[i] - m.localWealth[i]);
+		const meanMoney = m.workers ? m.workers.meanMoney() : 0;
+		if (m.pop[i] > 0) {
+			const obs = residentMoney > 0 ? Math.min(residentMoney / m.pop[i], meanMoney > 0 ? meanMoney * 2.5 : Infinity) : meanMoney * 0.35;
+			if (obs > 0) m.localWealth[i] += this.wealthBlend * (obs - m.localWealth[i]);
+		} else if (m.vacantTicks[i] > 2 && meanMoney > 0) {
+			m.localWealth[i] += this.wealthBlend * 0.25 * (meanMoney - m.localWealth[i]);
+		}
 		if (occ < VACANT_OCC && this.revenueTick[i] <= m.money.eps()) m.vacantTicks[i] += ECONOMY_DT;
 		else m.vacantTicks[i] = Math.max(0, m.vacantTicks[i] - ECONOMY_DT * 2);
 

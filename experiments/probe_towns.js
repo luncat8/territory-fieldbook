@@ -5,8 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const dir = path.join(__dirname, '..', 'prototype', 'particle-transfer-b2');
-for (const file of ['simulation.js', 'land.js', 'steering.js', 'forage.js', 'gold.js', 'owners.js', 'banks.js', 'goods.js',
-	'workforce.js', 'workers.js', 'worker-life.js', 'farms.js', 'actors.js', 'towns.js', 'settlement.js', 'founding.js', 'track.js', 'diagnostics.js']) {
+for (const file of ['simulation.js', 'land.js', 'steering.js', 'forage.js', 'gold.js', 'owners.js', 'currencies.js', 'banks.js', 'goods.js',
+	'workforce.js', 'workers.js', 'worker-life.js', 'farms.js', 'actors.js', 'towns.js', 'settlement.js', 'founding.js', 'track.js', 'diagnostics.js', 'settings.js']) {
 	vm.runInThisContext(fs.readFileSync(path.join(dir, file), 'utf8'), { filename: file });
 }
 

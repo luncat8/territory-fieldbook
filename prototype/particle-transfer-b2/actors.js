@@ -49,10 +49,11 @@ class ActorOptimizer {
 	itemGate(item, i) {
 		const m = this.model;
 		if (!m.derived) return item === ITEM_WOOD ? SAWMILL_GATE : item === ITEM_COAL ? PRICE_GATE : 0;
-		if (item === ITEM_WOOD) return 0.15 * m.priceLabor[i] * SAWMILL_LABOR;
-		if (item === ITEM_COAL) return 4 * HAUL_LABOR * m.priceLabor[i];
-		if (item === ITEM_FOOD) return 8 * HAUL_LABOR * m.priceLabor[i];
-		if (item === ITEM_GOODS) return 4 * HAUL_LABOR * m.priceLabor[i];
+		const w = Math.max(m.priceLabor[i], 0.25 * (m.refLabor || 0));
+		if (item === ITEM_WOOD) return 0.15 * w * SAWMILL_LABOR;
+		if (item === ITEM_COAL) return 4 * HAUL_LABOR * w;
+		if (item === ITEM_FOOD) return 8 * HAUL_LABOR * w;
+		if (item === ITEM_GOODS) return 4 * HAUL_LABOR * w;
 		return 0;
 	}
 

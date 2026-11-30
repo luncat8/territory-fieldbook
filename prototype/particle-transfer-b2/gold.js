@@ -371,8 +371,9 @@ class GoldMoney {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = actors[i], o = owners.ownerAt(i);
 			if (!o || a === ECONOMY_TOWN || a === ECONOMY_GARDEN) continue;
-			owners.reserve[o] += this.costRate(i, a) * RESERVE_SECONDS;
 			if (a === ECONOMY_GOLD) owners.extracts[o] = 1;
+			if (a !== ECONOMY_FARM && this.model.founding.isBuilding(i)) continue;
+			owners.reserve[o] += this.costRate(i, a) * RESERVE_SECONDS;
 		}
 		for (let o = 1; o < owners.count; o++) this.settleOwner(o);
 		this.dripToTowns();
@@ -409,16 +410,18 @@ class GoldMoney {
 	}
 
 	costRate(i, actor) {
-		const { priceCoal, priceLabor, priceWood, scale } = this.model;
-		if (actor === ECONOMY_FARM) return priceLabor[i] * this.model.farms.crewTarget(i) * WORK_RATE;
-		if (actor === ECONOMY_SAWMILL) return priceLabor[i] * SAWMILL_RATE * SAWMILL_LABOR * (scale[i] || 1);
-		if (actor === ECONOMY_FACTORY) return (priceCoal[i] / FACTORY_YIELD + priceLabor[i] * FACTORY_LABOR) * FACTORY_RATE * (scale[i] || 1);
-		if (actor === ECONOMY_GOLD) return (priceWood[i] * GOLD_WOOD + priceLabor[i] * GOLD_LABOR) * SOURCE_RATE * (scale[i] || 1);
-		return priceLabor[i] * SOURCE_RATE * MINE_LABOR * (scale[i] || 1);
+		const m = this.model, { priceCoal, priceLabor, priceWood, scale, optimizer } = m;
+		const quote = optimizer.entryWage(i);
+		const wage = priceLabor[i] > 0 ? Math.min(quote, priceLabor[i]) : quote;
+		if (actor === ECONOMY_FARM) return wage * m.farms.crewTarget(i) * WORK_RATE;
+		if (actor === ECONOMY_SAWMILL) return wage * SAWMILL_RATE * SAWMILL_LABOR * (scale[i] || 1);
+		if (actor === ECONOMY_FACTORY) return (priceCoal[i] / FACTORY_YIELD + wage * FACTORY_LABOR) * FACTORY_RATE * (scale[i] || 1);
+		if (actor === ECONOMY_GOLD) return (priceWood[i] * GOLD_WOOD + wage * GOLD_LABOR) * SOURCE_RATE * (scale[i] || 1);
+		return wage * SOURCE_RATE * MINE_LABOR * (scale[i] || 1);
 	}
 
 	// Waterfall (plan M.1): due wage claims, a loan when short of the next-shift reserve (extracting owners self-fund),
-	// debt service from spendable funds above the reserve, then batched bonuses when debt-free.
+	// debt service from spendable funds above the reserve (or full funds when overdue), then batched bonuses when debt-free.
 	settleOwner(o) {
 		const m = this.model, owners = m.owners, eps = this.eps();
 		const avail = owners.cash[o] + owners.notes[o];
@@ -434,7 +437,8 @@ class GoldMoney {
 		}
 		const reserve = owners.reserve[o];
 		if (!owners.extracts[o] && reserve > eps && owners.cash[o] + owners.notes[o] < reserve) m.bank.request(o, reserve / RESERVE_SECONDS);
-		m.bank.service(o, owners.cash[o] + owners.notes[o] - reserve);
+		const keep = m.bank.overdue[o] > 0 ? 0 : reserve;
+		m.bank.service(o, owners.cash[o] + owners.notes[o] - keep);
 		if (m.bank.principal[o] > eps) return;
 		const surplus = owners.cash[o] + owners.notes[o] - Math.max(owners.capital[o], reserve * (RESERVE_HORIZON_SECONDS / RESERVE_SECONDS));
 		const batch = BONUS_BATCH * this.unitScale();

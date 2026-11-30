@@ -85,15 +85,17 @@ back to the individual workers of that cell. A rule never writes the view.
 
 ## Goods particles
 
-- **Spawn:** each producer cell accumulates `(spawnAmount[i], spawnCost[i])`; at `≥ SPAWN_UNIT` (`0.06`) it emits one
+- **Spawn:** each producer cell accumulates `(spawnAmount[i], spawnCost[i])`; at `≥ SPAWN_UNIT` (`0.06`, bulk `0.15`
+  for coal and `0.36` for food) it emits one
   particle with proportional cost, only if the uphill price gradient clears the sell floor
   `max(itemGate, (factoryCost / amount) · (1 + SELL_MARGIN))`, where derived `itemGate` scales with local labor/haulage
-  cost (`4–8 · HAUL_LABOR · priceLabor`, `0.15 · priceLabor · SAWMILL_LABOR` for wood) so barns hold inventory rather
-  than dumping underwater batches into full markets. Idle flush: a partial batch above the dust floor is emitted after
-  ~2.5 s without additions, so a closing mine never traps stock.
+  cost (`4–8 · HAUL_LABOR · max(priceLabor, 0.25 · refLabor)`, `0.15 · wage · SAWMILL_LABOR` for wood) so barns hold inventory rather
+  than dumping underwater batches into full markets. Cost relaxation (`COST_RELAX_RATE`) runs only after production pauses
+  for `SPAWN_FLUSH_TICKS`, and partial batches above the dust floor flush on the same idle window so a closing mine never traps stock.
 - **In transit:** climbs its kind's price field. `transportCost` accrues per distance hauled from local labor/price
   (`max(HAUL_LABOR · priceLabor, HAUL_VALUE_FLOOR · priceKind) · amount · ds / conductance` in derived mode; zero while
-  held). Spoilage `amount *= exp(−spoilRate · dt)` (goods slow, coal none) is booked as `spoiled`.
+  held). Spoilage `amount *= exp(−spoilRate · dt)` (goods slow, coal none) is booked as `spoiled`; shipments stranded at a
+  zero-slope road or saturated buyer past `2 · holdTicks` write down and clear so non-perishables never wedge the pool.
 - **Derived price:** `item.price = (factoryCost + transportCost) / amount`, never stored. Rendered colour.
 - **Arrival:** a buyer admits particles in sequential FIFO order up to `cap − stock` and live `money.cashAt(buyer)`,
   splitting only the boundary particle when remaining room or cash is smaller than its batch (preventing proportional
@@ -194,12 +196,15 @@ the next job — same `id`, same `amount` throughout.
 
 B2 `Settlements` / `Land`, per worker:
 
-- **Intent.** A `STILL` worker with `tired > 0` beyond town reach (`priceHome + priceRest < FOUND_REACH`) raises
+- **Intent.** A `STILL` worker with `tired > 0` beyond town reach (`priceHome + priceRest < FOUND_REACH · fieldPeak`) or
+  turned away at an overflowed town (`waitCount ≥ waitCap`) raises
   `intent` toward 1 over `INTENT_SECONDS`, otherwise lowers it. At `intent = 1` he writes `amount` into the gather
-  grid around him (radius `FOUND_RADIUS`), tracking the best `gather · land.site` at write time — no map rescans.
+  grid around him (radius `FOUND_RADIUS`), scoring only sites outside existing town claims (`land.claim ≤ FOUND_CLAIM_MAX`)
+  at write time — no map rescans.
 - **Found.** When the best score clears `FOUND_SETTLERS` (cooldown `FOUND_COOLDOWN_TICKS`), a young town is
   placed there with its cell's wealth class and town claim stamped. Workers remain at their existing positions and states, walking in and buying rest normally; no free
-  check-in, teleportation, workers or gold are created. The town starts broke and lives on service sales.
+  check-in, teleportation, workers or gold are created. The town starts broke and lives on service sales; uncrowded towns
+  whose spendable purse exceeds `2.5×` operating reserve cool rest and ration markups so surplus gold recycles through trade.
 - **Young town** (tier below `WOOD_TIER_CAP`): its resting/still workers fell nearby forest into its first tier;
   bought comfort lifts the tier above that. Land sets the site: water edge and forest/meadow best, desert and
   wasteland worst; other towns' claims repel.
@@ -208,9 +213,10 @@ B2 `Settlements` / `Land`, per worker:
 
 - `STILL` fresh workers write `amount` into an idle grid at write time, like the gather grid.
 - Every `FIRM_SCAN_TICKS`, where the idle sum within radius 2 clears `FIRM_FOUNDERS`, the best empty nearby
-  walkable cell is chosen by value: output bid minus recipe input cost at that cell, gated by resources (a mine
-  needs a deposit; a factory needs coal reach; a sawmill needs a wood bid above 1.5 × its gate over forest and
-  no other sawmill within its cutting reach). A random free worker from that workforce becomes the firm's
+  walkable cell is chosen by full-cost net margin: output bid minus full recipe labor, material, haulage gate and
+  `SELL_MARGIN` using `max(priceLabor[cell], priceLabor[anchor], 0.75 · meanFirmWage, 0.12 · refRestFee)`, gated by
+  buyer reach (`price ≥ 0.12–0.20 · peak`), resources and regional spacing (`MINE_SPACING = 6`, `FACTORY_SPACING = 8`,
+  `FARM_SPACING = 11`, `SAWMILL_SPACING = 12`). A free worker from that workforce becomes the firm's
   **owner** and builds it into a working firm with an empty purse (`0` minted gold); a worker who already owns a
   firm adds the site to the same owner. Hand-placed firms get an owner the same way.
 - The gold mine needs delivered wood (`GOLD_WOOD` per unit of output) besides labor; the reference scene seeds a
@@ -223,8 +229,8 @@ B2 `Settlements` / `Land`, per worker:
 ## Commercial food farms (`farms.js`)
 
 - Food bid clearing the labor break-even gate plus at least three idle fresh workers in a radius-two area enables
-  farm founding (`FARM_SPACING = 22`). The same value scan compares food output value with mines/factories/sawmills
-  (`SAWMILL_SPACING = 12`). No town initiates a worker spawn.
+  farm founding (`FARM_SPACING = 11`). The same value scan compares food output value with mines/factories/sawmills
+  (`MINE_SPACING = 6`, `FACTORY_SPACING = 8`, `SAWMILL_SPACING = 12`). No town initiates a worker spawn.
 - A site needs at least three legal cells, mean humidity quality ≥ 0.35, and either one unit of forest in
   radius two or one unit of local wood. Wood is a bought/local construction stock traded from sawmills.
 - Construction and production use the same paid shift crews. Every 0.25 worker units spent permits a random

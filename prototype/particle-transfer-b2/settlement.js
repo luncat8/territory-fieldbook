@@ -2,17 +2,14 @@
 // Edit for: intent pace, founding threshold, wood build demand and tier floors on rest, tax, bids and rooms.
 'use strict';
 
-const FOUND_RADIUS = 2;
-// Share of the smoothed peak town-field below which a resting worker counts as beyond town reach. The rest/home
-// fields are quality-scaled (workforce.js) and diffuse, so an absolute floor can never separate far cells from
-// near ones: the ambient sits at ~0.2 of the town peak and rises as the town network densifies, which is what
-// eventually shuts founding off. 0.25 sat inside the ambient band and flickered with crowd/tax swings, so the
-// intent ramp (150 ticks) never completed — no town has ever been founded past the initial two.
+const FOUND_RADIUS = 6;
+// Share of the smoothed peak town-field below which a resting worker counts as beyond town service reach.
 const FOUND_REACH = 0.4;
+const FOUND_CLAIM_MAX = 0.12;
 const FOUND_PEAK_SMOOTH_SECONDS = 60;
-const FOUND_SETTLERS = 3.2;
+const FOUND_SETTLERS = 4.5;
 const INTENT_SECONDS = 3;
-const FOUND_COOLDOWN_TICKS = 300;
+const FOUND_COOLDOWN_TICKS = 480;
 const WOOD_TIER_CAP = 0.5;
 const WOOD_PER_TIER = 5;
 const BUILD_RATE = 0.35;
@@ -90,16 +87,11 @@ class Settlements {
 		this.bestSite = -1;
 		this.bestScore = FOUND_SETTLERS;
 		this.pledged = false;
-		// Worker removals compact the pool and shift indexes — drop the write latches so no settler is lost.
 		if (workers.count !== this.wroteCount) {
 			this.wroteCount = workers.count;
 			this.wrote.fill(0);
 		}
-		// Peak service coverage any living town offers, smoothed over FOUND_PEAK_SMOOTH_SECONDS: the instantaneous
-		// peak swings with crowd/tax multipliers and the flickering limit broke the 150-tick intent ramp. The
-		// founding test compares local reach against this peak (FOUND_REACH as a share) instead of an absolute
-		// constant: an absolute threshold sits inside the diffused ambient of the rest/home fields, so either
-		// nothing or everywhere qualifies depending on emission scale.
+		// Smooth peak town coverage over FOUND_PEAK_SMOOTH_SECONDS so crowd/tax swings do not flicker the intent ramp.
 		let fieldPeak = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (!forage.plotOwner[i] && !m.farms.plotOwner[i]) this.forest[i] += this.regrowShare * (this.forestCap[i] - this.forest[i]);
@@ -115,15 +107,12 @@ class Settlements {
 		const reachLimit = this.fieldPeak > 1e-6 ? FOUND_REACH * this.fieldPeak : FOUND_REACH;
 		for (let w = 0; w < workers.count; w++) {
 			const c = workers.cell[w];
-			// Resting tired workers pledge wherever they are: the gather grid scores only empty target cells, so a
-			// worker resting on a firm or road cell still counts toward a neighbouring site (plan B2 makes no
-			// empty-cell requirement on the settler — demanding one starved founding of eligible writers).
 			const eligible = workers.state[w] === WORKER_STILL && workers.tired[w] > 1e-4;
+			const overflow = m.actors[c] === ECONOMY_TOWN && m.waitCount[c] >= m.towns.waitCap(c) - 1e-6;
 			const reach = m.priceHome[c] + m.priceRest[c];
-			const goal = eligible && reach < reachLimit ? 1 : 0;
+			const goal = eligible && (overflow || reach < reachLimit) ? 1 : 0;
 			workers.intent[w] = Math.min(1, Math.max(0, workers.intent[w] + this.intentStep * (2 * goal - 1)));
-			// One gather write per rest episode: the grid accumulates distinct settlers until a town is placed
-			// (plan B2); the founding cooldown gates placement, not writing, and the per-tick wipe is gone.
+			// One gather write per rest episode accumulates distinct frontier settlers until the placement cooldown opens.
 			if (workers.intent[w] < 1) this.wrote[w] = 0;
 			else if (eligible && !this.wrote[w]) {
 				this.wrote[w] = 1;
@@ -146,7 +135,7 @@ class Settlements {
 				const n = economyIndex(wx, wy);
 				this.gather[n] += amount;
 				const score = this.gather[n] * land.site[n];
-				if (actors[n] || this.model.farms.plotOwner[n] || this.model.forage.plotOwner[n] || score <= this.bestScore) continue;
+				if (actors[n] || land.claim[n] > FOUND_CLAIM_MAX || this.model.farms.plotOwner[n] || this.model.forage.plotOwner[n] || score <= this.bestScore) continue;
 				this.bestScore = score;
 				this.bestSite = n;
 			}

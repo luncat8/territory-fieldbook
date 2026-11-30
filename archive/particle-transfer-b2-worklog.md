@@ -67,3 +67,16 @@ validation: full suite 74/74; 113k run: towns 2→13, labor worked 9491 (+22% vs
 decisions: workforce.js rest/home emission rescale (quality-scale bids) was tried and reverted — it descaled the walk-home knee/dock calibration, cut shift throughput 14% and broke 3 pins; the relative founding threshold works at any scale
 decisions: bank equity winds to ~0 by 112k (90 small defaults ≈ 5.5 of 6.0 written off) — M.4 makes write-offs the loss sink and redemption suspends credit when the reserve empties; the economy continues on stakes, trade credit and retained earnings
 next: browser playtest of the preview; consider capping mine founding to visible coal demand to cut the coal surplus (spoil 1886)
+
+plan: prototype/particle-transfer-b2 — playtest log 20261129-3 economy audit & low-margin mine founding guard
+changed: prototype/particle-transfer-b2/founding.js — full-cost + SELL_MARGIN + itemGate + buyer-reach (0.12–0.20·peak) scan using max(priceLabor[i], anchor, 0.75·meanFirmWage, 0.12·refRestFee), MINE_SPACING 6, FARM_SPACING 22→11 (fix)
+changed: prototype/particle-transfer-b2/goods.js — gate cost markdown on sIdle≥SPAWN_FLUSH_TICKS so D1 throttles oversupply; COAL_SPAWN_UNIT 0.15 & FOOD_SPAWN_UNIT 0.36; write down zero-slope stranded road cargo after 2·holdTicks (fix)
+changed: prototype/particle-transfer-b2/{simulation,actors,workers}.js — smoothed active-firm refLabor for priceLabor fieldDock + itemGate floor + 1.5× relaunchFresh hysteresis so gold-mine slot toggles do not strobe commuters (fix)
+changed: prototype/particle-transfer-b2/{towns,settlement}.js — damp single-visitor wallet spikes, cool uncrowded surplus town fees (>2.5× reserve), overflow + claim≤0.12 town siting at FOUND_RADIUS 6 (fix)
+changed: prototype/particle-transfer-b2/{gold,banks}.js — skip building reserves, cap costRate wage by entryWage, service overdue loans from full purse, clamp goldPaid≤owners.cash for 0-ULP zero-gold invariance (fix)
+changed: prototype/particle-transfer-b2/{founding,conservation,forage}.test.js + experiments/probe_*.js — mine-profit/spacing, stranded road cargo, scale-invariant surplus fee tests; probe script list synced with currencies/settings (test)
+validation: node --check all lab + probe files; full suite 77/77 pass; 45031-tick log replay: mines 43→16, closed 13→2, defaults 39→9 (bank equity -1.79→+6.12), farms 2→6, empty bazaars 5→0, comfort 0.39→1.00, town gold 53%→26%, broke 261→46, underwater asks 0/4
+decisions: kept SPAWN_UNIT 0.06 for comfort goods/wood (raising goods batch slowed early comfort saturation in 120s split gate) while scaling bulk coal/food parcels to 0.15/0.36
+pitfalls: re-steering off !hasRoom buyers with floor=0 made underwater cargo ping-pong onto road cells with waitTicks=0; road cells also needed 2·holdTicks abandonment for non-perishables
+next: browser playtest at 12–20 min to inspect regional 5-town / 6-farm balance and optional credit-on long-run dynamics
+
