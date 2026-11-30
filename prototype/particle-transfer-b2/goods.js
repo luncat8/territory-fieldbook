@@ -281,14 +281,28 @@ class GoodsPool {
 			const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9
 				&& (this.model.money.cashAt(cell) > eps || bid <= 0 || claimRoom > eps);
 			if (hasRoom && bid >= ask * (1 - 1e-9)) {
+				// Tentative admission: arriving only flags the cargo for admitKind, which resets the
+				// wait clock on actual acceptance. A rejection (e.g. a sub-dust partial the buyer
+				// cannot pay for) must not renew the clock, or the shipment loops here forever and the
+				// slot never frees — the timeout loophole (log 11-30). The clock advances and the
+				// shipment is written down at the deadline like any other stranded cargo.
 				this.arriving[p] = 1;
-				this.waitTicks[p] = 0;
+				if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
+				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+				if (this.waitTicks[p] >= holdTicks * 2) {
+					this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
+					this.spoiled[k] += this.amount[p];
+					this.removeAt(p);
+					continue;
+				}
 				p++;
 				continue;
 			}
 			// Saturated (!hasRoom) buyers act as pass-through road cells when a downstream path still clears ask.
 			if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
-				this.moveParticle(p);
+				if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
+				this.hx[p] = 0; this.hy[p] = 0;
+				if (this.stranded(p, k)) continue;
 				p++;
 				continue;
 			}
@@ -312,26 +326,31 @@ class GoodsPool {
 			continue;
 			}
 			steering.sampleField(priceField, null, 0, cell, 0);
-			if (steering.grad.bestSlope > 0) this.moveParticle(p);
-			else {
-				this.hx[p] = 0;
-				this.hy[p] = 0;
-				if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-				if (this.waitTicks[p] >= holdTicks * 2) {
-					this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
-					this.spoiled[k] += this.amount[p];
-					this.removeAt(p);
-					continue;
-				}
+			if (steering.grad.bestSlope > 0) {
+				if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
+				this.hx[p] = 0; this.hy[p] = 0;
+				if (this.stranded(p, k)) continue;
+				p++;
+				continue;
+			}
+			this.hx[p] = 0; this.hy[p] = 0;
+			if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
+			const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+			if (this.waitTicks[p] >= holdTicks * 2) {
+				this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
+				this.spoiled[k] += this.amount[p];
+				this.removeAt(p);
+				continue;
 			}
 			p++;
 		}
 	}
 
+	// Returns true only when the cargo actually advanced; the wait clock is owned by stepMove, which
+	// resets it on real movement and lets it run on a blocked advance (timeout loophole, second half).
 	moveParticle(p) {
 		const { steering } = this.model;
-		if (!steering.advance(this.x[p], this.y[p], this.hx[p], this.hy[p], GOODS_SPEED)) return;
+		if (!steering.advance(this.x[p], this.y[p], this.hx[p], this.hy[p], GOODS_SPEED)) return false;
 		this.x[p] = steering.out.x;
 		this.y[p] = steering.out.y;
 		this.hx[p] = steering.out.hx;
@@ -341,7 +360,21 @@ class GoodsPool {
 			const rate = m.derived ? Math.max(m.priceLabor[cell] * HAUL_LABOR, m.pricesAt(k)[cell] * HAUL_VALUE_FLOOR) : HAUL_COST_RATE;
 			this.transportCost[p] += rate * this.amount[p] * steering.out.effort;
 		}
-		this.waitTicks[p] = 0;
+		return true;
+	}
+
+	// Cargo that cannot advance this tick (blocked move, or a price local maximum with no buyer) is held
+	// until the consignment deadline, then written down so its pool slot recovers. Returns true if removed.
+	stranded(p, k) {
+		if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
+		const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+		if (this.waitTicks[p] >= holdTicks * 2) {
+			this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
+			this.spoiled[k] += this.amount[p];
+			this.removeAt(p);
+			return true;
+		}
+		return false;
 	}
 
 	// Normalized buyer room + cash admission splits buyerPay across the transport account and the payee owner with exact conservation.
@@ -427,6 +460,7 @@ class GoodsPool {
 			this.amount[p] -= accepted;
 			this.factoryCost[p] = Math.max(0, this.factoryCost[p] - facSlice);
 			this.transportCost[p] = Math.max(0, this.transportCost[p] - trSlice);
+			this.waitTicks[p] = 0;
 			p++;
 		}
 	}

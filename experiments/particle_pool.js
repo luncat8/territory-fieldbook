@@ -79,7 +79,7 @@ function snapshot() {
 			spoiled: pool.spoiled[k], depot: pool.spawnBufferTotal(k) }));
 	}
 }
-function reproduceAdmissionStall() {
+function checkAdmissionTimeoutFix() {
 	const assert = require('node:assert/strict');
 	const c = economyIndex(20, 14);
 	for (let i = 0; i < ECONOMY_SIZE; i++) if (m.actors[i]) m.setActor(i, 0);
@@ -90,20 +90,26 @@ function reproduceAdmissionStall() {
 	m.coal[c] = 0.5;
 	m.money.purse[c] = 0.001;
 	pool.emit(ITEM_COAL, c, 0.15, 0);
-	for (let t = 0; t < 5000; t++) {
+	let peak = 0;
+	for (let t = 0; t < 300; t++) {
+		pool.stepMove();
+		pool.admitKind(ITEM_COAL);
+		if (pool.waitTicks[0] > peak) peak = pool.waitTicks[0];
+	}
+	assert.equal(pool.count, 1, 'stranded shipment still in flight before the deadline');
+	assert.ok(peak > 0, `wait clock must advance on rejected admission, peak ${peak}`);
+	assert.equal(pool.arrivals, 0);
+	for (let t = 0; t < 800; t++) {
 		pool.stepMove();
 		pool.admitKind(ITEM_COAL);
 	}
-	assert.equal(pool.count, 1);
-	assert.equal(pool.amount[0], 0.15);
-	assert.equal(pool.waitTicks[0], 0);
-	assert.equal(pool.arrivals, 0);
-	console.log(JSON.stringify({ repro: 'sub_dust_cash_admission', iterations: 5000, count: pool.count,
-		amount: pool.amount[0], waitTicks: pool.waitTicks[0], arrivals: pool.arrivals,
-		buyerStock: m.coal[c], buyerCash: m.money.purse[c] }));
+	assert.equal(pool.count, 0, 'stranded shipment written down past the deadline');
+	assert.ok(pool.spoiled[ITEM_COAL] > 1e-9, 'stranded value written off');
+	console.log(JSON.stringify({ repro: 'sub_dust_cash_admission', status: 'loophole_closed',
+		peakWaitTicks: peak, spoiled: pool.spoiled[ITEM_COAL] }));
 }
 
-if (repro) reproduceAdmissionStall();
+if (repro) checkAdmissionTimeoutFix();
 else {
 	snapshot();
 	for (let t = 0; t < ticks; t++) {
