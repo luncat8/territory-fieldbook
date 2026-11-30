@@ -15,7 +15,7 @@ to control how many logs really need - we can use same demand field: if gradient
 
 #### sawmill-like factories that work with map cells around
 
-- Sawmills clear the selected cell: forest becomes logs; other cells remain untouched.
+Sawmill randomly select cell in work radius, clear forest in selected cell: forest becomes logs; other cells and resources remain untouched.
 
 i suggest make it cut more forest in the selected cell in one tick. because we choose random cell, it is better to cut all available forest in SELECTED cell -> wood, and make in maybe not every tick to save performance. this is subject of balance industry. 
 
