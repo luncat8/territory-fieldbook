@@ -181,3 +181,62 @@ test('uncrowded town with treasury surplus cools rest and ration fees scale-inva
 	for (let k = 0; k < a.length; k++) assert.ok(Math.abs(a[k] - b[k]) < 1e-12, `expected scale-invariant town fee at index ${k}`);
 });
 
+test('outputHeld counts depot stock for every kind plus unsold logs tagged to their origin', () => {
+	const model = new PriceEconomy();
+	for (let i = 0; i < ECONOMY_SIZE; i++) if (model.actors[i]) model.setActor(i, 0);
+	model.workers.reset();
+	model.money.reset();
+	model.goodsPool.reset();
+	const producer = economyIndex(19, 12);
+	const road = economyIndex(30, 14);
+	// Depot stock booked by produce() for every kind.
+	model.goodsPool.produce(ITEM_COAL, producer, 0.4, 0.1);
+	model.goodsPool.produce(ITEM_GOODS, producer, 0.3, 0.1);
+	model.goodsPool.produce(ITEM_FOOD, producer, 0.2, 0.1);
+	model.goodsPool.produce(ITEM_WOOD, producer, 0.4, 0.1);
+	closeTo(model.goodsPool.outputHeld(ITEM_COAL, producer), 0.4, 1e-12);
+	closeTo(model.goodsPool.outputHeld(ITEM_GOODS, producer), 0.3, 1e-12);
+	closeTo(model.goodsPool.outputHeld(ITEM_FOOD, producer), 0.2, 1e-12);
+	closeTo(model.goodsPool.outputHeld(ITEM_WOOD, producer), 0.4, 1e-12);
+	// Unsold logs lying on the map throttle the mill that cut them (plan: "their unsold total"),
+	// but dispatched bulk cargo in flight stays out of the depot count that gates other producers.
+	assert.equal(model.goodsPool.emit(ITEM_WOOD, road, 0.6, 0.1, producer), true);
+	assert.equal(model.goodsPool.emit(ITEM_COAL, road, 0.6, 0.1, producer), true);
+	model.goodsPool.countLooseWood();
+	closeTo(model.goodsPool.outputHeld(ITEM_WOOD, producer), 1.0, 1e-12);
+	closeTo(model.goodsPool.outputHeld(ITEM_COAL, producer), 0.4, 1e-12);
+	// The road cell holds nothing of its own — cargo location never credits a bystander cell.
+	closeTo(model.goodsPool.outputHeld(ITEM_WOOD, road), 0, 1e-12);
+	// Another producer's logs must not leak into this producer's total.
+	assert.equal(model.goodsPool.emit(ITEM_WOOD, road, 0.5, 0.1, economyIndex(26, 14)), true);
+	model.goodsPool.countLooseWood();
+	closeTo(model.goodsPool.outputHeld(ITEM_WOOD, producer), 1.0, 1e-12);
+	closeTo(model.goodsPool.outputHeld(ITEM_WOOD, economyIndex(26, 14)), 0.5, 1e-12);
+});
+
+test('stepFirm stops converting inputs while the depot covers the out buffer', () => {
+	const model = new PriceEconomy();
+	for (let i = 0; i < ECONOMY_SIZE; i++) if (model.actors[i]) model.setActor(i, 0);
+	model.workers.reset();
+	model.money.reset();
+	model.goodsPool.reset();
+	// Place the mine on the first cell that accepts a firm (terrain/plot constraints vary by seed).
+	let mine = -1;
+	for (let i = 0; i < ECONOMY_SIZE && mine < 0; i++) if (model.setActor(i, ECONOMY_MINE)) mine = i;
+	assert.ok(mine >= 0, 'expected a placeable cell for the test mine');
+	model.scale[mine] = 1;
+	model.shiftAvail[mine] = 4; // fresh shift labor waiting at the site
+	const recipe = model.optimizer.recipes[ECONOMY_MINE];
+	const outCap = Math.max(0.35, recipe.rate * 1 * BUFFER_SECONDS * 1.5);
+	// Depot stocked to the brim — conversion must pause.
+	model.goodsPool.produce(ITEM_COAL, mine, outCap, 0.1);
+	const before = model.producedCoal;
+	model.optimizer.stepFirm(mine, recipe);
+	assert.equal(model.producedCoal, before, 'a full depot must clamp conversion to zero');
+	// Flush the depot — the identical call converts again.
+	model.goodsPool.spawnAmount[ITEM_COAL][mine] = 0;
+	model.goodsPool.spawnCost[ITEM_COAL][mine] = 0;
+	model.optimizer.stepFirm(mine, recipe);
+	assert.ok(model.producedCoal > before, 'an empty depot must release the conversion clamp');
+});
+

@@ -1,5 +1,5 @@
 // Owns: commercial food-chain and worker-owned demographic regression tests.
-// Edit for: farm construction/harvest accounting, split gates and starvation/compaction invariants.
+// Edit for: farm construction/harvest accounting, split gates, starvation/compaction invariants and sawmill work-radius accounting.
 'use strict';
 
 const test = require('node:test');
@@ -243,4 +243,81 @@ test('founding a town creates services without teleporting, checking in or chang
 	assert.equal(m.actors[c], ECONOMY_TOWN);
 	for (let k = 0; k < p.columns.length; k++) assert.deepEqual(p.columns[k].slice(0, p.count), snapshots[k]);
 	assert.equal(p.count, 4);
+});
+
+test('depot grain cools farm wage bids while dispatched cargo does not', () => {
+	const m = emptyModel(), c = economyIndex(20, 14);
+	m.setActor(c, ECONOMY_FARM);
+	m.priceFood[c] = 0.45;
+	m.priceLabor[c] = 0.1;
+	m.money.fund(c, 12);
+	assert.ok(m.farms.wageBid(c) > 0, 'an empty farm must bid a positive wage');
+	// Grain already dispatched to the road does not fill the barn.
+	assert.equal(m.goodsPool.emit(ITEM_FOOD, economyIndex(30, 14), FARM_YIELD * 1.5, 0.5, c), true);
+	assert.ok(m.farms.wageBid(c) > 0, 'in-transit grain must not cool the wage bid');
+	// Depot grain up to the barn cap cools the bid to zero.
+	m.goodsPool.produce(ITEM_FOOD, c, FARM_YIELD * 1.5, 0.5);
+	assert.equal(m.farms.wageBid(c), 0, 'a full barn must cool the wage bid to zero');
+});
+
+test('a full depot barn pauses seasonal field work until grain dispatches', () => {
+	const m = emptyModel(), c = economyIndex(20, 14);
+	m.setActor(c, ECONOMY_FARM);
+	m.founding.building[c] = 0;
+	m.priceFood[c] = 0.45;
+	m.priceLabor[c] = 0.1;
+	m.money.fund(c, 12);
+	m.shiftAvail[c] = 1;
+	m.goodsPool.produce(ITEM_FOOD, c, FARM_YIELD * 1.5, 0.5);
+	const paused = m.farms.crewTime[c];
+	m.farms.step();
+	assert.equal(m.farms.crewTime[c], paused, 'a full barn must not work the fields');
+	// Dispatch the grain — the identical shift must work again.
+	m.goodsPool.spawnAmount[ITEM_FOOD][c] = 0;
+	m.goodsPool.spawnCost[ITEM_FOOD][c] = 0;
+	m.farms.step();
+	assert.ok(m.farms.crewTime[c] > paused, 'a drained barn must release the work pause');
+});
+
+test('forestShare measures the sawmill work radius, not the founding window', () => {
+	const m = emptyModel(), c = economyIndex(20, 14);
+	m.settlements.forest.fill(1);
+	close(m.farms.forestShare(c), 1);
+	// Clear exactly the 5×5 work window around the mill.
+	for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+		m.settlements.forest[economyIndex(20 + dx, 14 + dy)] = 0;
+	}
+	close(m.farms.forestShare(c), 0);
+	assert.equal(m.farms.forestRoom(c), 0);
+	// Forest just outside the radius must not count — the old 13×13 founding window would still see it.
+	m.settlements.forest[economyIndex(23, 14)] = 1;
+	close(m.farms.forestShare(c), 0);
+	// One forested cell inside the radius contributes exactly 1/25.
+	m.settlements.forest[economyIndex(22, 14)] = 1;
+	close(m.farms.forestShare(c), 1 / 25);
+});
+
+test('a sawmill felling visit clears exactly one random cell inside its work radius', () => {
+	const m = emptyModel(), c = economyIndex(20, 14);
+	m.settlements.forest.fill(1);
+	assert.equal(m.setActor(c, ECONOMY_SAWMILL), true);
+	const forestBefore = Float64Array.from(m.settlements.forest);
+	const coalBefore = Float64Array.from(m.coal), goodsBefore = Float64Array.from(m.goods), foodBefore = Float64Array.from(m.food);
+	const woodBefore = m.wood[c];
+	m.farms.fellVisit(c);
+	const changed = [];
+	for (let i = 0; i < ECONOMY_SIZE; i++) if (m.settlements.forest[i] !== forestBefore[i]) changed.push(i);
+	assert.equal(changed.length, 1, 'one visit must clear exactly one cell');
+	const cut = changed[0];
+	const dx = Math.abs(cut % ECONOMY_WIDTH - 20), dy = Math.abs(Math.floor(cut / ECONOMY_WIDTH) - 14);
+	assert.ok(dx <= SAWMILL_RADIUS && dy <= SAWMILL_RADIUS, `cut cell (${cut % ECONOMY_WIDTH},${Math.floor(cut / ECONOMY_WIDTH)}) must lie in the work radius`);
+	assert.equal(m.settlements.forest[cut], 0, 'the whole selected cell is felled to zero');
+	assert.ok(Math.abs(m.producedWood - 1.15) < 1e-12, 'felled cover converts to wood at WOOD_PER_FOREST');
+	// The cut cell carries the logs as particles tagged to the mill; no other resource moves.
+	close(m.goodsPool.inTransitTotal(ITEM_WOOD), 1.15);
+	assert.equal(m.goodsPool.origin[m.goodsPool.count - 1], c);
+	assert.deepEqual(Float64Array.from(m.coal), coalBefore);
+	assert.deepEqual(Float64Array.from(m.goods), goodsBefore);
+	assert.deepEqual(Float64Array.from(m.food), foodBefore);
+	assert.equal(m.wood[c], woodBefore, 'felled logs never land in the mill depot stock');
 });

@@ -80,3 +80,17 @@ decisions: kept SPAWN_UNIT 0.06 for comfort goods/wood (raising goods batch slow
 pitfalls: re-steering off !hasRoom buyers with floor=0 made underwater cargo ping-pong onto road cells with waitTicks=0; road cells also needed 2·holdTicks abandonment for non-perishables
 next: browser playtest at 12–20 min to inspect regional 5-town / 6-farm balance and optional credit-on long-run dynamics
 
+plan: prototype/particle-transfer-b2 — playtest log 20261129-4 sawmill work radius, forest animation and diagnostics flags
+changed: prototype/particle-transfer-b2/settlement.js — sumAround takes an explicit window radius instead of hard-coding FOUND_RADIUS (fix)
+changed: prototype/particle-transfer-b2/farms.js — forestShare sums forest over SAWMILL_RADIUS (5×5 work window), so canCut/forestRoom/founding siting see the mill's actual clearing radius, not the 13×13 founding window (fix)
+changed: prototype/particle-transfer-b2/fields.js — paintCells tints live forest cover over the static terrain (bg += 22·cover, br −= 6·cover) so felling and regrowth are visible on the map (feature)
+changed: prototype/particle-transfer-b2/diagnostics.js — idleFarms flag now also requires optimizer.isHiringFirm (a full barn resting by design is not idle); wallet-share flag/panel threshold 0.5 → 0.85 (fix)
+changed: prototype/particle-transfer-b2/goods.js — emit defaults origin to the emitting cell when the producer tag is omitted, so 4-arg test emits stop booking payee/facility/looseWood against cell 0 (fix)
+changed: prototype/particle-transfer-b2/{conservation,food-life,render}.test.js — 7 new tests: outputHeld depot+loose-wood accounting, stepFirm depot clamp, wage-bid/barn cooling, forestShare radius, one-cell felling visit, forest cover tint pixel (test)
+changed: experiments/probe_longrun.js — pool column added and foodSpoil reads s.foodSpoiled (was s.spoiledFood, always 0) (fix)
+changed: AGENTS.md — particle-transfer-b2 test count 77 → 84 (doc)
+validation: node --check on all touched files; full suite 84/84 pass (77 prior + 7 new); exact 12-order scale invariance restored (worst rel 0 after reverting the generalized outputHeld); 100k probe: workers 512, births 488, gold conserved err 2.6e-9, bankEq 16.8, wallet 69%, pool 2048/2048 with food spoiled 6583 — same regime as log4 (t=27:42)
+decisions: depot + loose-wood outputHeld reverted — counting in-transit particles for every kind fed money-ULP-noisy particle sums into >= gate boundaries (breaking 1e-10 scale invariance: worst rel 1.36e-5) and, with pipeline stock against depot-sized buffer targets, halved throughput (coal 18.2→7.3, labor 56→22, births 3→0), failing 4 threshold pins; the plan already specifies depot-scoped barns (:241) and wood-only unsold-total throttling (:224, baseline looseWood), so no plan wording change is needed
+decisions: diagnostics wallet-share threshold raised to 0.85 because a 70% worker share is the designed steady state (returns only through paid town rest), not a stall — the flag now fires only on genuine hoarding
+pitfalls: goods-pool saturation at 100k (2048/2048, food spoiled 6583 vs log4 7116) predates these fixes and remains the top long-run bottleneck; bisect note — reverting actors.js alone made invariance worse (rel 0.065), only reverting goods.js restored exact 0, so the gate-boundary coupling lived entirely in the outputHeld generalization
+next: attack the pool saturation (stopped shipments wedge depots → production spoils at emit), then browser playtest of the forest tint and sawmill radius in the preview

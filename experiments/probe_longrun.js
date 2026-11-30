@@ -17,7 +17,7 @@ if (CREDIT) m.creditOn = true;
 m.reset();
 const diag = new EconomyDiagnostics(m);
 
-console.log('t\tworkers\tbirths\tdeaths\tmine\tfact\tsaw\tfarm\tidleF\ttown\tcoal\tcoalFly\tcoalAsk\tcoalBuy\twageFld\tstill\twalk\tforage\twallet%\tmeanW\ttownG\tfirmG\towed\tclaims\tloans\tdeflt\tbankEq\tfoodSpoil\trefusals');
+console.log('t\tworkers\tbirths\tdeaths\tmine\tfact\tsaw\tfarm\tidleF\ttown\tcoal\tcoalFly\tcoalAsk\tcoalBuy\twageFld\tstill\twalk\tforage\twallet%\tmeanW\ttownG\tfirmG\towed\tclaims\tloans\tdeflt\tbankEq\tpool\tfoodSpoil\trefusals');
 for (let t = 0; t <= TICKS; t++) {
 	if (t > 0) m.step();
 	if (t % 2000 === 0) {
@@ -28,7 +28,7 @@ for (let t = 0; t <= TICKS; t++) {
 			s.wageAtFirms.toFixed(2), s.still, s.walking, s.forage,
 			(s.walletShare * 100).toFixed(0), s.walletMean.toFixed(2),
 			s.townPurse.toFixed(1), s.firmPurse.toFixed(1), s.firmOwed.toFixed(1), s.unpaidWages.toFixed(1),
-			s.loans, s.defaults, s.bankEquity.toFixed(2), (s.spoiledFood || 0).toFixed(0), s.refusals
+			s.loans, s.defaults, s.bankEquity.toFixed(2), s.poolParticles, (s.foodSpoiled || 0).toFixed(0), s.refusals
 		].join('\t'));
 	}
 }

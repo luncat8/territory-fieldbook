@@ -218,6 +218,9 @@ class FieldPlot {
 			}
 			const base = TERRAIN_TINT[terrain[i]];
 			let br = base[0], bg = base[1], bb = base[2];
+			// Live forest cover tints the static terrain so felling and regrowth are visible on the map.
+			const cover = Math.min(1, model.settlements.forest[i]);
+			if (cover > 0) { br -= 6 * cover; bg += 22 * cover; }
 			if (plotOwner[i] || model.farms.plotOwner[i]) { br += 10; bg += 22; bb += 8; }
 			const [sr, sg, sb] = sampleStops(STOCK_RGB, t);
 			const mix = t > 0.01 ? 0.2 + 0.8 * t : 0;

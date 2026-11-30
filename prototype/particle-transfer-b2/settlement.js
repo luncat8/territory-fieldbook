@@ -166,13 +166,14 @@ class Settlements {
 		this.tier[i] = Math.min(WOOD_TIER_CAP, this.tier[i] + wood / WOOD_PER_TIER);
 	}
 
-	sumAround(field, i) {
+	// Sum a field over the square window of the given radius (sawmill work radius 2 → 5×5 cells).
+	sumAround(field, i, radius) {
 		const cx = i % ECONOMY_WIDTH, cy = Math.floor(i / ECONOMY_WIDTH);
 		let total = 0;
-		for (let y = cy - FOUND_RADIUS, yEnd = cy + FOUND_RADIUS; y <= yEnd; y++) {
+		for (let y = cy - radius, yEnd = cy + radius; y <= yEnd; y++) {
 			const wy = MAP_WRAP ? wrapY(y) : y;
 			if (wy < 0 || wy >= ECONOMY_HEIGHT) continue;
-			for (let x = cx - FOUND_RADIUS, xEnd = cx + FOUND_RADIUS; x <= xEnd; x++) {
+			for (let x = cx - radius, xEnd = cx + radius; x <= xEnd; x++) {
 				const wx = MAP_WRAP ? wrapX(x) : x;
 				if (wx < 0 || wx >= ECONOMY_WIDTH) continue;
 				total += field[economyIndex(wx, wy)];

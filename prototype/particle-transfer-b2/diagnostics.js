@@ -87,7 +87,8 @@ class EconomyDiagnostics {
 			else if (a === ECONOMY_SAWMILL) s.sawmills++;
 			else if (a === ECONOMY_FARM) {
 				s.farms++;
-				if (m.farms.plots[i] > 0 && m.shiftCount[i] <= 0) s.idleFarms++;
+				// Only flag a crewless farm that still wants to hire; a full barn resting by design is not idle.
+				if (m.farms.plots[i] > 0 && m.shiftCount[i] <= 0 && m.optimizer.isHiringFirm(i)) s.idleFarms++;
 			}
 			if (a !== ECONOMY_TOWN) continue;
 			s.towns++;
@@ -333,7 +334,7 @@ class EconomyDiagnostics {
 		if (s.queuedFirm > 20) out.push(`${s.queuedFirm} workers queued in firm pools; pools fill faster than shifts open, so entry-wage bids cool`);
 		if (s.queuedTown > 20) out.push(`${s.queuedTown} workers waiting for town rooms at ${s.restTax.toFixed(3)} g rest tax`);
 		if (s.hungry > 0) out.push(`${s.hungry} worker(s) below the hunger gate — they drop work for FORAGE mode`);
-		if (s.walletShare > 0.5) out.push(`${pct(s.walletShare)} of all gold sits in worker wallets (mean ${s.walletMean.toFixed(3)} g); it returns only through paid town rest`);
+		if (s.walletShare > 0.85) out.push(`${pct(s.walletShare)} of all gold sits in worker wallets (mean ${s.walletMean.toFixed(3)} g); it returns only through paid town rest`);
 		if (s.towns && s.townPurse < 0.05 * s.goldTotal) out.push(`towns hold ${s.townPurse.toFixed(2)} g of ${s.goldTotal.toFixed(2)} g: town bids for coal and goods collapse`);
 		if (s.coalFlight > 1 && s.coalAsk > s.coalBestBuyer) out.push(`in-flight coal ask ${s.coalAsk.toFixed(3)} g/u > best buyer ${s.coalBestBuyer.toFixed(3)} g/u: ${s.coalFlight.toFixed(1)} coal cannot sell`);
 		if (s.goodsFlight > 1 && s.goodsAsk > s.goodsBestBuyer) out.push(`in-flight goods ask ${s.goodsAsk.toFixed(3)} g/u > best town price ${s.goodsBestBuyer.toFixed(3)} g/u`);
@@ -497,7 +498,7 @@ const PANEL_ROWS = [
 		['Owner cash', s => `${s.firmPurse.toFixed(1)} g`],
 		['Bank reserve', s => `${s.bankReserve.toFixed(1)} g`],
 		['Worker wallets', s => `${s.wallets.toFixed(1)} g`],
-		['Wallet share', s => `${(s.walletShare * 100).toFixed(0)}%`, s => s.walletShare > 0.5],
+		['Wallet share', s => `${(s.walletShare * 100).toFixed(0)}%`, s => s.walletShare > 0.85],
 		['Wallet mean/median', s => `${s.walletMean.toFixed(3)} / ${s.walletMedian.toFixed(3)} g`],
 		['Wallet max', s => `${s.walletMax.toFixed(2)} g`],
 		['Broke workers', s => `${s.walletBroke}`, s => s.walletBroke > 0],

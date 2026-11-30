@@ -116,8 +116,9 @@ class FarmSystem {
 		return optimalBid(val, m.wood[i] + m.goodsPool.buyerQueue[ITEM_WOOD][i], FARM_BUILD_WOOD, cool, m.suppression, INPUT_SHARE);
 	}
 
+	// Mean forest cover over the sawmill's own 5×5 work radius — not the founding window.
 	forestShare(i) {
-		return this.model.settlements.sumAround(this.model.settlements.forest, i) / 25;
+		return this.model.settlements.sumAround(this.model.settlements.forest, i, SAWMILL_RADIUS) / 25;
 	}
 
 	// 0..1 room for sawmill hiring/scale: full room at ~40% forest cover, gone at 2%.

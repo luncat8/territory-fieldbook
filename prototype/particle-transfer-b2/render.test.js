@@ -1,5 +1,5 @@
-// Owns: render verification — heading-triangle default, single-pixel points, large-8th shapes and gold-flow arrows.
-// Edit for: FieldPlot shape modes in fields.js and the stub canvas draw-call counters.
+// Owns: render verification — heading-triangle default, single-pixel points, large-8th shapes, gold-flow arrows and live forest-cover terrain tint.
+// Edit for: FieldPlot shape modes and paintCells forest tint in fields.js and the stub canvas draw-call counters.
 'use strict';
 
 const test = require('node:test');
@@ -139,4 +139,23 @@ test('gold stock view paints value-flux arrows from walking wallets and full pai
 	plot.draw(model, -1, true);
 	assert.ok((plot.ctx.counts.drawImage || 0) >= 2, 'terrain raster and grid both paint');
 	assert.ok((plot.ctx.counts.fill || 0) > 0, 'particles paint above the terrain');
+});
+
+test('stock cells tint toward live forest cover so felling and regrowth stay visible', () => {
+	const model = freshModel();
+	const plot = new FieldPlot(makeCanvas(), true);
+	plot.resource = 'coal';
+	const data = new Float64Array(ECONOMY_SIZE); // zero stock isolates the base terrain tint
+	const i = economyIndex(20, 14);
+	model.land.terrain[i] = TERRAIN_FOREST;
+	const channel = (px, shift) => (px >>> shift) & 255;
+	model.settlements.forest[i] = 1;
+	plot.paintCells(model, data);
+	const wooded = plot.pixels[i];
+	model.settlements.forest[i] = 0;
+	plot.paintCells(model, data);
+	const cleared = plot.pixels[i];
+	assert.notEqual(wooded, cleared, 'forest cover must change the painted pixel');
+	assert.ok(channel(wooded, 8) > channel(cleared, 8), 'standing forest lifts the green channel');
+	assert.ok(channel(wooded, 0) < channel(cleared, 0), 'standing forest deepens the red channel');
 });

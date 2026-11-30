@@ -107,6 +107,8 @@ class GoodsPool {
 			this.spoiled[kind] += amt;
 			return false;
 		}
+		// Cargo without an explicit producer tag belongs to the cell it was emitted from.
+		origin = origin ?? cell;
 		const idx = this.count++;
 		this.kind[idx] = kind;
 		this.x[idx] = (cell % ECONOMY_WIDTH) + 0.5;
