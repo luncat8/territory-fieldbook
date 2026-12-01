@@ -1,0 +1,146 @@
+# Code index — files, classes and globals
+
+> **Implementation map only — NOT design law.**
+> Human design truth lives in `draft/`. Approved roadmaps live in `plan-*.md`.
+> This index records what files, classes and top-level objects *currently exist* in the repository so agents can find code owners without mistaking current implementation details for immutable game rules.
+
+Keep this index updated when a file or class owner is added, moved or removed. Every `.js` source file still carries its own 2-line `// owns:` / `// edit for:` header (`head -12` checks relevance).
+
+---
+
+## 1. Main game (`index.html`, script load order)
+
+Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer.
+
+| File | Owned global(s) | Current responsibility |
+|---|---|---|
+| `random.js` | `random`, `randomRange`, `randomInt` | Seeded LCG streams for terrain, sites and rivals |
+| `tuning.js` | `tune`, `TUNE_INDEX`, `TUNE_HINT` | Live playtest multipliers, group × kind products, shareable `tune:` text |
+| `world.js` | `world`, `TERRAIN`, `MAP_SIZE` | 64×64 terrain grid, seeded generation, soil baseline and map queries |
+| `prototype/archive/water-humidity/{terrain,simulation}.js` | `WaterTerrain`, `WaterSimulation` | Shared lab water-cycle model used by `hydrology.js` |
+| `hydrology.js` | `hydrology` | Survey water cycle, terrain adapter and root-zone soil moisture |
+| `events.js` | `events` | Event feed and transient status line |
+| `land.js` | `land` | Disturbed fraction, productivity, waste spreading, recovery and restoration |
+| `economy.js` | `economy`, `RES` | Party resources, field recipe, biosphere and party conservation ledger |
+| `sites.js` | `sites`, `SITE`, `SITE_STATE` | Site pool, discovery, claims, extraction and payouts |
+| `map-economy.js` | `mape`, `MAPE_RES`, `MAPE_ENGINE` | Shared map-economy fields, settlement/industry pools, engine selection and ledgers |
+| `map-seed.js` | `mapePlaceSettlement` | Survey seeding: settlement placement, starter town and initial atmosphere |
+| `map-trade.js` | `mapeTrade*` | Player trade at settlement markets: prices, selling, supplies and hiring |
+| `map-transport.js` | `transport` | Per-cell transport speed, harmonic-mean edge conductance and travel-time search |
+| `map-industry.js` | `mapeJobTotals` | Mine/factory pools, deposit locks, workshops and forestry production |
+| `map-farm.js` | `mapeFarm*` | Farm fields: clearing to farmland, one worker per cell, batch harvest and food |
+| `map-kernels.js` | `mapeDiffuse*`, `mapePush*` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push |
+| `map-diffusion.js` | `mapeStepDiffusion` | Shared field tick, demand injection, haul and worker flow |
+| `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Engine factory placement scan: region need, site choice and kind selection |
+| `map-sites.js` | `mapeSites` | Discrete Sites engine: delivered-price orders, SoA shipment pool, margin siting |
+| `map-market-flow.js` | `mapeMarketFlow` | Walkable market stencil, catchment reach and joint intake admission |
+| `map-market-demand.js` | `mapeMarket*` | Bounded A/B pull, stock feedback and household uptake |
+| `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
+| `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout and read/access helpers (legacy minted engine in `archive/map-money-legacy.js`) |
+| `map-money-gold.js` | `mapeGold` | Cell gold money engine (`price-model-b` port): conserved gold, bids, price diffusion, wages, taxes and payment flow |
+| `map-fluid.js` | `mapeFluid*` | Optional fluid workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
+| `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
+| `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
+| `party.js` | `party`, `SKILL`, `UNLOCK_NAME` | Members, condition/morale/funds/supplies, skills, movement, camping and hiring |
+| `territory.js` | `territory` | Per-faction influence fields, cell control, share and contest |
+| `rivals.js` | `rivals` | Rival agents: target choice, travel, claims, extraction and scouting |
+| `victory.js` | `victory` | Victory conditions, declaration check and feedback |
+| `render.js` | `render`, `VIEW` | Shared canvas routing, terrain painting and survey overlays |
+| `render-economy.js` | `renderEconomy`, `RENDER_STYLE` | Display presets, palettes, cached grid, demand isolines and accepted-flow traces |
+| `render-markers.js` | `renderMarkers` | Settlement/industry markers and cached actor labels |
+| `input.js` | `input` | Canvas clicks, hover target and keyboard bindings |
+| `hud.js` | `hud` | Side panel, view/item switches, around-list, context actions and feed |
+| `hud-economy.js` | `hudEconomy` | Economy engine picker, legends and cell/jobsite inspector |
+| `hud-display.js` | `hudDisplay` | Look radios, overlay controls and paired-map layout |
+| `hud-scenes.js` | `hudScene` | Scene playback controls, actor tools and coal readouts |
+| `hud-tune.js` | `hudTune` | Left tuning panel: sliders, copy/apply settings text and saved knobs |
+| `hud-copy.js` | `hudCopy*` | ⧉ copy buttons on inspector, site, workforce, party, around and events panels |
+| `actions.js` | `actions*` | Player verbs spanning features (move, work, sell, hire, restore, declare) |
+| `main.js` | `main`, `clock`, `$` | Composer: boot, wiring, shared clock and fixed-step tick order |
+
+---
+
+## 2. Shared prototype lab UI (`prototype/shared/`)
+
+Loaded by both B2 prototype labs before each lab's `app.js`.
+
+| File | Globals / classes | Current responsibility |
+|---|---|---|
+| `prototype/shared/lab.css` | — | Common layout, cards, controls and inspector styles overridden per lab by `styles.css` |
+| `prototype/shared/lab-ui.js` | `$`, `ICON_PATHS`, `labIcon`, `labCopyHtml`, `labBindCopy` | DOM lookup, inline SVG icons and ⧉ clipboard buttons |
+| `prototype/shared/economy-panel.js` | `EconomyPanel` | Pure inspector view (grouped stat rows, stall flags, ⧉ copy) over each lab's `diagnostics.js` |
+
+---
+
+## 3. Particle economy lab (`prototype/particle-transfer-b2/`, load order)
+
+Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
+
+| File | Class / globals | Current responsibility |
+|---|---|---|
+| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cell-view rebuild and tick order |
+| `land.js` | `Land` | Terrain, moisture, shoreline flags, wasteland/claim cones, rest factor and site quality |
+| `steering.js` | `Steering` | Edge conductance, full-res & coarse-forage gradient sampling and bounded particle movement |
+| `forage.js` | `ForageSystem` | Half-resolution 4-tick food gradient, regenerating shore/forest wild food and Monastery gardens |
+| `gold.js` | `GoldMoney` | Gold origin ledger, scenario funding, town purses, owner waterfall, claims and transport/custody accounts |
+| `owners.js` | `OwnerRegistry` | Owner and facility identities, shared/isolated cash & debt, per-facility budgets and debt limits |
+| `currencies.js` | `Currencies` | Flat SoA paper-note balances (`CURRENCY_CAP = 2`), per-town consent and note conservation drift |
+| `banks.js` | `GoldBank` | Gold (`F1`) and credit-note (`F3`) loans, owner chartering, simple interest, default, FIFO par redemption and suspension |
+| `goods.js` | `GoodsPool` | SoA goods particles, producer spawn buffers, haul/spoilage accrual and buyer room/cash admission |
+| `workforce.js` | `WorkerPolicy`, `walletWeight` | Wallet-weighted Pareto home score (`priceHome` vs `priceRest`) and shelter rest rate |
+| `workers.js` | `WorkerPool` | SoA worker particles, life-cycle states (`WALK_JOB..FORAGE`), shift/pool/room queues and entry wages |
+| `worker-life.js` | `WorkerLife` | Personal comfort smoothing, split cooldown/inheritance and prolonged empty-bag removal |
+| `farms.js` | `FarmSystem` | Commercial farm clearing, paid seasonal humidity harvests, outside-ring waste and 5×5 sawmill felling |
+| `actors.js` | `ActorOptimizer` | Firm recipes (mine, factory, gold mine, sawmill), joint-budget input bids, conversion and scale adaptation |
+| `towns.js` | `TownRules` | Room rest services, bazaar food trade, wood bids and Cheap/Med/Rich tax and room adaptation |
+| `settlement.js` | `Settlements` | Forest regrowth, worker settle intent, write-time gather grid, young-town founding and wood tier build |
+| `founding.js` | `FirmFounding` | Idle fresh-worker grid, deposit mask, firm siting scan, construction and insolvency closure |
+| `track.js` | `WorkerTracker` | Named watched-worker personal ledger, visit tallies, event ring and wallet history |
+| `diagnostics.js` | `EconomyDiagnostics` | Economy inspector snapshot, stall flags, stride history and copyable text dump |
+| `tracked.js` | `TrackedPanel` | Watched Workers UI panel, sparkline and spawn/fund debug controls |
+| `fields.js` | `FieldPlot`, `FieldRelief` | Dual-map canvas renderer (terrain, docked buffers, goods/worker particles, contours, tooltips) |
+| `telemetry.js` | `EconomyTelemetry` | Header sparklines, Field Guide conservation ledgers and watched-worker readout |
+| `wealth.js` | `WorkerWealth`, `WorkerWealthPanel` | Worker personal/business wealth dot plot, top-10 ranking and stable-id Watch bridge |
+| `settings.js` | `LabSettings` | Versioned JSON / `localStorage` persistence for lab experiment toggles |
+| `app.js` | `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, preset controls and panel refresh |
+
+---
+
+## 4. Cell money lab (`prototype/price-model-b2/`, load order)
+
+Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` in this folder).
+
+| File | Class / globals | Current responsibility |
+|---|---|---|
+| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cost-basis advection and companion worker-gold flow |
+| `actors.js` | `ActorOptimizer` | Universal firm recipes (mine, factory, gold mine, sawmill, farm), fresh-worker pools, joint bids and scale adaptation |
+| `towns.js` | `TownPolicy` | Town rooms, wait pools, crowding living tax, coal/goods/food/wood bids and Cheap/Med/Rich strategies |
+| `gold.js` | `GoldMoney` | Conserved municipal & resident purses, carried worker wallets, entry wages, living taxes and seller payment streams |
+| `workforce.js` | `WorkerPolicy`, `walletWeight` | Self-moving resident workers, Pareto home blend, roadside shelter rest, commute tracking, splits and starvation |
+| `land.js` | `Land` | Terrain build ladder, moisture, wild-food capacity, wasteland/claim cones, litter/CO2 disposal and healing |
+| `settlement.js` | `Settlements` | Forest regrowth, cell-advected settle intent, write-time gather grid, young-town founding and tier growth |
+| `harvest.js` | `Harvest` | Idle-resident wild food/wood foraging, town food/wood stores, room-build wood draw and hunger state |
+| `farms.js` | `LandFirms` | 5×5 random-visit sawmills and plot-clearing seasonal moisture farms with outside-ring waste |
+| `fields.js` | `FieldPlot`, `FieldRelief` | Cell-aligned heatmaps, contours, stock/gold flux vectors, plot/actor markers and tooltips |
+| `telemetry.js` | `EconomyTelemetry` | Header sparklines and resource/waste/people/gold conservation ledgers |
+| `diagnostics.js` | `EconomyDiagnostics` | Cell-lab adapter implementing the shared `EconomyPanel` snapshot and copy-text contract |
+| `app.js` | `TOOL_KINDS`, `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, topology/rule toggles and linked inspection |
+
+---
+
+## 5. Node experiments & probes (`experiments/`, never loaded by pages)
+
+- **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`.
+- **Map-economy checks:** `mape_compare.js`, `mape_sites.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_gold_seed.test.js`, `mape_spread.js`, `mape_transport.js`.
+- **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`.
+
+---
+
+## 6. Standing documents & folders
+
+- `draft/` (and `draft2.txt`) — **human design authority**: goals, mechanics and approved answers.
+- `plan-*.md` — standalone design roadmaps derived from `draft/`.
+- `prototype/economy-engines-guide.md` — plain-language explanation of particle trade mechanics, particle-vs-cell correspondence and draft audit.
+- `units-and-scales.md` — field units, rate budgets and the single-pass stability rule (`D · dt <= 0.15`).
+- `findings-pitfalls-skills.md` — reusable numerical, UI and simulation lessons for agents.
+- `archive/` & `prototype/archive/` — worklogs, measurement reports and archived B1 labs.
