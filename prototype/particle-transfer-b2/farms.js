@@ -36,7 +36,8 @@ class FarmSystem {
 
 	reset() {
 		for (const field of [this.plotOwner, this.plots, this.clearWork, this.buildWood, this.clock, this.crewTime, this.cost, this.waste, this.sawAcc, this.sawCost]) field.fill(0);
-		this.seed = 731;
+		const s = this.model.scenario ? this.model.scenario.seed | 0 : 0;
+		this.seed = (731 + Math.imul(s, 2654435761)) >>> 0;
 		this.harvests = 0;
 	}
 
@@ -172,7 +173,7 @@ class FarmSystem {
 		const m = this.model;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (m.actors[i] !== ECONOMY_FARM) continue;
-			const barnFull = m.suppression && !m.founding.isBuilding(i) && m.goodsPool.outputHeld(ITEM_FOOD, i) >= FARM_YIELD * 1.5;
+			const barnFull = m.suppression && m.goodsPool.depotMode !== 'D0' && !m.founding.isBuilding(i) && m.goodsPool.outputHeld(ITEM_FOOD, i) >= FARM_YIELD * 1.5;
 			const work = barnFull ? 0 : m.shiftAvail[i];
 			if (work > 0) {
 				const share = Math.min(1, work / Math.max(work, m.labor[i]));

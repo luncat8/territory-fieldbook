@@ -96,7 +96,7 @@ good: obj.data.action() / obj.action(obj.data) · not good: getObj().data().acti
 	hud-copy.js — ⧉ copy buttons on inspector, site, workforce, party, around and events panels; clipboard fallback.
 	actions.js — player verbs spanning features (move, work, sell, hire, restore, declare).
 	experiments/ — smoke (sim), dom_smoke + dom_fixture (boot/UI), map_views (display),
-	mape_compare (engines), mape_sites (site engine), mape_scenes (scenes), mape_population (settlements), mape_fluid (workforce), mape_fluid_migration (capacity and migration), mape_forestry (logs and forest production), mape_factory (placement scan), mape_farm (farms), mape_diffusion_speed (single-pass mix budget audit and reach), mape_co2 (CO2 sources, demand band, flow trails and ledger), mape_money (money ledger, minting, payment flows, purses); never loaded by the page.
+	mape_compare (engines), mape_sites (site engine), mape_scenes (scenes), mape_population (settlements), mape_fluid (workforce), mape_fluid_migration (capacity and migration), mape_forestry (logs and forest production), mape_factory (placement scan), mape_farm (farms), mape_diffusion_speed (single-pass mix budget audit and reach), mape_co2 (CO2 sources, demand band, flow trails and ledger), mape_money (money ledger, minting, payment flows, purses), particle_pool (B2 pool saturation/timeout census), m8_matrix (B2 7-axis multi-seed monetary comparison); never loaded by the page.
 - new code goes to its owner, never appended "because the file is already there". no owner exists -> new file + header + map entry.
 - moves are pure moves: contiguous ranges, snap to enclosing declarations, no behavior change.
 - refactor or dedup mixed into a move = defect. separate plan, record the idea as a finding.
@@ -110,7 +110,7 @@ good: obj.data.action() / obj.action(obj.data) · not good: getObj().data().acti
 - prototype/shared/lab.css — common visual rules shared by both B2 labs; each lab's styles.css loads after and overrides only what differs.
 - prototype/shared/lab-ui.js — `$` DOM lookup + `ICON_PATHS`/`labIcon(name)` SVG helpers + `labBindCopy(button, read)` ⧉ clipboard buttons; loaded before each lab's app.js. Per-lab `RESOURCE_TITLES`/`TOOL_KINDS` stay in app.js.
 - prototype/shared/economy-panel.js — `EconomyPanel(diagnostics, rows, watched)` inspector shell (row groups + stall-flag list + ⧉ copy); pure view over each lab's `diagnostics.js` contract.
-- prototype/particle-transfer-b2/ — port of the d198120 reference lab: torus wrap, growable FIFO wage-claims + cost relaxation, particle/triangle/gold-flux rendering, Watched Workers audit (track.js/tracked.js), economy diagnostics with coal/goods/food in-flight asks, credit notes (F3 issuance, redemption queue, suspension). Tests: 84.
+- prototype/particle-transfer-b2/ — port of the d198120 reference lab: torus wrap, growable FIFO wage-claims + cost relaxation, particle/triangle/gold-flux rendering, Watched Workers audit (track.js/tracked.js), economy diagnostics with coal/goods/food in-flight asks, credit notes & 2-issuer SoA currencies (F0/F1/F3, O1/O2, D0/D1, T0/T1, selective consent, redemption queue, suspension). Tests: 92.
 - prototype/particle-transfer-b2/wealth.js — read-only worker money snapshots, owner-marked dot plot, all-worker mean, top-ten ranking and stable-id Watch bridge (plan-worker-wealth.md).
 - prototype/price-model-b2/ — cell-lab B2 port + economy inspector adapter (diagnostics.js). Tests: 74.
 

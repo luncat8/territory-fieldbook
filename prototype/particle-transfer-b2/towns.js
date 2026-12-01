@@ -232,7 +232,7 @@ class TownRules {
 	// Funded workers refill their food bag from the town's food stock; broke workers or unsupplied towns cannot, triggering FORAGE.
 	// Payment is notes-first (Gresham) out of the worker's combined wallet; only the gold leg feeds the ledger.
 	buyRation(i, w) {
-		const m = this.model, { workers } = m, eps = m.money.eps();
+		const m = this.model, { workers, currencies: cur } = m, eps = m.money.eps();
 		const avail = this.model.food[i];
 		const want = FOOD_BAG - workers.food[w];
 		if (avail <= 1e-4 || want <= 1e-4) return 0;
@@ -243,21 +243,31 @@ class TownRules {
 		const bought = Math.min(want, avail, maxBuy);
 		if (bought <= 1e-5) return 0;
 		const cost = Math.min(spendable, bought * unitFee);
-		const availNotes = m.money.townAcceptsNotes(i) ? workers.notes[w] : 0;
-		const notePaid = Math.min(cost, availNotes);
-		const goldPaid = cost - notePaid;
 		const stockCost = m.goodsPool.stockCost[ITEM_FOOD];
 		stockCost[i] *= 1 - bought / avail;
 		m.consumedFood += bought;
-		workers.notes[w] -= notePaid;
-		workers.gold[w] -= goldPaid;
+		let notePaid = 0, goldPaid = 0;
+		if (!cur || cur.count <= 1) {
+			const availNotes = m.money.townAcceptsNotes(i) ? workers.notes[w] : 0;
+			notePaid = Math.min(cost, availNotes);
+			goldPaid = cost - notePaid;
+			workers.notes[w] -= notePaid;
+			workers.gold[w] -= goldPaid;
+			if (cost > 0) m.money.payTown(i, goldPaid, notePaid);
+		} else {
+			notePaid = cur.spendWorkerNotesAtTown(w, i, cost);
+			goldPaid = cost - notePaid;
+			workers.gold[w] -= goldPaid;
+			if (cost > 0) {
+				m.money.purse[i] += goldPaid;
+				m.money.taxes += cost;
+				this.recordRevenue(i, cost);
+			}
+		}
 		if (goldPaid > 0) m.tracker.expense(w, goldPaid, i);
 		this.model.food[i] -= bought;
 		workers.food[w] = Math.min(FOOD_BAG, workers.food[w] + bought);
-		if (cost > 0) {
-			m.money.payTown(i, goldPaid, notePaid);
-			workers.logEvent(w, EVT_RATION, cost);
-		}
+		if (cost > 0) workers.logEvent(w, EVT_RATION, cost);
 		return bought;
 	}
 

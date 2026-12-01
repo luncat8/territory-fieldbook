@@ -242,10 +242,11 @@ function bootEconomy() {
 			return;
 		}
 		// M.3: the switch may only fall once every note is settled; until then stop new issuance and let F1 resume.
-		if (!model.bank.notesSettled()) {
+		if (!model.bank.notesSettled() || (model.bankB && !model.bankB.notesSettled())) {
+			const out = model.bank.noteLiability + (model.bankB ? model.bankB.noteLiability : 0);
 			creditBox.checked = true;
 			model.creditStop = true;
-			creditMessage.textContent = `Credit stopping: ${model.bank.noteLiability.toFixed(2)} g of notes still outstanding. New note loans stop and gold lending resumes — redeem and repay, then uncheck again.`;
+			creditMessage.textContent = `Credit stopping: ${out.toFixed(2)} g of notes still outstanding. New note loans stop and gold lending resumes — redeem and repay, then uncheck again.`;
 			return;
 		}
 		model.creditOn = false;
@@ -278,21 +279,23 @@ function bootEconomy() {
 	redeemButton.addEventListener('click', () => {
 		const pool = model.workers;
 		const w = pool.watchedId >= 0 ? pool.indexOfId(pool.watchedId) : -1;
-		const held = w >= 0 ? pool.notes[w] : 0;
+		const held = w >= 0 ? model.money.workerNotes(w) : 0;
 		if (held <= 0) {
 			creditMessage.textContent = 'Watched worker holds no notes to redeem — click a worker with a note wallet first.';
 			return;
 		}
-		const { fill, queued } = model.bank.redeemWorker(w, held);
+		const n0 = pool.notes[w], n1 = held - n0;
+		const r0 = n0 > 0 ? model.bank.redeemWorker(w, n0) : { fill: 0, queued: 0 };
+		const r1 = n1 > 0 && model.bankB ? model.bankB.redeemWorker(w, n1) : { fill: 0, queued: 0 };
 		texts(); paint();
-		const susp = model.bank.isSuspended() ? '; reserve empty — credit suspended, issuance refused' : '';
-		creditMessage.textContent = `Redeemed ${fill.toFixed(2)} g of ${held.toFixed(2)} g notes; ${queued.toFixed(2)} g queued${susp}.`;
+		const susp = model.bank.isSuspended() || (model.bankB && model.bankB.isSuspended()) ? '; reserve empty — credit suspended, issuance refused' : '';
+		creditMessage.textContent = `Redeemed ${(r0.fill + r1.fill).toFixed(2)} g of ${held.toFixed(2)} g notes; ${(r0.queued + r1.queued).toFixed(2)} g queued${susp}.`;
 	});
 	labBindCopy(exportSettings, () => LabSettings.toJSON(model, uiSnapshot()));
 	resetSettings.addEventListener('click', () => {
 		LabSettings.clear();
 		const d = LabSettings.defaults();
-		if (model.bank.notesSettled()) model.creditOn = false;
+		if (model.bank.notesSettled() && (!model.bankB || model.bankB.notesSettled())) model.creditOn = false;
 		else d.credit = true;
 		LabSettings.apply(model, d, { applyWorld: true });
 		syncControlsFromModel(d);

@@ -1,6 +1,5 @@
-// Owns: the capital-funded bank — F1 gold loans and F3 own-note credit (plan M.4), loan origination, simple-interest
-// debt service, arrears, default, note redemption with a FIFO queue, suspension and the bank ledgers.
-// Edit for: loan size, rate, term, grace period, lending refusal rules, note issuance/redemption policy; never physical production.
+// Owns: capital-funded GoldBank — F0/F1 gold loans, F3 credit notes, owner chartering, simple interest, arrears, default, FIFO redemption and suspension.
+// Edit for: loan size, rate, term, grace period, refusal rules, note issuance/redemption policy; never physical production.
 'use strict';
 
 const LOAN_RATE = 0.002;
@@ -18,14 +17,30 @@ const REDEEM_TOWN = 2;
 
 // Lends existing gold (F1) or — with the credit switch on — its own bounded notes matched by a loan asset (F3).
 class GoldBank {
-	constructor(model) {
+	constructor(model, slot = 0) {
 		this.model = model;
+		this.slot = slot;
 		this.allocate(OWNER_CAP);
 		this.qKind = new Uint8Array(REDEEM_QUEUE_CAP);
 		this.qRef = new Int32Array(REDEEM_QUEUE_CAP);
 		this.qAmt = new Float64Array(REDEEM_QUEUE_CAP);
 		this.qCap = REDEEM_QUEUE_CAP;
 		this.qCount = 0;
+	}
+
+	ownerSlotNotes() {
+		const cur = this.model.currencies;
+		return this.slot > 0 && cur ? cur.ownerNotes[this.slot] : this.model.owners.notes;
+	}
+
+	workerSlotNotes() {
+		const cur = this.model.currencies;
+		return this.slot > 0 && cur ? cur.workerNotes[this.slot] : this.model.workers.notes;
+	}
+
+	townSlotNotes() {
+		const cur = this.model.currencies;
+		return this.slot > 0 && cur ? cur.townNotes[this.slot] : this.model.money.notePurse;
 	}
 
 	allocate(cap) {
@@ -54,6 +69,22 @@ class GoldBank {
 		this.reserve += amount;
 		this.capital += amount;
 		this.drainQueue();
+	}
+
+	// Charters bank reserve by transferring a fraction of existing owners' gold (M.4 Model B: zero gold minted).
+	charterFromOwners(share) {
+		if (share <= 0) return 0;
+		const owners = this.model.owners;
+		let moved = 0;
+		for (let o = 1; o < owners.count; o++) {
+			const take = owners.cash[o] * Math.min(1, share);
+			if (take <= 0) continue;
+			owners.cash[o] -= take;
+			owners.capital[o] = Math.max(0, owners.capital[o] - take);
+			moved += take;
+		}
+		if (moved > 0) this.fund(moved);
+		return moved;
 	}
 
 	loanAssets() {
@@ -90,6 +121,7 @@ class GoldBank {
 	// Sized to cover the owner's operating cost for LOAN_COVER_SECONDS, capped by debt headroom; a gold loan
 	// (F1) additionally cannot exceed the actual reserve, while note issuance (F3) is never reserve-bounded.
 	request(o, costRate) {
+		if (this.model.bankEnabled === false) return 0;
 		const now = this.model.ticks * ECONOMY_DT, eps = this.eps();
 		if (this.defaulted[o] || this.principal[o] > eps || now < this.retryAt[o]) return 0;
 		// Claims outrank loans in the owner waterfall, so a borrower at the claim ceiling pays every cent of a
@@ -118,7 +150,7 @@ class GoldBank {
 		}
 		if (useNotes) {
 			// F3: the notes are the bank's own liability, so expansion adds notes and never gold (M.4/M.7 P1).
-			owners.notes[o] += amount;
+			this.ownerSlotNotes()[o] += amount;
 			this.noteLiability += amount;
 			this.noteIssued += amount;
 			this.principal[o] = this.original[o] = amount;
@@ -143,20 +175,20 @@ class GoldBank {
 	service(o, spendable) {
 		const eps = this.eps();
 		if (this.principal[o] <= eps) return 0;
-		const owners = this.model.owners;
+		const owners = this.model.owners, oNotes = this.ownerSlotNotes();
 		const installment = this.original[o] / LOAN_TERM_SECONDS;
 		this.interestDue[o] += this.principal[o] * LOAN_RATE * ECONOMY_DT;
 		this.principalDue[o] = Math.min(this.principal[o], this.principalDue[o] + installment * ECONOMY_DT);
-		const purse = this.noteLoan[o] ? owners.cash[o] + owners.notes[o] : owners.cash[o];
+		const purse = this.noteLoan[o] ? owners.cash[o] + oNotes[o] : owners.cash[o];
 		const cap = Math.min(Math.max(0, spendable), purse);
 		const interest = Math.min(cap, this.interestDue[o]);
 		const principal = Math.min(Math.max(0, cap - interest), this.principalDue[o]);
-		const notePaid = this.noteLoan[o] ? Math.min(interest + principal, owners.notes[o]) : 0;
+		const notePaid = this.noteLoan[o] ? Math.min(interest + principal, oNotes[o]) : 0;
 		const goldPaid = Math.min(owners.cash[o], Math.max(0, interest + principal - notePaid));
 		const paid = notePaid + goldPaid;
 		const effInt = Math.min(paid, interest), effPrin = Math.max(0, paid - effInt);
 		const nInt = Math.min(effInt, notePaid);
-		owners.notes[o] -= notePaid;
+		oNotes[o] -= notePaid;
 		owners.cash[o] -= goldPaid;
 		this.noteLiability -= notePaid;
 		this.noteRetired += notePaid;
@@ -197,21 +229,21 @@ class GoldBank {
 
 	heldNotes(kind, ref) {
 		const m = this.model;
-		if (kind === REDEEM_OWNER) return m.owners.notes[ref];
+		if (kind === REDEEM_OWNER) return this.ownerSlotNotes()[ref];
 		if (kind === REDEEM_WORKER) {
 			const idx = m.workers.indexOfId(ref);
-			return idx >= 0 ? m.workers.notes[idx] : 0;
+			return idx >= 0 ? this.workerSlotNotes()[idx] : 0;
 		}
-		return m.money.notePurse[ref];
+		return this.townSlotNotes()[ref];
 	}
 
 	takeNotes(kind, ref, amount) {
 		const m = this.model;
-		if (kind === REDEEM_OWNER) m.owners.notes[ref] -= amount;
+		if (kind === REDEEM_OWNER) this.ownerSlotNotes()[ref] -= amount;
 		else if (kind === REDEEM_WORKER) {
 			const idx = m.workers.indexOfId(ref);
-			if (idx >= 0) m.workers.notes[idx] -= amount;
-		} else m.money.notePurse[ref] -= amount;
+			if (idx >= 0) this.workerSlotNotes()[idx] -= amount;
+		} else this.townSlotNotes()[ref] -= amount;
 	}
 
 	// Redeeming worker notes converts notes into personal gold, so the watched-worker gold ledger books the inflow.
@@ -259,6 +291,14 @@ class GoldBank {
 		const eps = this.eps();
 		for (let k = 0; k < this.qCount; k++) {
 			if (this.qKind[k] === REDEEM_WORKER && this.qRef[k] === workerId && this.qAmt[k] > eps) return true;
+		}
+		return false;
+	}
+
+	hasQueuedOwner(o) {
+		const eps = this.eps();
+		for (let k = 0; k < this.qCount; k++) {
+			if (this.qKind[k] === REDEEM_OWNER && this.qRef[k] === o && this.qAmt[k] > eps) return true;
 		}
 		return false;
 	}

@@ -600,4 +600,25 @@ Carried over from the particle-transfer lab; these govern the persistent-worker 
 - In `GoldBank.service`, splitting `cap` into `interest = min(cap, interestDue)` and `principal = min(cap - interest, principalDue)`
   can round `interest + principal` 1 ULP above `owners.notes[o]` when `owners.cash[o] === 0`; clamp `goldPaid` to
   `owners.cash[o]` so zero-gold credit runs stay bit-exact at `0` gold.
+- In multi-input `ActorOptimizer.firmBids`, subtracting raw diffused `m.pricesAt(ITEM_LABOR)[i]` in `otherCost` lets a rich
+  neighbor's wage halo (e.g. a gold mine next to a factory) zero the factory's material (`coal`) bid even when the firm's
+  actual admission wage `min(entryWage(i), priceLabor[i])` leaves positive margin. Cap `ITEM_LABOR` in `otherCost` at
+  `min(priceLabor[i], entryWage(i))` — never a flat `outValue * (1 - 1/n)` clamp, which emits phantom positive labor bids
+  when material costs make `entryWage(i) === 0`.
+
+## M.8 controlled comparison matrix and M.10 frozen defaults
+
+3-seed (`seed ∈ {0, 1, 2}`), 7,200-tick (`120 s`) headless matrix (`experiments/m8_matrix.js`) holding map, recipes and
+worker count fixed across all 7 comparison axes (`|goldDrift|, |noteDrift| <= 5.2e-12`, `0` starvation deaths in all 63 runs):
+
+| Axis | Control vs Variant | Key 3-seed means (`coal / goods / eaten`, `spoil / wrDown`, `loans / def`, `Gini`) | M.10 Decision |
+|---|---|---|---|
+| Ownership | `O2` portfolio (`B_F1`) vs `O1` isolated (`O1_open`, `O1_weak`) | Open: `O2` `30.6/19.2/18.1`, spoil `29.9`, wrDown `1.54`, loans `3.3/0`, Gini `0.38` vs `O1` `27.5/17.2/16.0`, spoil `64.1`, wrDown `2.47`, loans `5.3/0`, Gini `0.45` (`0.25g` closed Gini `0.46 -> 0.61`). | **Freeze `O2`** (`1/facilities[o]` per-site budget cap); keep `O1` as comparison preset. |
+| Dispatch | `D1` internal depot (`B_F1`) vs `D0` speculative push (`D0_open`) | `D1` spoil `29.9`, wrDown `1.54`, def `0.0` vs `D0` spoil `48.1` (`+61%`), wrDown `3.33` (`+116%`), def `0.3`. | **Freeze `D1`** buyer-gated internal depot. |
+| Transport | `T0` town drip (`B_F1`) vs `T1` retained pool (`T1_open`) | `T0` `19.2/18.1` goods, spoil `29.9`, loans `3.3` vs `T1` `18.7/17.5`, spoil `34.7`, loans `3.7` (carrier pool hoards fees until `T2` exists). | **Freeze `T0`** (`custody` never drips) until game-side `T2` carrier workers exist; keep `T1` toggle. |
+| Bank & charter | `F0` no bank vs `F1` scenario vs `F1_own` owner-charter vs `F3` notes | `F0` drops coal `-9.5%` (`27.7`), spoil `+22%` (`36.5`), Gini `0.42`; `F1` and `F1_own` match identically (`30.6/19.2`, `3.3/0` loans); `F3` at `1g` matches real output while substituting `2.8g` notes for vault gold. | **Freeze `F1` default + `F3` runtime toggle**; chartering from owner gold is allocation-neutral and mint-free. |
+| Weak-gold bootstrap | `0g F0` vs `0g F3 ALL` vs `1g F1` (closed) | `0g F0`: `0` market output, `0` deaths (forage survival); `0g F3 ALL`: `54.9` coal, `20.2` goods (`13.5` eaten), `94.1` food, `+4.0` births, `3.0/5.0` defaults (unbacked interest cannot all extinguish without ongoing expansion). | Confirms **`G2` forage floor + `F3` zero-gold bootstrap** and M.4 interest-extinction constraint. |
+| Consent & convertibility | `CONSENT_ALL` vs `CONSENT_SELECTIVE` (`0g` & `1%` thin reserve) | Scaling `goldPerWorker` alone preserves the `25%` reserve ratio by redenomination invariance; true convertibility stress is `0g F3 SEL` (`84.7%` suspended, goods `20.2 -> 0.8`, closures `0.3 -> 4.7`) or `1%` reserve. | **Freeze `CONSENT_ALL` default + `CONSENT_SELECTIVE` toggle**; test convertibility via `shares.bank` or `0g`, not `goldPerWorker` alone. |
+| Issuers | `1` issuer vs `2` competing issuers (`thin_1_sel` vs `thin_2_sel`) | At `25%` reserve `1` and `2` issuers match; at `1%` split reserve (`thin_2_sel`), fragmented reserves + regional clearing raise loans `4.0 -> 4.7`, defaults `0.0 -> 0.3`, Gini `0.41 -> 0.43`. | **Freeze `1` issuer default** with `CURRENCY_CAP = 2` SoA kernel ready for game-side faction banks. |
+
 

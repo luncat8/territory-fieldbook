@@ -169,14 +169,18 @@ class PriceEconomy {
 		// Credit-money switch (plan M.3): a saved preference, not world state — model.reset() keeps it.
 		this.creditOn = false;
 		this.creditStop = false;
+		this.bankEnabled = true;
+		this.bankCharter = 'scenario';
+		this.issuerCount = 1;
 		this.land = new Land(this);
 		this.steering = new Steering(this);
 		this.forage = new ForageSystem(this);
 		this.currencies = typeof Currencies === 'function' ? new Currencies(this) : null;
 		this.money = new GoldMoney(this);
-		this.bank = new GoldBank(this);
+		this.bank = new GoldBank(this, 0);
+		this.bankB = this.currencies ? new GoldBank(this, 1) : null;
 		this.owners = new OwnerRegistry(this);
-		this.scenario = { goldPerWorker: START_GOLD_PER_WORKER, shares: START_SHARES };
+		this.scenario = { goldPerWorker: START_GOLD_PER_WORKER, shares: START_SHARES, seed: 0 };
 		this.goodsPool = new GoodsPool(this);
 		this.workers = new WorkerPool(this);
 		this.workerLife = new WorkerLife(this);

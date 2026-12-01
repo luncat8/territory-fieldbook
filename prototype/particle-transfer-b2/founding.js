@@ -1,7 +1,5 @@
-// Owns: the free-workforce idle grid, resource deposit mask, construction sites, worker-owner selection, firm founding
-// with staked financing and insolvency closure.
-// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founder stakes and
-// build work, closure of insolvent firms and reference owners.
+// Owns: free-workforce idle grid, deposit mask, construction sites, O2/O1 worker-owner founding with staked financing and insolvency closure.
+// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founder stakes, build work and closure.
 'use strict';
 
 const FIRM_SCAN_TICKS = 150;
@@ -33,14 +31,19 @@ class FirmFounding {
 	}
 
 	seedDeposits() {
+		const s = this.model.scenario ? this.model.scenario.seed | 0 : 0;
+		const px = s * 1.41421356237, py = s * 1.73205080757;
+		this.lastSeed = s;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const x = i % ECONOMY_WIDTH, y = Math.floor(i / ECONOMY_WIDTH);
-			const seam = 0.55 + 0.35 * Math.sin(x * 0.37 + 0.6) * Math.cos(y * 0.41 + 1.1) + 0.15 * Math.cos((x - y) * 0.31);
+			const seam = 0.55 + 0.35 * Math.sin(x * 0.37 + 0.6 + px) * Math.cos(y * 0.41 + 1.1 + py) + 0.15 * Math.cos((x - y) * 0.31 + px);
 			this.deposit[i] = seam >= 0.42 ? 1 : 0;
 		}
 	}
 
 	reset() {
+		const s = this.model.scenario ? this.model.scenario.seed | 0 : 0;
+		if (s !== this.lastSeed) this.seedDeposits();
 		this.idle.fill(0);
 		this.building.fill(0);
 		this.buildProgress.fill(0);
@@ -52,12 +55,13 @@ class FirmFounding {
 	}
 
 	hasProject(workerId, workerCell = -1) {
-		const m = this.model, o = m.owners.ownerOfWorker(workerId);
-		if (!o) return false;
+		if (workerId < 0) return false;
+		const m = this.model;
 		const wx = workerCell >= 0 ? workerCell % ECONOMY_WIDTH : 0;
 		const wy = workerCell >= 0 ? Math.floor(workerCell / ECONOMY_WIDTH) : 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
-			if (!this.building[i] || m.actors[i] === ECONOMY_FARM || m.owners.facilityOwner[i] !== o) continue;
+			const fo = m.owners.facilityOwner[i];
+			if (!this.building[i] || m.actors[i] === ECONOMY_FARM || !fo || m.owners.workerId[fo] !== workerId) continue;
 			if (workerCell < 0) return true;
 			if (Math.abs(torusDelta(wx - (i % ECONOMY_WIDTH), ECONOMY_WIDTH)) <= FIRM_SEARCH_RADIUS
 				&& Math.abs(torusDelta(wy - Math.floor(i / ECONOMY_WIDTH), ECONOMY_HEIGHT)) <= FIRM_SEARCH_RADIUS) return true;
@@ -88,7 +92,7 @@ class FirmFounding {
 				nearest = w;
 			}
 			if (!this.isFreeNear(w, sx, sy)) continue;
-			const money = workers.gold[w] + workers.notes[w];
+			const money = workers.gold[w] + this.model.money.workerNotes(w);
 			if (money > bestMoney) { bestMoney = money; best = w; }
 		}
 		return best >= 0 ? best : nearest;
@@ -101,26 +105,26 @@ class FirmFounding {
 		const m = this.model, workers = m.workers;
 		const stake = FOUNDER_STAKE_SHIFTS * Math.max(Math.min(m.optimizer.entryWage(cell), m.priceLabor[cell]), 0);
 		const w = this.pickFounder(cell);
-		if (w < 0 || workers.gold[w] + workers.notes[w] < stake) return -1;
+		if (w < 0 || workers.gold[w] + m.money.workerNotes(w) < stake) return -1;
 		const id = workers.id[w];
-		const o = m.owners.ownerOfWorker(id) || m.owners.create(id);
+		const o = m.owners.mode === 'O1' ? m.owners.create(id) : (m.owners.ownerOfWorker(id) || m.owners.create(id));
 		if (stake > 0 && m.owners.invest(o, stake) <= 0) return -1;
 		m.owners.attach(cell, o);
 		return o;
 	}
 
 	// Worker-owner founding (plan M.1a): no paid initiation and an empty purse; a founder who already owns
-	// a firm adds this facility to his shared cash and debt.
+	// a firm adds this facility to his shared cash and debt under O2, or opens an isolated site owner under O1.
 	assignOwner(cell) {
 		const { workers, owners } = this.model;
 		const w = this.pickFounder(cell);
 		const id = w >= 0 ? workers.id[w] : -1;
-		const o = owners.ownerOfWorker(id) || owners.create(id);
+		const o = owners.mode === 'O1' ? owners.create(id) : (owners.ownerOfWorker(id) || owners.create(id));
 		owners.attach(cell, o);
 		return o;
 	}
 
-	// Reference scene: one named owner per firm kind, so same-kind sites share a portfolio purse from the start.
+	// Reference scene: O2 shares one portfolio owner per firm kind; O1 isolates one owner per facility site.
 	assignReferenceOwners() {
 		const { actors, workers, owners } = this.model;
 		const kindOwner = new Int32Array(8);
@@ -128,6 +132,10 @@ class FirmFounding {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = actors[i];
 			if (!a || a === ECONOMY_TOWN || a === ECONOMY_GARDEN) continue;
+			if (owners.mode === 'O1') {
+				owners.attach(i, owners.create(workers.count ? workers.id[next++ % workers.count] : -1));
+				continue;
+			}
 			if (!kindOwner[a]) kindOwner[a] = owners.create(next < workers.count ? workers.id[next++] : -1);
 			owners.attach(i, kindOwner[a]);
 		}
@@ -217,7 +225,7 @@ class FirmFounding {
 			if (this.building[i]) { this.failTicks[i] = 0; continue; }
 			const o = m.owners.ownerAt(i);
 			const dead = o && m.shiftCount[i] + m.poolCount[i] <= 0
-				&& m.owners.cash[o] + m.owners.notes[o] <= eps && m.owners.owed[o] > eps;
+				&& m.owners.cash[o] + m.owners.notesOf(o) <= eps && m.owners.owed[o] > eps;
 			if (!dead) { this.failTicks[i] = 0; continue; }
 			if (++this.failTicks[i] < failTicks) continue;
 			this.closeFirm(i, o);

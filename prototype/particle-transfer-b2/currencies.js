@@ -90,15 +90,19 @@ class Currencies {
 		this.accept[k][cell] = accepts ? 1 : 0;
 	}
 
-	// M.5 consent: Rich towns reject notes in selective mode and drop acceptance when the issuing bank suspends redemption.
+	// M.5 consent: Rich towns reject notes in selective mode; with 2 issuers, selective non-Rich towns split west/east; suspended issuers lose acceptance.
 	townAccepts(k, cell) {
 		const m = this.model;
 		if (k < 0 || k >= this.count || cell < 0 || cell >= ECONOMY_SIZE || m.actors[cell] !== ECONOMY_TOWN) return false;
 		if (!this.accept[k][cell]) return false;
-		if (m.wealthClass[cell] === WEALTH_RICH) {
-			if (this.consentMode === CONSENT_SELECTIVE) return false;
-			if (k === 0 && m.bank && m.bank.isSuspended()) return false;
+		const bank = k === 0 ? m.bank : m.bankB;
+		if (this.consentMode === CONSENT_SELECTIVE) {
+			if (m.wealthClass[cell] === WEALTH_RICH) return false;
+			if (bank && bank.isSuspended()) return false;
+			if (this.count > 1 && (((cell % ECONOMY_WIDTH) >= (ECONOMY_WIDTH >> 1)) !== (k === 1))) return false;
+			return true;
 		}
+		if (m.wealthClass[cell] === WEALTH_RICH && bank && bank.isSuspended()) return false;
 		return true;
 	}
 
@@ -109,29 +113,96 @@ class Currencies {
 		this.retired[0] = m.bank.noteRetired;
 		this.transport[0] = m.money.noteTransport;
 		this.custody[0] = m.money.noteCustody;
+		if (this.count > 1 && m.bankB) {
+			this.issued[1] = m.bankB.noteIssued;
+			this.retired[1] = m.bankB.noteRetired;
+		}
+	}
+
+	workerTotal(w) {
+		return this.count > 1 ? this.workerNotes[0][w] + this.workerNotes[1][w] : this.workerNotes[0][w];
+	}
+
+	ownerTotal(o) {
+		return this.count > 1 ? this.ownerNotes[0][o] + this.ownerNotes[1][o] : this.ownerNotes[0][o];
+	}
+
+	townSpendableNotes(cell) {
+		let s = this.townAccepts(0, cell) ? this.townNotes[0][cell] : 0;
+		if (this.count > 1 && this.townAccepts(1, cell)) s += this.townNotes[1][cell];
+		return s;
+	}
+
+	workerAcceptedAtTown(w, cell) {
+		let s = this.townAccepts(0, cell) ? this.workerNotes[0][w] : 0;
+		if (this.count > 1 && this.townAccepts(1, cell)) s += this.workerNotes[1][w];
+		return s;
+	}
+
+	spendWorkerNotesAtTown(w, cell, want) {
+		let rem = want, d0 = 0, d1 = 0;
+		if (rem > 0 && this.townAccepts(0, cell)) {
+			d0 = Math.min(rem, this.workerNotes[0][w]);
+			this.workerNotes[0][w] -= d0;
+			this.townNotes[0][cell] += d0;
+			rem -= d0;
+		}
+		if (rem > 0 && this.count > 1 && this.townAccepts(1, cell)) {
+			d1 = Math.min(rem, this.workerNotes[1][w]);
+			this.workerNotes[1][w] -= d1;
+			this.townNotes[1][cell] += d1;
+		}
+		return d0 + d1;
+	}
+
+	allWorkerNotes() {
+		const n = this.model.workers ? this.model.workers.count : 0;
+		let sum = 0;
+		for (let k = 0; k < this.count; k++) {
+			const col = this.workerNotes[k];
+			for (let w = 0; w < n; w++) sum += col[w];
+		}
+		return sum;
+	}
+
+	allOwnerNotes() {
+		const n = this.model.owners ? this.model.owners.count : 0;
+		let sum = 0;
+		for (let k = 0; k < this.count; k++) {
+			const col = this.ownerNotes[k];
+			for (let o = 1; o < n; o++) sum += col[o];
+		}
+		return sum;
+	}
+
+	allPublicNotes() {
+		let sum = 0;
+		for (let k = 0; k < this.count; k++) sum += this.publicNotes(k);
+		return sum;
 	}
 
 	issueToOwner(k, o, amount) {
 		if (k < 0 || k >= this.count || o <= 0 || amount <= 0) return 0;
-		if (k === 0 && this.model.bank) {
-			this.ownerNotes[0][o] += amount;
-			this.model.bank.noteIssued += amount;
-			this.model.bank.noteLiability += amount;
+		const bank = k === 0 ? this.model.bank : this.model.bankB;
+		this.ownerNotes[k][o] += amount;
+		if (bank) {
+			bank.noteIssued += amount;
+			bank.noteLiability += amount;
 			this.syncPrimary();
 			return amount;
 		}
-		this.ownerNotes[k][o] += amount;
 		this.issued[k] += amount;
 		return amount;
 	}
 
 	retireFromOwner(k, o, amount) {
 		if (k < 0 || k >= this.count || o <= 0 || amount <= 0) return 0;
+		const bank = k === 0 ? this.model.bank : this.model.bankB;
 		const take = Math.min(amount, this.ownerNotes[k][o]);
 		this.ownerNotes[k][o] -= take;
-		if (k === 0 && this.model.bank) {
-			this.model.bank.noteRetired += take;
-			this.model.bank.noteLiability -= take;
+		if (bank) {
+			bank.noteRetired += take;
+			bank.noteLiability -= take;
 			this.syncPrimary();
 			return take;
 		}

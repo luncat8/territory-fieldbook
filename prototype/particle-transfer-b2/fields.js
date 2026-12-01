@@ -279,17 +279,17 @@ class FieldPlot {
 				const priceIdx = Math.min(63, Math.max(0, Math.round((pool.unitPrice(p) / priceRef) * 63)));
 				this.drawParticle(pool, p, ITEM_CSS[priceIdx], Math.sqrt(pool.amount[p] / SPAWN_UNIT), vectors);
 			}
-			return;
 		}
-		const { workers } = model;
-		const goldRef = Math.max(1e-30, model.money.unitScale() * 2.5);
+		const { workers, money } = model;
+		const goldRef = Math.max(1e-30, money.unitScale() * 2.5);
 		for (let w = 0; w < workers.count; w++) {
 			const st = workers.state[w];
 			if (!workers.isWalking(st)) continue;
 			if (this.resource === 'forage' && st !== WORKER_FORAGE) continue;
+			const wallet = workers.gold[w] + money.workerNotes(w);
 			const color = st === WORKER_FORAGE
 				? '#84f3a9'
-				: WALLET_CSS[Math.min(63, Math.max(0, Math.round((workers.gold[w] / goldRef) * 63)))];
+				: WALLET_CSS[Math.min(63, Math.max(0, Math.round((wallet / goldRef) * 63)))];
 			this.drawParticle(workers, w, color, 1, vectors);
 		}
 	}

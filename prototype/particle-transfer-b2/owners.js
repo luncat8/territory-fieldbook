@@ -17,6 +17,7 @@ function growColumn(old, Type, cap) {
 class OwnerRegistry {
 	constructor(model) {
 		this.model = model;
+		this.mode = 'O2';
 		this.facilityOwner = new Int32Array(ECONOMY_SIZE);
 		this.facilityId = new Int32Array(ECONOMY_SIZE);
 		this.allocate(OWNER_CAP);
@@ -35,6 +36,7 @@ class OwnerRegistry {
 		this.extracts = growColumn(this.extracts, Uint8Array, cap);
 		this.cap = cap;
 		if (this.model.bank) this.model.bank.allocate(cap);
+		if (this.model.bankB) this.model.bankB.allocate(cap);
 	}
 
 	reset() {
@@ -64,16 +66,29 @@ class OwnerRegistry {
 		return this.ownerOfWorker(workerId) || this.create(workerId);
 	}
 
+	notesOf(o) {
+		return this.model.currencies ? this.model.currencies.ownerTotal(o) : this.notes[o];
+	}
+
 	// Owner injects personal wallet funds (notes-first, then gold) into paid-in firm capital without minting money.
 	invest(o, amount) {
 		const m = this.model, w = o > 0 && o < this.count ? m.workers.indexOfId(this.workerId[o]) : -1;
 		if (w < 0 || amount <= 0) return 0;
-		const paid = Math.min(amount, m.workers.gold[w] + m.workers.notes[w]);
-		const notePart = Math.min(paid, m.workers.notes[w]);
-		const goldPart = paid - notePart;
-		m.workers.notes[w] -= notePart;
+		const cur = m.currencies;
+		const wNotes = cur ? cur.workerTotal(w) : m.workers.notes[w];
+		const paid = Math.min(amount, m.workers.gold[w] + wNotes);
+		let noteLeft = Math.min(paid, wNotes);
+		const goldPart = paid - noteLeft;
+		const n0 = Math.min(noteLeft, m.workers.notes[w]);
+		m.workers.notes[w] -= n0;
+		this.notes[o] += n0;
+		noteLeft -= n0;
+		if (noteLeft > 0 && cur && cur.count > 1) {
+			const n1 = Math.min(noteLeft, cur.workerNotes[1][w]);
+			cur.workerNotes[1][w] -= n1;
+			cur.ownerNotes[1][o] += n1;
+		}
 		m.workers.gold[w] -= goldPart;
-		this.notes[o] += notePart;
 		this.cash[o] += goldPart;
 		this.capital[o] += paid;
 		if (goldPart > 0 && m.tracker) m.tracker.expense(w, goldPart, m.workers.cell[w]);
@@ -84,23 +99,36 @@ class OwnerRegistry {
 	buyFacility(cell, buyerWorkerIdx, price = 0) {
 		const m = this.model, seller = this.facilityOwner[cell];
 		if (!seller || buyerWorkerIdx < 0 || buyerWorkerIdx >= m.workers.count || price < 0) return false;
-		const buyer = this.ensureForWorker(m.workers.id[buyerWorkerIdx]);
+		const buyer = this.mode === 'O1' ? this.create(m.workers.id[buyerWorkerIdx]) : this.ensureForWorker(m.workers.id[buyerWorkerIdx]);
 		if (buyer === seller) return true;
-		const bCash = this.cash[buyer] + this.notes[buyer];
-		const wCash = m.workers.gold[buyerWorkerIdx] + m.workers.notes[buyerWorkerIdx];
+		const cur = m.currencies;
+		const bNotes = this.notesOf(buyer), wNotes = cur ? cur.workerTotal(buyerWorkerIdx) : m.workers.notes[buyerWorkerIdx];
+		const bCash = this.cash[buyer] + bNotes;
+		const wCash = m.workers.gold[buyerWorkerIdx] + wNotes;
 		if (bCash + wCash + 1e-9 < price) return false;
 		if (price > 0) {
 			const fromAccount = Math.min(price, bCash);
-			const accNotes = Math.min(fromAccount, this.notes[buyer]);
+			const accNotes = Math.min(fromAccount, bNotes);
 			const accGold = fromAccount - accNotes;
 			const fromWallet = price - fromAccount;
-			const walNotes = Math.min(fromWallet, m.workers.notes[buyerWorkerIdx]);
+			const walNotes = Math.min(fromWallet, wNotes);
 			const walGold = fromWallet - walNotes;
-			this.notes[buyer] -= accNotes;
+			const a0 = Math.min(accNotes, this.notes[buyer]);
+			this.notes[buyer] -= a0;
+			this.notes[seller] += a0;
+			if (accNotes > a0 && cur && cur.count > 1) {
+				cur.ownerNotes[1][buyer] -= accNotes - a0;
+				cur.ownerNotes[1][seller] += accNotes - a0;
+			}
+			const w0 = Math.min(walNotes, m.workers.notes[buyerWorkerIdx]);
+			m.workers.notes[buyerWorkerIdx] -= w0;
+			this.notes[seller] += w0;
+			if (walNotes > w0 && cur && cur.count > 1) {
+				cur.workerNotes[1][buyerWorkerIdx] -= walNotes - w0;
+				cur.ownerNotes[1][seller] += walNotes - w0;
+			}
 			this.cash[buyer] -= accGold;
-			m.workers.notes[buyerWorkerIdx] -= walNotes;
 			m.workers.gold[buyerWorkerIdx] -= walGold;
-			this.notes[seller] += accNotes + walNotes;
 			this.cash[seller] += accGold + walGold;
 			this.capital[buyer] += fromWallet;
 			if (walGold > 0 && m.tracker) m.tracker.expense(buyerWorkerIdx, walGold, cell);
@@ -134,7 +162,7 @@ class OwnerRegistry {
 	// views use goldAt so the stock overlay never counts notes as gold.
 	budgetAt(cell) {
 		const o = this.facilityOwner[cell];
-		return o ? (this.cash[o] + this.notes[o]) / Math.max(1, this.facilities[o]) : 0;
+		return o ? (this.cash[o] + this.notesOf(o)) / Math.max(1, this.facilities[o]) : 0;
 	}
 
 	goldAt(cell) {
@@ -149,9 +177,10 @@ class OwnerRegistry {
 
 	debtHeadroom(o) {
 		const m = this.model, money = m.money;
+		const bank = money ? money.bankForOwner(o) : m.bank;
 		const scale = money ? money.unitScale() : 1;
 		const capScale = money && money.initial + money.mined <= 0 && m.creditOn && !m.creditStop ? Math.max(1, scale) : scale;
-		return Math.max(0, this.debtLimit[o] * capScale - m.bank.principal[o]);
+		return Math.max(0, this.debtLimit[o] * capScale - bank.principal[o]);
 	}
 
 	totalCash() {
@@ -161,6 +190,7 @@ class OwnerRegistry {
 	}
 
 	totalNotes() {
+		if (this.model.currencies) return this.model.currencies.allOwnerNotes();
 		let sum = 0;
 		for (let o = 1; o < this.count; o++) sum += this.notes[o];
 		return sum;

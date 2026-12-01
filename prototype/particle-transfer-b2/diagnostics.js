@@ -143,12 +143,12 @@ class EconomyDiagnostics {
 	// The buckets partition money.total() exactly (plan M.6): town purses, owner cash, bank reserve, transport,
 	// custody and worker wallets. Owed wages and claims are liabilities and stay outside the sum.
 	countGold(s, m) {
-		const money = m.money;
+		const money = m.money, b2 = m.bankB;
 		s.goldTotal = money.total();
 		s.townPurse = money.townTotal();
 		s.firmPurse = m.owners.totalCash();
 		s.firmOwed = m.owners.totalOwed();
-		s.bankReserve = m.bank.reserve;
+		s.bankReserve = m.bank.reserve + (b2 ? b2.reserve : 0);
 		s.transport = money.transport;
 		s.custody = money.custody;
 		s.initial = money.initial;
@@ -167,12 +167,12 @@ class EconomyDiagnostics {
 		for (let k = 0; k < money.claimCount; k++) unpaid += money.claimAmount[k];
 		s.unpaidWages = unpaid;
 		// Note ledgers (M.4 F3): liability vs every wallet that can hold the bank's notes, plus redemption state.
-		s.noteOut = m.bank.noteLiability;
+		s.noteOut = m.bank.noteLiability + (b2 ? b2.noteLiability : 0);
 		s.noteHeld = money.noteTotal();
-		s.noteQueue = m.bank.queuedNotes();
-		s.noteSuspended = m.bank.isSuspended();
-		s.noteIssued = m.bank.noteIssued;
-		s.noteRetired = m.bank.noteRetired;
+		s.noteQueue = m.bank.queuedNotes() + (b2 ? b2.queuedNotes() : 0);
+		s.noteSuspended = m.bank.isSuspended() || Boolean(b2 && b2.isSuspended());
+		s.noteIssued = m.bank.noteIssued + (b2 ? b2.noteIssued : 0);
+		s.noteRetired = m.bank.noteRetired + (b2 ? b2.noteRetired : 0);
 		s.creditState = m.creditOn ? (m.creditStop ? 'stopped' : 'active') : 'off';
 		s.consentMode = m.currencies && m.currencies.consentMode === CONSENT_SELECTIVE ? 'selective' : 'all';
 		s.transportPreset = m.money.transportPreset;
@@ -180,22 +180,22 @@ class EconomyDiagnostics {
 	}
 
 	countOwners(s, m) {
-		const { owners, bank } = m;
+		const { owners, bank, bankB: b2 } = m;
 		s.owners = owners.count - 1;
-		s.debt = bank.loanAssets();
-		s.bankEquity = bank.equity();
-		s.bankCapital = bank.capital;
-		s.lent = bank.lent;
-		s.repaid = bank.repaid;
-		s.interest = bank.interest;
-		s.goldInterest = bank.goldInterest;
-		s.noteInterest = bank.noteInterest;
-		s.writtenOff = bank.writtenOff;
+		s.debt = bank.loanAssets() + (b2 ? b2.loanAssets() : 0);
+		s.bankEquity = bank.equity() + (b2 ? b2.equity() : 0);
+		s.bankCapital = bank.capital + (b2 ? b2.capital : 0);
+		s.lent = bank.lent + (b2 ? b2.lent : 0);
+		s.repaid = bank.repaid + (b2 ? b2.repaid : 0);
+		s.interest = bank.interest + (b2 ? b2.interest : 0);
+		s.goldInterest = bank.goldInterest + (b2 ? b2.goldInterest : 0);
+		s.noteInterest = bank.noteInterest + (b2 ? b2.noteInterest : 0);
+		s.writtenOff = bank.writtenOff + (b2 ? b2.writtenOff : 0);
 		s.writtenDown = m.goodsPool.totalWrittenDown();
-		s.loans = bank.loans;
-		s.cleared = bank.cleared;
-		s.defaults = bank.defaults;
-		s.refusals = bank.refusals;
+		s.loans = bank.loans + (b2 ? b2.loans : 0);
+		s.cleared = bank.cleared + (b2 ? b2.cleared : 0);
+		s.defaults = bank.defaults + (b2 ? b2.defaults : 0);
+		s.refusals = bank.refusals + (b2 ? b2.refusals : 0);
 		s.bonuses = m.money.bonuses;
 		s.firmsClosed = m.founding.closed;
 		s.claimWriteOff = m.founding.claimWriteOff;
@@ -341,7 +341,7 @@ class EconomyDiagnostics {
 		if (s.foodFlight > 1 && s.foodAsk > s.foodBestBuyer) out.push(`in-flight food ask ${s.foodAsk.toFixed(3)} g/u > best town bid ${s.foodBestBuyer.toFixed(3)} g/u: ${s.foodFlight.toFixed(1)} food cannot sell`);
 		if (s.firmOwed > s.firmPurse && s.firmOwed > this.model.money.unitScale()) out.push(`owners owe ${s.firmOwed.toFixed(2)} g but hold ${s.firmPurse.toFixed(2)} g (unpaid wage claims ${s.unpaidWages.toFixed(2)} g)`);
 		if (s.defaults) out.push(`${s.defaults} bank loan(s) defaulted: ${s.writtenOff.toFixed(2)} g written off bank equity; borrowers' cash and wage claims are untouched`);
-		if (s.poolParticles >= MAX_GOODS_PARTICLES * 0.9) out.push(`goods pool near cap (${s.poolParticles}/${MAX_GOODS_PARTICLES}): stopped shipments wedge depots and production spoils at emit`);
+		if (s.poolParticles >= MAX_GOODS_PARTICLES * 0.9) out.push(`goods pool near cap (${s.poolParticles}/${MAX_GOODS_PARTICLES}): depots hold back dispatches and direct harvest emits drop`);
 		if (Math.abs(s.goldError) > Math.max(1e-9, s.goldTotal * 1e-8)) out.push(`gold ledger off by ${s.goldError.toExponential(2)} g: initial + mined must equal every bucket`);
 		if (s.noteSuspended) out.push(`credit suspended: reserve empty with ${s.noteOut.toFixed(2)} g of notes outstanding and ${s.noteQueue.toFixed(2)} g queued for redemption — issuance is refused until gold returns`);
 		if (s.bazaarEmpty) out.push(`${s.bazaarEmpty} town bazaar(s) are empty while populated: food bids go dead until a farm delivers`);
@@ -368,14 +368,14 @@ class EconomyDiagnostics {
 		}
 		if (st === WORKER_SHIFT) return `working a shift: tired ${pct(pool.tired[w])} · wage ${m.priceLabor[c].toFixed(3)} g/u`;
 		if (st === WORKER_WALK_HOME) {
-			const wMix = walletWeight(pool.gold[w], pool.amount[w], m.towns.refRestFee());
+			const wMix = walletWeight(pool.gold[w] + m.money.workerNotes(w), pool.amount[w], m.towns.refRestFee());
 			m.steering.sampleField(m.priceHome, m.priceRest, wMix, c, 0);
 			const slope = m.steering.grad.bestPull;
 			return m.steering.grad.bestSlope <= 0 || slope < DOCK_SLOPE
 				? `walking home, stalled: home slope ${slope.toExponential(1)} below gate ${DOCK_SLOPE.toExponential(1)}`
 				: `walking home: home slope ${slope.toExponential(1)}`;
 		}
-		if (st === WORKER_TOWN_WAIT) return `waiting for a room: ${m.waitCount[c].toFixed(1)}/${m.towns.waitCap(c).toFixed(1)} · fee ${m.towns.restTax(c).toFixed(3)} g · wallet ${pool.gold[w].toFixed(2)} g`;
+		if (st === WORKER_TOWN_WAIT) return `waiting for a room: ${m.waitCount[c].toFixed(1)}/${m.towns.waitCap(c).toFixed(1)} · fee ${m.towns.restTax(c).toFixed(3)} g · wallet ${(pool.gold[w] + m.money.workerNotes(w)).toFixed(2)} g`;
 		if (st === WORKER_ROOM) return `resting in a room: paid rest ${pct(pool.paidRest[w] / Math.max(1e-9, pool.amount[w]))} · rate ${m.towns.roomRestRate(c).toFixed(2)}/s`;
 		if (st === WORKER_FORAGE) {
 			const atGarden = m.actors[c] === ECONOMY_GARDEN;
@@ -392,7 +392,7 @@ class EconomyDiagnostics {
 	workerText(entry) {
 		const m = this.model, w = m.workers;
 		const p = w.indexOfId(entry.id);
-		const wallet = p >= 0 ? w.gold[p] : 0;
+		const wallet = p >= 0 ? w.gold[p] : 0, notes = p >= 0 ? m.money.workerNotes(p) : 0;
 		const balance = entry.funded + entry.earned - entry.spent - entry.splitShared - wallet;
 		const lines = [`## watched worker ${entry.name} (#${entry.id}) · ${entry.status}`];
 		if (p >= 0) {
@@ -400,7 +400,7 @@ class EconomyDiagnostics {
 			lines.push(`why=${this.workerReason(p)}`);
 			lines.push(`cell_wage=${m.priceLabor[w.cell[p]].toFixed(4)} cell_home=${m.priceHome[w.cell[p]].toFixed(4)} cell_rest=${m.priceRest[w.cell[p]].toFixed(4)}`);
 		}
-		lines.push(`purse=${wallet.toFixed(4)} unpaid=${m.money.unpaidWages(entry.id).toFixed(4)} granted=${entry.funded.toFixed(3)} earned=${entry.earned.toFixed(4)} spent=${entry.spent.toFixed(4)} split=${entry.splitShared.toFixed(4)} ledger=${Math.abs(balance) < 1e-6 ? 'exact' : balance.toExponential(2)}`);
+		lines.push(`purse=${wallet.toFixed(4)}${notes > 0 ? ` notes=${notes.toFixed(4)}` : ''} unpaid=${m.money.unpaidWages(entry.id).toFixed(4)} granted=${entry.funded.toFixed(3)} earned=${entry.earned.toFixed(4)} spent=${entry.spent.toFixed(4)} split=${entry.splitShared.toFixed(4)} ledger=${Math.abs(balance) < 1e-6 ? 'exact' : balance.toExponential(2)}`);
 		const stops = Object.keys(entry.stops).map(i => `${m.tracker.place(Number(i))} visits=${entry.stops[i].visits} tax=${entry.stops[i].tax.toFixed(3)}`);
 		if (stops.length) lines.push(`rest_stops: ${stops.join(' | ')}`);
 		if (entry.history.length) lines.push(`purse_history(every ${(TRACK_SAMPLE_STRIDE * ECONOMY_DT).toFixed(2)} s, last 12): ${entry.history.slice(-12).map(v => v.toFixed(3)).join(' ')}`);
@@ -409,10 +409,11 @@ class EconomyDiagnostics {
 	}
 
 	ownerRows() {
-		const { owners, bank } = this.model;
+		const { owners, money } = this.model;
 		const f = (v, n = 7, d = 2) => v.toFixed(d).padStart(n);
 		const rows = ['owner worker sites    cash    owed    debt overdue state'];
 		for (let o = 1; o < owners.count; o++) {
+			const bank = money.bankForOwner(o);
 			const state = bank.defaulted[o] ? 'default' : bank.noteLoan[o] && bank.principal[o] > 0 ? 'note' : bank.principal[o] > 0 ? 'loan' : '-';
 			rows.push(`${String(o).padStart(5)} ${String(owners.workerId[o]).padStart(6)} ${String(owners.facilities[o]).padStart(5)} ${f(owners.cash[o])} ${f(owners.owed[o])} ${f(bank.principal[o])} ${f(bank.overdue[o], 7, 1)} ${state}`);
 		}
@@ -505,10 +506,10 @@ const PANEL_ROWS = [
 		['Transport · custody', s => `${s.transport.toFixed(1)} · ${s.custody.toFixed(1)} g`],
 		['Unpaid wages', s => `${s.unpaidWages.toFixed(2)} g`, s => s.unpaidWages > 1e-6],
 		['Owed by owners', s => `${s.firmOwed.toFixed(2)} g`, s => s.firmOwed > s.firmPurse && s.firmOwed > 1],
-			['Initial / mined', s => `${s.initial.toFixed(1)} / ${s.mined.toFixed(1)} g`],
-			['Notes out · held', s => `${s.noteOut.toFixed(2)} · ${s.noteHeld.toFixed(2)} g`, s => Math.abs(s.noteOut - s.noteHeld) > 1e-6],
-			['Credit', s => `${s.creditState}${s.noteSuspended ? ' · suspended' : ''} · queue ${s.noteQueue.toFixed(2)} g`, s => s.noteSuspended],
-			['Ledger error', s => s.goldError.toExponential(1), s => Math.abs(s.goldError) > 1e-6]
+		['Initial / mined', s => `${s.initial.toFixed(1)} / ${s.mined.toFixed(1)} g`],
+		['Notes out · held', s => `${s.noteOut.toFixed(2)} · ${s.noteHeld.toFixed(2)} g`, s => Math.abs(s.noteOut - s.noteHeld) > 1e-6],
+		['Credit', s => `${s.creditState}${s.noteSuspended ? ' · suspended' : ''} · queue ${s.noteQueue.toFixed(2)} g`, s => s.noteSuspended],
+		['Ledger error', s => s.goldError.toExponential(1), s => Math.abs(s.goldError) > 1e-6]
 	]],
 	['Owners & bank', [
 		['Owners · debt', s => `${s.owners} · ${s.debt.toFixed(2)} g`],

@@ -35,6 +35,8 @@ class Land {
 	// Deterministic waves and three compact lakes away from reference sites keep tests reproducible and connected.
 	seedTerrain() {
 		const { actors } = this.model;
+		const s = this.model.scenario ? this.model.scenario.seed | 0 : 0;
+		const px = s * 1.61803398875, py = s * 2.2360679775;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const x = i % ECONOMY_WIDTH, y = Math.floor(i / ECONOMY_WIDTH);
 			let lakeDist = 99;
@@ -48,8 +50,8 @@ class Land {
 				this.moisture[i] = 1;
 				continue;
 			}
-			const wave = 0.5 + 0.4 * Math.sin(x * 0.42 + 1.3) * Math.cos(y * 0.57 - 0.4) + 0.2 * Math.sin((x + y) * 0.21);
-			const dryness = 0.5 + 0.35 * Math.sin(x * 0.16 - 2.2) * Math.cos(y * 0.2 - 2.6) + 0.15 * Math.sin((x - y) * 0.27);
+			const wave = 0.5 + 0.4 * Math.sin(x * 0.42 + 1.3 + px) * Math.cos(y * 0.57 - 0.4 + py) + 0.2 * Math.sin((x + y) * 0.21 + px);
+			const dryness = 0.5 + 0.35 * Math.sin(x * 0.16 - 2.2 + py) * Math.cos(y * 0.2 - 2.6 + px) + 0.15 * Math.sin((x - y) * 0.27 - py);
 			const wetLift = Math.max(0, 1 - lakeDist / 5) * 0.35;
 			const desert = dryness - wetLift > DESERT_DRYNESS;
 			this.woodland[i] = desert ? 0 : Math.min(1, Math.max(0, wave + wetLift * 0.4));

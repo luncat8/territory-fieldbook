@@ -18,14 +18,14 @@ class WorkerWealth {
 	}
 
 	refresh(measure = this.measure) {
-		const { workers, owners } = this.model;
+		const { workers, owners, money: ledger } = this.model;
 		const business = new Map();
 		for (let o = 1; o < owners.count; o++) {
 			const id = owners.workerId[o];
 			let account = business.get(id);
 			if (!account) { account = { gold: 0, notes: 0, firms: 0 }; business.set(id, account); }
 			account.gold += owners.cash[o];
-			account.notes += owners.notes[o];
+			account.notes += ledger ? ledger.ownerNotes(o) : owners.notes[o];
 			account.firms += owners.facilities[o];
 		}
 		this.measure = measure;
@@ -33,7 +33,7 @@ class WorkerWealth {
 		this.total = 0;
 		for (let w = 0; w < workers.count; w++) {
 			const id = workers.id[w], account = business.get(id);
-			const gold = workers.gold[w], notes = workers.notes[w];
+			const gold = workers.gold[w], notes = ledger ? ledger.workerNotes(w) : workers.notes[w];
 			const businessGold = account ? account.gold : 0, businessNotes = account ? account.notes : 0;
 			const money = gold + notes + (measure === 'business' ? businessGold + businessNotes : 0);
 			this.rows.push({ id, gold, notes, businessGold, businessNotes, firms: account ? account.firms : 0, money });

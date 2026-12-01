@@ -48,6 +48,7 @@ class ActorOptimizer {
 
 	itemGate(item, i) {
 		const m = this.model;
+		if (m.goodsPool.depotMode === 'D0') return 0;
 		if (!m.derived) return item === ITEM_WOOD ? SAWMILL_GATE : item === ITEM_COAL ? PRICE_GATE : 0;
 		const w = Math.max(m.priceLabor[i], 0.25 * (m.refLabor || 0));
 		if (item === ITEM_WOOD) return 0.15 * w * SAWMILL_LABOR;
@@ -153,13 +154,17 @@ class ActorOptimizer {
 		const cool = m.money.creditCool(i, INPUT_SHARE * outValue * rate * scale * PURSE_SECONDS);
 		if (!Number.isFinite(cool)) return;
 
+		const laborCap = inputs.length > 1 ? this.entryWage(i) : 0;
 		let rawSum = 0;
 		for (let k = 0; k < inputs.length; k++) {
 			const { item, need } = inputs[k];
 			let otherCost = 0;
 			if (m.derived || outItem < 0) {
 				for (let j = 0; j < inputs.length; j++) {
-					if (j !== k) otherCost += m.pricesAt(inputs[j].item)[i] * inputs[j].need;
+					if (j === k) continue;
+					const inItem = inputs[j].item;
+					const unitIn = inItem === ITEM_LABOR && m.priceLabor[i] > 0 ? Math.min(m.priceLabor[i], laborCap) : m.pricesAt(inItem)[i];
+					otherCost += unitIn * inputs[j].need;
 				}
 			}
 			const remain = Math.max(0, outValue - otherCost);

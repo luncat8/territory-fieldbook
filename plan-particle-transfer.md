@@ -299,29 +299,33 @@ B2 `Settlements` / `Land`, per worker:
 
 ## File layout
 
-Lab `prototype/particle-transfer-b2/` (each file < 500 lines, header per `AGENTS.md`):
+Lab `prototype/particle-transfer-b2/` (each file <= ~600 lines, header per `AGENTS.md`):
 
 - `simulation.js` — grid, fields, cell view rebuild, tick order, public model API.
 - `steering.js` — terrain conductance, field & coarse-forage gradient sampling, heading, bounded move.
-- `goods.js` — goods SoA pool, spawn accumulators, arrival split, consignment and spoilage.
+- `goods.js` — goods SoA pool, `D1`/`D0` spawn accumulators, arrival split, consignment, write-downs and spoilage.
 - `workers.js` — worker SoA pool, life-cycle states (`WALK_JOB..FORAGE`), admission, entry wage, watched worker.
 - `forage.js` — low-res food gradient (`24×14` / `32×32`, 4-tick stride), shoreline/forest wild food, Monastery
   garden farm plots and free rations.
-- `actors.js` — firm recipes, bids, pools, conversion and scale adaptation.
-- `towns.js` — room services, bazaar food purchases/sales, tax and wealth class; no lifecycle.
+- `actors.js` — firm recipes, halo-safe joint bids, pools, conversion and scale adaptation.
+- `towns.js` — room services, bazaar food purchases/sales, surplus cooling, tax and wealth class; no lifecycle.
 - `worker-life.js` — personal split eligibility/history, starvation and dense-pool removal.
-- `farms.js` — commercial fields, wood construction, paid crews, batch harvests and outside waste.
+- `farms.js` — commercial fields, wood construction, paid crews, batch harvests, 5×5 sawmill forestry and waste.
 - `workforce.js`, `land.js`, `settlement.js` — pareto home policy, water/forest/desert land & claims, young-town
   founding and forest-felling tier build.
-- `founding.js` — idle grid and firm founding from free workforce.
-- `gold.js` — gold origin ledger, scenario funding, town purses, owner waterfall, wage claims, transport/custody
-  accounts and town drip.
-- `owners.js` — shared owners, facility ids, per-site budgets and debt limits.
-- `banks.js` — F1 gold bank: loans from existing reserve, simple interest, arrears, default and write-off.
-- `fields.js`, `telemetry.js`, `app.js`, `index.html`, `styles.css`, `README.md` — particle & field render,
-  ledgers, watched worker readout, Garden tool and UI.
-- `*.test.js` — node test suites (`conservation`, `workers`, `food-life`, `forage`, `founding`, `gold`, `banks`,
-  `diagnostics`, `wrap`, `render`, `ui`).
+- `founding.js` — idle grid, worker-staked `O2`/`O1` firm founding and insolvency closure.
+- `currencies.js` — flat SoA multi-issuer note ledgers (`CURRENCY_CAP = 2`), `CONSENT_ALL`/`CONSENT_SELECTIVE`
+  town consent and per-issuer conservation drift checks.
+- `gold.js` — gold origin ledger, scenario/charter funding, town purses, owner waterfall, wage/input claims,
+  `T0`/`T1` transport and non-dripping custody accounts.
+- `owners.js` — `O2` shared / `O1` isolated owners, facility ids, capital investment, buyouts and debt limits.
+- `banks.js` — `F0`/`F1` gold bank and `F3` credit-note issuance, owner chartering, simple interest, arrears,
+  default, FIFO par redemption queue and suspension.
+- `fields.js`, `diagnostics.js`, `telemetry.js`, `track.js`, `tracked.js`, `wealth.js`, `settings.js`, `app.js`,
+  `index.html`, `styles.css`, `README.md` — particle & field render (always-on walking workers), inspector &
+  stall diagnostics, Watched Workers audit, worker wealth dot plot, `v2` JSON settings and UI.
+- `*.test.js` — node test suites (`conservation`, `workers`, `food-life`, `founding`, `gold`, `gold-seeding`,
+  `banks`, `credit`, `currencies`, `m8-modes`, `timeout`, `diagnostics`, `topology`, `render`, `wealth`, `ui`).
 
 Game port: `map-money-particle.js` (+ split owner files as needed), dispatched by `mapeStepMoney` when
 `mape.moneyEngine === 'particle'`; new owners get AGENTS.md map entries.

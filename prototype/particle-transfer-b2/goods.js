@@ -53,6 +53,7 @@ class GoodsPool {
 		this.arrivals = 0;
 		this.underwaterLosses = 0;
 		this.looseWood = new Float64Array(ECONOMY_SIZE);
+		this.depotMode = 'D1';
 	}
 
 	reset() {
@@ -193,7 +194,7 @@ class GoodsPool {
 				this.sellFloor[k][i] = floor;
 				const batch = avail >= unit ? unit : avail >= SPAWN_DUST && sIdle[i] >= SPAWN_FLUSH_TICKS ? avail : 0;
 				if (batch <= 0 || this.count >= MAX_GOODS_PARTICLES) continue;
-				if (steering.sampleField(price, null, 0, i, floor) <= 0) {
+				if (this.depotMode !== 'D0' && steering.sampleField(price, null, 0, i, floor) <= 0) {
 					// Only mark down idle depots once production pauses, so D1 buffer pressure throttles oversupply first.
 					if (sIdle[i] < SPAWN_FLUSH_TICKS) continue;
 					let best = price[i];
@@ -242,6 +243,7 @@ class GoodsPool {
 
 	// Output a producer still holds: its internal depot plus, for wood, its unsold logs on the map.
 	outputHeld(kind, cell) {
+		if (this.depotMode === 'D0') return 0;
 		return kind === ITEM_WOOD ? this.spawnAmount[kind][cell] + this.looseWood[cell] : this.spawnAmount[kind][cell];
 	}
 
@@ -270,60 +272,37 @@ class GoodsPool {
 				this.removeAt(p);
 				continue;
 			}
-		this.arriving[p] = 0;
-		const cell = economyIndex(Math.floor(this.x[p]), Math.floor(this.y[p]));
-		const priceField = this.model.pricesAt(k);
-		const ask = this.model.derived ? this.unitPrice(p) : 0;
-		if (this.isBuyer(k, cell)) {
-			const bid = priceField[cell], eps = this.model.money.eps();
-			// A facility buyer can take deliveries beyond its cash on input trade credit; towns pay cash only.
-			const claimRoom = this.model.money.inputClaimRoom(cell);
-			const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9
-				&& (this.model.money.cashAt(cell) > eps || bid <= 0 || claimRoom > eps);
-			if (hasRoom && bid >= ask * (1 - 1e-9)) {
-				// Tentative admission: arriving only flags the cargo for admitKind, which resets the
-				// wait clock on actual acceptance. A rejection (e.g. a sub-dust partial the buyer
-				// cannot pay for) must not renew the clock, or the shipment loops here forever and the
-				// slot never frees — the timeout loophole (log 11-30). The clock advances and the
-				// shipment is written down at the deadline like any other stranded cargo.
-				this.arriving[p] = 1;
-				if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-				if (this.waitTicks[p] >= holdTicks * 2) {
-					this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
-					this.spoiled[k] += this.amount[p];
-					this.removeAt(p);
+			this.arriving[p] = 0;
+			const cell = economyIndex(Math.floor(this.x[p]), Math.floor(this.y[p]));
+			const priceField = this.model.pricesAt(k);
+			const ask = this.model.derived ? this.unitPrice(p) : 0;
+			if (this.isBuyer(k, cell)) {
+				const bid = priceField[cell], eps = this.model.money.eps();
+				const claimRoom = this.model.money.inputClaimRoom(cell);
+				const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9
+					&& (this.model.money.cashAt(cell) > eps || bid <= 0 || claimRoom > eps);
+				if (hasRoom && bid >= ask * (1 - 1e-9)) {
+					// Tentative arrival keeps waitTicks advancing until admitKind actually settles, preventing sub-dust loops.
+					this.arriving[p] = 1;
+					if (this.stranded(p, k)) continue;
+					p++;
 					continue;
 				}
-				p++;
-				continue;
-			}
-			// Saturated (!hasRoom) buyers act as pass-through road cells when a downstream path still clears ask.
-			if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
-				if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
-				this.hx[p] = 0; this.hy[p] = 0;
+				if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
+					if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
+					this.hx[p] = 0; this.hy[p] = 0;
+					if (this.stranded(p, k)) continue;
+					p++;
+					continue;
+				}
+				// Underwater cargo at a local maximum waits one consignment window before spot sale, then abandons at 2x.
+				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
 				if (this.stranded(p, k)) continue;
+				if (hasRoom && bid > 0 && this.waitTicks[p] >= holdTicks) this.arriving[p] = 1;
+				this.hx[p] = 0;
+				this.hy[p] = 0;
 				p++;
 				continue;
-			}
-			// At a local maximum while underwater: non-perishables hold twice as long before clearing at spot bid.
-			if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-			const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-			if (hasRoom && bid > 0 && this.waitTicks[p] >= holdTicks) {
-				this.arriving[p] = 1;
-			} else if (this.waitTicks[p] >= holdTicks * 2) {
-				// No buyer can pay and no road clears the ask: abandon the shipment where it sits (value to
-				// writtenDown). Stopped cargo that never leaves would fill the pool and wedge every depot
-				// behind it (log 11-29: pool at 2046 particles, 116.9 coal cannot sell).
-				this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
-				this.spoiled[k] += this.amount[p];
-				this.removeAt(p);
-				continue;
-			}
-			this.hx[p] = 0;
-			this.hy[p] = 0;
-			p++;
-			continue;
 			}
 			steering.sampleField(priceField, null, 0, cell, 0);
 			if (steering.grad.bestSlope > 0) {
@@ -334,14 +313,7 @@ class GoodsPool {
 				continue;
 			}
 			this.hx[p] = 0; this.hy[p] = 0;
-			if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-			const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-			if (this.waitTicks[p] >= holdTicks * 2) {
-				this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
-				this.spoiled[k] += this.amount[p];
-				this.removeAt(p);
-				continue;
-			}
+			if (this.stranded(p, k)) continue;
 			p++;
 		}
 	}
@@ -432,11 +404,14 @@ class GoodsPool {
 			// The buyer pays notes-first; split that note portion across transport and payee so both ledgers
 			// stay exact (dig-site payees never see notes because the default parameters are zero).
 			const notePaid = money.debit(cell, buyerPay);
+			const d1 = money.debitSlot1;
 			const transportPaid = Math.min(buyerPay, trSlice);
 			const noteForTransport = Math.min(notePaid, transportPaid);
+			const t1 = notePaid > 0 ? noteForTransport * (d1 / notePaid) : 0;
+			const t0 = noteForTransport - t1;
 			const factoryRevenue = buyerPay - transportPaid;
-			money.payTransport(transportPaid - noteForTransport, noteForTransport);
-			money.creditOwner(this.payee[p], factoryRevenue - (notePaid - noteForTransport), notePaid - noteForTransport);
+			money.payTransport(transportPaid - noteForTransport, t0, t1);
+			money.creditOwner(this.payee[p], factoryRevenue - (notePaid - noteForTransport), (notePaid - d1) - t0, d1 - t1);
 			const realizedProfit = factoryRevenue - facSlice - (trSlice - transportPaid);
 			const identityProfit = accepted * (effectiveUnitBid - itemUnitPrice);
 			const err = Math.abs(realizedProfit - identityProfit);

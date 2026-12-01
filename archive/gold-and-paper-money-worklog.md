@@ -91,3 +91,12 @@
 - validation: `node --check prototype/particle-transfer-b2/*.js`; `node --test` `prototype/particle-transfer-b2/*.test.js` (`74/74` pass); `smoke` (`0` failures) + `dom_smoke` (`0` failures).
 - next: freeze the particle lab at the completed M.7/P2 gate and port the monetary kernel (`owners`, `currencies`, `banks`, `gold` waterfall, depot/settlement) to `map-money-particle.js` per M.10 Phase B.
 
+## M.8 Controlled Experiment Matrix & M.10 Lab Freeze Gate, 2026-12-01
+- changed: `prototype/particle-transfer-b2/{simulation,land,farms,goods,actors,owners,currencies,banks,gold,workers,worker-life,towns,founding,fields,wealth,diagnostics,settings,app}.js` — added halo-safe `otherCost` labor cap (`min(priceLabor, entryWage)`), `O1`/`O2` owner mode, `D0`/`D1` depot mode, `F0` bank-off & `charterFromOwners`, live `issuerCount = 2` (`Bank A`/`Bank B`, east/west `CONSENT_SELECTIVE`, rival-note par redemption), fractional-worker `unitScale()`, and multi-slot note-aware diagnostics/render/wealth.
+- changed: `prototype/particle-transfer-b2/{m8-modes.test,render.test}.js`, `experiments/m8_matrix.js`, `findings-pitfalls-skills.md`, `AGENTS.md`, `plan-particle-transfer.md` — 5 M.8 regression tests (`92/92` total), 3-seed × 7,200-tick 7-axis matrix runner, recorded results and M.10 frozen defaults.
+- decisions: freeze `G1` + `O2` + `D1` + `G2` + `T0` + `F1` (with `F3` & `CONSENT_SELECTIVE` toggles) + `1` default issuer on the 2-issuer SoA kernel (`P1` strict separation) for the `map-money-particle.js` port; keep `O1`, `D0`, `F0`, `T1`, and `2`-issuer modes as lab comparison presets.
+- evidence: across 57 controlled runs (`seeds ∈ {0,1,2}`, `7200` ticks), `O2` cuts spoilage `64.1 -> 29.9` and Gini `0.45 -> 0.38` vs `O1`; `D1` cuts write-downs `3.33 -> 1.54` and defaults `0.3 -> 0.0` vs `D0`; `F1` matches `F1_own` identically; `0g F3 ALL` bootstraps all 4 chains while `0g F3 SELECTIVE` suspends `84.7%` under Rich-town gold demand; max gold/note drift `<= 5.2e-12`, `0` deaths.
+- validation: `node --check` on all touched `.js` files; `node --test` `prototype/particle-transfer-b2/*.test.js` (`92/92` pass); `smoke` + `dom_smoke` (`0` failures).
+- next: port frozen monetary kernel (`owners`, `currencies`, `banks`, `gold`, `D1` depot) to `map-money-particle.js` under `mape.moneyEngine === 'particle'` (M.10 Phase B).
+
+

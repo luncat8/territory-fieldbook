@@ -42,7 +42,7 @@ class WorkerLife {
 			}
 			const minGold = m.derived ? SPLIT_GOLD_SHARE * m.money.unitScale() : WORKER_SPLIT_GOLD;
 			const eligible = this.needs[w] >= WORKER_SPLIT_NEEDS && pool.food[w] >= WORKER_SPLIT_FOOD
-				&& pool.gold[w] + pool.notes[w] >= minGold && pool.tired[w] <= 0.3 * pool.amount[w];
+				&& pool.gold[w] + m.money.workerNotes(w) >= minGold && pool.tired[w] <= 0.3 * pool.amount[w];
 			this.splitAge[w] += ECONOMY_DT;
 			if (eligible && this.splitAge[w] >= WORKER_SPLIT_SECONDS) this.split(w);
 		}

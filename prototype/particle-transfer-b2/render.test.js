@@ -82,11 +82,13 @@ test('particle views draw heading triangles by default and honour the points and
 	plot.readActors(model.actors);
 	const count = name => plot.ctx.counts[name] || 0;
 	const reset = () => { for (const name of DRAW_CALLS) delete plot.ctx.counts[name]; };
-	const total = kindCount(model.goodsPool, ITEM_COAL);
+	const goods = kindCount(model.goodsPool, ITEM_COAL);
+	const walkers = model.workers.count;
+	const total = goods + walkers;
 
 	plot.drawParticles(model, false);
 	assert.equal(count('arc'), 0, 'default mode draws no round dots');
-	assert.equal(count('moveTo'), total, 'one heading triangle per particle');
+	assert.equal(count('moveTo'), total, 'commodity views draw both goods particles and walking workers');
 	assert.equal(count('fill'), total);
 	assert.equal(count('lineTo'), total * 2, 'two base corners per triangle');
 	assert.equal(count('fillRect'), 0, 'default mode draws no points');
@@ -94,13 +96,15 @@ test('particle views draw heading triangles by default and honour the points and
 
 	plot.shape = 'points';
 	plot.drawParticles(model, false);
-	assert.equal(count('fillRect'), total, 'points mode draws one pixel per particle');
+	assert.equal(count('fillRect'), total, 'points mode draws one pixel per goods particle and walking worker');
 	assert.equal(count('moveTo'), 0, 'points mode draws no triangles');
 	reset();
 
 	plot.shape = 'large';
 	plot.drawParticles(model, false);
-	const large = largeCount(model.goodsPool, ITEM_COAL);
+	const largeGoods = largeCount(model.goodsPool, ITEM_COAL);
+	const largeWalkers = walkers > 0 ? 1 : 0;
+	const large = largeGoods + largeWalkers;
 	assert.ok(large > 0 && large < total, `the large mode keeps only an eighth of the particles (${large}/${total})`);
 	assert.equal(count('moveTo'), large);
 	assert.equal(count('arc'), 0);

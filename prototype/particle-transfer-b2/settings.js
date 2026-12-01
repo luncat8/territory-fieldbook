@@ -12,6 +12,11 @@ class LabSettings {
 			credit: false,
 			consent: false,
 			transport: 'T0',
+			ownership: 'O2',
+			depot: 'D1',
+			bankEnabled: true,
+			bankCharter: 'scenario',
+			issuers: 1,
 			goldPerWorker: 1,
 			decay: true,
 			derived: true,
@@ -35,6 +40,11 @@ class LabSettings {
 			credit: Boolean(raw.credit),
 			consent: raw.v >= 2 ? Boolean(raw.consent) : false,
 			transport: raw.transport === 'T1' ? 'T1' : 'T0',
+			ownership: raw.ownership === 'O1' ? 'O1' : 'O2',
+			depot: raw.depot === 'D0' ? 'D0' : 'D1',
+			bankEnabled: raw.bankEnabled === undefined ? d.bankEnabled : Boolean(raw.bankEnabled),
+			bankCharter: raw.bankCharter === 'owners' ? 'owners' : 'scenario',
+			issuers: raw.issuers === 2 ? 2 : 1,
 			goldPerWorker: Number.isFinite(gpw) && gpw >= 0 ? gpw : d.goldPerWorker,
 			decay: raw.decay === undefined ? d.decay : Boolean(raw.decay),
 			derived: raw.derived === undefined ? d.derived : Boolean(raw.derived),
@@ -51,6 +61,11 @@ class LabSettings {
 			credit: Boolean(model.creditOn),
 			consent: Boolean(model.currencies && model.currencies.consentMode === CONSENT_SELECTIVE),
 			transport: model.money.transportPreset === 'T1' ? 'T1' : 'T0',
+			ownership: model.owners.mode === 'O1' ? 'O1' : 'O2',
+			depot: model.goodsPool.depotMode === 'D0' ? 'D0' : 'D1',
+			bankEnabled: model.bankEnabled !== false,
+			bankCharter: model.bankCharter === 'owners' ? 'owners' : 'scenario',
+			issuers: model.issuerCount === 2 ? 2 : 1,
 			goldPerWorker: model.scenario.goldPerWorker,
 			decay: Boolean(model.decay),
 			derived: Boolean(model.derived),
@@ -71,6 +86,7 @@ class LabSettings {
 		if (!s.credit) model.creditStop = false;
 		if (model.currencies) model.currencies.setConsentMode(s.consent ? CONSENT_SELECTIVE : CONSENT_ALL);
 		model.money.transportPreset = s.transport;
+		model.goodsPool.depotMode = s.depot;
 		if (opts.applyWorld) {
 			if (typeof setMapWrap === 'function' && MAP_WRAP !== s.wrap) {
 				setMapWrap(s.wrap);
@@ -78,11 +94,23 @@ class LabSettings {
 				model.forage.rebuildCoarse();
 				model.forage.warm();
 			}
-			if (model.scenario.goldPerWorker !== s.goldPerWorker) {
+			const needReset = model.scenario.goldPerWorker !== s.goldPerWorker || model.owners.mode !== s.ownership
+				|| model.bankEnabled !== s.bankEnabled || model.bankCharter !== s.bankCharter || model.issuerCount !== s.issuers;
+			model.owners.mode = s.ownership;
+			model.bankEnabled = s.bankEnabled;
+			model.bankCharter = s.bankCharter;
+			model.issuerCount = s.issuers;
+			if (needReset) {
 				model.scenario.goldPerWorker = s.goldPerWorker;
 				model.reset();
 				model.money.transportPreset = s.transport;
+				model.goodsPool.depotMode = s.depot;
 			}
+		} else {
+			model.owners.mode = s.ownership;
+			model.bankEnabled = s.bankEnabled;
+			model.bankCharter = s.bankCharter;
+			model.issuerCount = s.issuers;
 		}
 		return s;
 	}

@@ -165,7 +165,12 @@ class WorkerPool {
 	totalAmount() { let s = 0; for (let w = 0; w < this.count; w++) s += this.amount[w]; return s; }
 	totalTired() { let s = 0; for (let w = 0; w < this.count; w++) s += this.tired[w]; return s; }
 	totalGold() { let s = 0; for (let w = 0; w < this.count; w++) s += this.gold[w]; return s; }
-	totalNotes() { let s = 0; for (let w = 0; w < this.count; w++) s += this.notes[w]; return s; }
+	totalNotes() {
+		if (this.model.currencies) return this.model.currencies.allWorkerNotes();
+		let s = 0;
+		for (let w = 0; w < this.count; w++) s += this.notes[w];
+		return s;
+	}
 	meanGold() { const amt = this.totalAmount(); return amt > 0 ? this.totalGold() / amt : 0; }
 	meanMoney() { const amt = this.totalAmount(); return amt > 0 ? (this.totalGold() + this.totalNotes()) / amt : 0; }
 
@@ -175,26 +180,29 @@ class WorkerPool {
 	}
 
 	// Splits a bonus by unbonused credited labor for this owner; deducts exact distributed sums from owner cash/notes.
-	payCredited(o, goldPay, notePay = 0) {
+	payCredited(o, goldPay, notePay = 0, slot1Pay = 0) {
 		let weight = 0;
 		for (let w = 0; w < this.count; w++) if (this.creditOwner[w] === o) weight += this.credit[w];
 		if (weight <= 1e-12) return 0;
-		const owners = this.model.owners;
-		let sentGold = 0, sentNotes = 0;
+		const owners = this.model.owners, cur = this.model.currencies;
+		let sentGold = 0, sentN0 = 0, sentN1 = 0;
 		for (let w = 0; w < this.count; w++) {
 			if (this.creditOwner[w] !== o || this.credit[w] <= 0) continue;
 			const ratio = this.credit[w] / weight;
-			const gShare = goldPay * ratio, nShare = notePay * ratio;
+			const gShare = goldPay * ratio, n0Share = notePay * ratio, n1Share = slot1Pay * ratio;
 			this.gold[w] += gShare;
-			this.notes[w] += nShare;
+			this.notes[w] += n0Share;
+			if (n1Share > 0 && cur) cur.workerNotes[1][w] += n1Share;
 			sentGold += gShare;
-			sentNotes += nShare;
+			sentN0 += n0Share;
+			sentN1 += n1Share;
 			this.credit[w] = 0;
 			if (gShare > 0) this.model.tracker.income(w, gShare, this.cell[w]);
 		}
 		owners.cash[o] = Math.max(0, owners.cash[o] - sentGold);
-		owners.notes[o] = Math.max(0, owners.notes[o] - sentNotes);
-		return sentGold + sentNotes;
+		owners.notes[o] = Math.max(0, owners.notes[o] - sentN0);
+		if (sentN1 > 0 && cur) cur.ownerNotes[1][o] = Math.max(0, cur.ownerNotes[1][o] - sentN1);
+		return sentGold + sentN0 + sentN1;
 	}
 
 	evictCell(cell) {
@@ -214,7 +222,7 @@ class WorkerPool {
 			const c = this.cell[w], st = this.state[w];
 			const amt = this.amount[w], tr = this.tired[w], fr = Math.max(0, amt - tr);
 			m.workerGold[c] += this.gold[w];
-			if (m.workerNotes) m.workerNotes[c] += this.notes[w];
+			if (m.workerNotes) m.workerNotes[c] += m.money.workerNotes(w);
 			if (st === WORKER_FIRM_POOL) {
 				m.poolCount[c] += amt;
 				m.labor[c] += fr;
@@ -290,18 +298,29 @@ class WorkerPool {
 		return true;
 	}
 
-	// Redeems notes on demand when a gold-only town refuses paper; returns spendable wallet at this town.
+	// Redeems unaccepted notes on demand at their issuing bank; returns spendable wallet at this town.
 	spendableAtTown(w, c, needed) {
-		const m = this.model, eps = m.money.eps();
-		if (m.money.townAcceptsNotes(c)) return this.gold[w] + this.notes[w];
-		if (needed > this.gold[w] + eps && this.notes[w] > eps && !m.bank.hasQueuedWorker(this.id[w])) {
-			m.bank.redeemWorker(w, Math.min(this.notes[w], needed - this.gold[w]));
+		const m = this.model, cur = m.currencies, eps = m.money.eps();
+		if (!cur || cur.count <= 1) {
+			if (m.money.townAcceptsNotes(c)) return this.gold[w] + this.notes[w];
+			if (needed > this.gold[w] + eps && this.notes[w] > eps && !m.bank.hasQueuedWorker(this.id[w])) {
+				m.bank.redeemWorker(w, Math.min(this.notes[w], needed - this.gold[w]));
+			}
+			return this.gold[w];
 		}
-		return this.gold[w];
+		let accepted = cur.workerAcceptedAtTown(w, c);
+		for (let k = 0; k < cur.count && this.gold[w] + accepted + eps < needed; k++) {
+			if (cur.townAccepts(k, c)) continue;
+			const held = cur.workerNotes[k][w], bank = m.money.bankForSlot(k);
+			if (held > eps && !bank.hasQueuedWorker(this.id[w])) {
+				bank.redeemWorker(w, Math.min(held, needed - this.gold[w] - accepted));
+			}
+		}
+		return this.gold[w] + cur.workerAcceptedAtTown(w, c);
 	}
 
 	checkInRoom(w, c) {
-		const m = this.model, towns = m.towns, eps = m.money.eps();
+		const m = this.model, cur = m.currencies, towns = m.towns, eps = m.money.eps();
 		const tr = this.tired[w];
 		const feeRate = towns.restTax(c);
 		const fullFee = feeRate * tr;
@@ -311,7 +330,7 @@ class WorkerPool {
 		let paid = 0, goldPaid = 0, notePaid = 0;
 		if (fullFee <= eps) {
 			this.paidRest[w] = tr;
-		} else {
+		} else if (!cur || cur.count <= 1) {
 			const availNotes = m.money.townAcceptsNotes(c) ? this.notes[w] : 0;
 			paid = Math.min(fullFee, this.gold[w] + availNotes);
 			notePaid = Math.min(paid, availNotes);
@@ -319,9 +338,21 @@ class WorkerPool {
 			this.notes[w] -= notePaid;
 			this.gold[w] -= goldPaid;
 			this.paidRest[w] = tr * (paid / fullFee);
+		} else {
+			const availNotes = cur.workerAcceptedAtTown(w, c);
+			paid = Math.min(fullFee, this.gold[w] + availNotes);
+			notePaid = cur.spendWorkerNotesAtTown(w, c, paid);
+			goldPaid = paid - notePaid;
+			this.gold[w] -= goldPaid;
+			this.paidRest[w] = tr * (paid / fullFee);
 		}
 		if (paid > 0) {
-			m.money.payTown(c, goldPaid, notePaid);
+			if (!cur || cur.count <= 1) m.money.payTown(c, goldPaid, notePaid);
+			else {
+				m.money.purse[c] += goldPaid;
+				m.money.taxes += paid;
+				towns.recordRevenue(c, paid);
+			}
 			this.logEvent(w, EVT_TAX, paid);
 			m.tracker.expense(w, goldPaid, c);
 		}
@@ -375,8 +406,8 @@ class WorkerPool {
 			} else if (st === WORKER_ROOM) {
 				tickRested += this.stepRoom(w);
 			} else if (st === WORKER_TOWN_WAIT) {
-				const wMix = walletWeight(this.gold[w] + this.notes[w], this.amount[w], refFee);
-				const canPay = this.gold[w] + (m.money.townAcceptsNotes(c) ? this.notes[w] : 0);
+				const wMix = walletWeight(this.gold[w] + m.money.workerNotes(w), this.amount[w], refFee);
+				const canPay = this.gold[w] + (m.currencies ? m.currencies.workerAcceptedAtTown(w, c) : (m.money.townAcceptsNotes(c) ? this.notes[w] : 0));
 				if ((towns.restTax(c) > eps && canPay <= eps) || steering.hasBetterNeighbor(m.priceHome, m.priceRest, wMix, c)) {
 					this.setState(w, WORKER_WALK_HOME);
 				}
@@ -454,7 +485,7 @@ class WorkerPool {
 
 	stepWalkHome(w, refFee = this.model.towns.refRestFee()) {
 		const m = this.model, { steering } = m, c = this.cell[w];
-		const wMix = walletWeight(this.gold[w] + this.notes[w], this.amount[w], refFee);
+		const wMix = walletWeight(this.gold[w] + m.money.workerNotes(w), this.amount[w], refFee);
 		if (m.actors[c] === ECONOMY_TOWN && !steering.hasBetterNeighbor(m.priceHome, m.priceRest, wMix, c) && this.tryAdmitTown(w, c)) return;
 		steering.sampleField(m.priceHome, m.priceRest, wMix, c, 0);
 		if (steering.grad.bestSlope <= 0 || steering.grad.bestPull < DOCK_SLOPE) {
@@ -506,7 +537,7 @@ class WorkerPool {
 
 	relaunchTired(w, refFee = this.model.towns.refRestFee()) {
 		const m = this.model, c = this.cell[w];
-		const wMix = walletWeight(this.gold[w] + this.notes[w], this.amount[w], refFee);
+		const wMix = walletWeight(this.gold[w] + m.money.workerNotes(w), this.amount[w], refFee);
 		if (m.actors[c] === ECONOMY_TOWN && !m.steering.hasBetterNeighbor(m.priceHome, m.priceRest, wMix, c) && this.tryAdmitTown(w, c)) return;
 		m.steering.sampleField(m.priceHome, m.priceRest, wMix, c, 0);
 		if (m.steering.grad.bestSlope > 0 && m.steering.grad.bestPull >= DOCK_SLOPE) this.setState(w, WORKER_WALK_HOME);

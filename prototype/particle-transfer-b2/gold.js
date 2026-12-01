@@ -29,23 +29,45 @@ class GoldMoney {
 		this.claimCap = WAGE_CLAIM_CAP;
 		this.claimCount = 0;
 		this.transportPreset = 'T0';
+		this.debitSlot0 = 0;
+		this.debitSlot1 = 0;
 		this.startTaxPerPop = START_PRICE / (INPUT_SHARE * (GOODS_COMFORT / TOWN_GOODS_NEED));
 		this.dripShare = 1 - Math.exp(-ECONOMY_DT * VAULT_DRIP_RATE);
 	}
 
+	bankForSlot(k) {
+		return k === 1 && this.model.bankB ? this.model.bankB : this.model.bank;
+	}
+
+	bankForOwner(o) {
+		const m = this.model;
+		return m.issuerCount > 1 && m.bankB && (o & 1) ? m.bankB : m.bank;
+	}
+
+	workerNotes(w) {
+		return this.model.currencies ? this.model.currencies.workerTotal(w) : this.model.workers.notes[w];
+	}
+
+	ownerNotes(o) {
+		return this.model.currencies ? this.model.currencies.ownerTotal(o) : this.model.owners.notes[o];
+	}
+
 	// Clears every gold balance (owner cash, wage claims, bank book) but keeps owner identities and facility links.
 	reset() {
-		const { owners, bank, currencies } = this.model;
+		const { owners, bank, bankB, currencies } = this.model;
 		this.purse.fill(0);
 		if (currencies) {
 			currencies.reset();
+			if (this.model.issuerCount > 1) currencies.charter('Bank B');
 			this.notePurse = currencies.townNotes[0];
 		} else this.notePurse.fill(0);
 		this.claimCount = 0;
 		if (owners) for (const col of [owners.cash, owners.capital, owners.owed, owners.notes]) col.fill(0);
 		if (bank) bank.reset();
+		if (bankB) bankB.reset();
 		this.transport = this.custody = 0;
 		this.noteTransport = this.noteCustody = 0;
+		this.debitSlot0 = this.debitSlot1 = 0;
 		this.initial = this.mined = this.wages = this.bonuses = this.taxes = this.transportEarned = this.redistributed = 0;
 		this.mineRate = this.wageRate = this.taxRate = 0;
 	}
@@ -58,7 +80,9 @@ class GoldMoney {
 		let towns = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) if (actors[i] === ECONOMY_TOWN) towns++;
 		const named = owners.count - 1;
-		const ownerEach = named ? total * shares.owners / named : 0;
+		const foldBankToOwners = named > 0 && (m.bankEnabled === false || m.bankCharter === 'owners');
+		const ownerPool = total * (foldBankToOwners ? shares.owners + shares.bank : shares.owners);
+		const ownerEach = named ? ownerPool / named : 0;
 		const townEach = towns ? total * shares.towns / towns : 0;
 		const walletEach = workers.count ? total * shares.wallets / workers.count : 0;
 		const walletSeed = walletEach > 0 ? walletEach : perWorker * 0.2;
@@ -69,7 +93,23 @@ class GoldMoney {
 			m.localWealth[i] = walletSeed;
 		}
 		for (let w = 0; w < workers.count; w++) this.fundWorker(w, walletEach);
-		this.fundBank(total - ownerEach * named - townEach * towns - walletEach * workers.count);
+		const rem = total - ownerEach * named - townEach * towns - walletEach * workers.count;
+		if (m.bankEnabled === false) {
+			if (rem > 0 && named > 0) this.fundOwner(1, rem);
+			else if (rem > 0) { this.custody += rem; this.initial += rem; }
+			return;
+		}
+		if (m.bankCharter === 'owners' && named > 0) {
+			if (rem > 0) this.fundOwner(1, rem);
+			const charterShare = ownerPool > 0 ? shares.bank / (shares.owners + shares.bank) : 0;
+			if (m.issuerCount > 1 && m.bankB) {
+				const half = charterShare * 0.5;
+				m.bank.charterFromOwners(half);
+				m.bankB.charterFromOwners(1 - half < 1e-12 ? 1 : half / Math.max(1e-12, 1 - half));
+			} else m.bank.charterFromOwners(charterShare);
+			return;
+		}
+		this.fundBank(rem);
 	}
 
 	fundOwner(o, amount) {
@@ -79,7 +119,12 @@ class GoldMoney {
 	}
 
 	fundBank(amount) {
-		this.model.bank.fund(amount);
+		const m = this.model;
+		if (m.issuerCount > 1 && m.bankB) {
+			const half = amount * 0.5;
+			m.bank.fund(half);
+			m.bankB.fund(amount - half);
+		} else m.bank.fund(amount);
 		this.initial += amount;
 	}
 
@@ -94,17 +139,17 @@ class GoldMoney {
 	}
 
 	unitScale() {
-		const count = this.model.workers.count;
+		const m = this.model, count = m.workers.totalAmount();
 		if (count <= 0) return 1;
 		const supply = this.initial + this.mined;
 		if (supply > 0) return supply / count;
-		const notes = this.model.bank ? this.model.bank.noteLiability : this.noteTotal();
+		const notes = m.bank ? m.bank.noteLiability + (m.bankB ? m.bankB.noteLiability : 0) : this.noteTotal();
 		return notes > 0 ? notes / count : 1;
 	}
 
 	eps() {
-		const supply = this.initial + this.mined;
-		const base = supply > 0 ? supply : (this.model.bank ? this.model.bank.noteLiability : 0);
+		const m = this.model, supply = this.initial + this.mined;
+		const base = supply > 0 ? supply : (m.bank ? m.bank.noteLiability + (m.bankB ? m.bankB.noteLiability : 0) : 0);
 		return Math.max(1e-30, base * 1e-12);
 	}
 
@@ -137,11 +182,14 @@ class GoldMoney {
 	}
 
 	townAcceptsNotes(i) {
-		return !this.model.currencies || this.model.currencies.townAccepts(0, i);
+		const cur = this.model.currencies;
+		if (!cur) return true;
+		return cur.townAccepts(0, i) || (cur.count > 1 && cur.townAccepts(1, i));
 	}
 
 	townSpendable(i) {
-		return this.purse[i] + (this.townAcceptsNotes(i) ? this.notePurse[i] : 0);
+		const cur = this.model.currencies;
+		return this.purse[i] + (cur ? cur.townSpendableNotes(i) : this.notePurse[i]);
 	}
 
 	// Spendable budget at a cell: a town's accepted purse, or a facility's bounded share of its owner's shared cash.
@@ -149,33 +197,64 @@ class GoldMoney {
 		return this.isTown(i) ? this.townSpendable(i) : this.model.owners.budgetAt(i);
 	}
 
-	// Draws notes first and gold for the remainder (Gresham); returns the note portion so callers can split
-	// the payment across transport and payee accounts exactly.
-	debit(i, amount) {
-		let notePart = 0;
-		if (this.isTown(i)) {
-			notePart = this.townAcceptsNotes(i) ? Math.min(amount, this.notePurse[i]) : 0;
-			this.notePurse[i] -= notePart;
-			this.purse[i] = Math.max(0, this.purse[i] - (amount - notePart));
-			return notePart;
+	takeOwnerNotes(o, want) {
+		const owners = this.model.owners, cur = this.model.currencies;
+		let d0 = 0, d1 = 0;
+		if (!cur || cur.count <= 1) {
+			d0 = Math.min(want, owners.notes[o]);
+			owners.notes[o] -= d0;
+		} else if (this.bankForOwner(o).slot === 0) {
+			d1 = Math.min(want, cur.ownerNotes[1][o]);
+			cur.ownerNotes[1][o] -= d1;
+			d0 = Math.min(want - d1, owners.notes[o]);
+			owners.notes[o] -= d0;
+		} else {
+			d0 = Math.min(want, owners.notes[o]);
+			owners.notes[o] -= d0;
+			d1 = Math.min(want - d0, cur.ownerNotes[1][o]);
+			cur.ownerNotes[1][o] -= d1;
 		}
-		const owners = this.model.owners, o = owners.ownerAt(i);
-		notePart = Math.min(amount, owners.notes[o]);
-		owners.notes[o] -= notePart;
-		owners.cash[o] = Math.max(0, owners.cash[o] - (amount - notePart));
-		return notePart;
+		this.debitSlot0 = d0;
+		this.debitSlot1 = d1;
+		return d0 + d1;
 	}
 
-	creditOwner(o, amount, noteAmount = 0) {
-		if (amount <= 0 && noteAmount <= 0) return;
+	// Draws notes first and gold for the remainder (Gresham); records per-slot note deductions for multi-issuer splits.
+	debit(i, amount) {
+		const cur = this.model.currencies;
+		if (this.isTown(i)) {
+			let d0 = 0, d1 = 0;
+			if (!cur || cur.count <= 1) {
+				d0 = this.townAcceptsNotes(i) ? Math.min(amount, this.notePurse[i]) : 0;
+				this.notePurse[i] -= d0;
+			} else {
+				if (cur.townAccepts(0, i)) { d0 = Math.min(amount, cur.townNotes[0][i]); cur.townNotes[0][i] -= d0; }
+				if (amount > d0 && cur.townAccepts(1, i)) { d1 = Math.min(amount - d0, cur.townNotes[1][i]); cur.townNotes[1][i] -= d1; }
+			}
+			this.debitSlot0 = d0;
+			this.debitSlot1 = d1;
+			this.purse[i] = Math.max(0, this.purse[i] - (amount - d0 - d1));
+			return d0 + d1;
+		}
+		const owners = this.model.owners, o = owners.ownerAt(i);
+		const notePaid = this.takeOwnerNotes(o, amount);
+		owners.cash[o] = Math.max(0, owners.cash[o] - (amount - notePaid));
+		return notePaid;
+	}
+
+	creditOwner(o, amount, noteAmount = 0, slot1Amount = 0) {
+		if (amount <= 0 && noteAmount <= 0 && slot1Amount <= 0) return;
+		const cur = this.model.currencies;
 		if (o) {
 			this.model.owners.cash[o] += amount;
 			this.model.owners.notes[o] += noteAmount;
+			if (slot1Amount > 0 && cur) cur.ownerNotes[1][o] += slot1Amount;
 		} else {
 			this.custody += amount;
 			this.noteCustody += noteAmount;
+			if (slot1Amount > 0 && cur) cur.custody[1] += slot1Amount;
 		}
-		if (this.model.currencies) this.model.currencies.syncPrimary();
+		if (cur) cur.syncPrimary();
 	}
 
 	growClaims() {
@@ -226,11 +305,11 @@ class GoldMoney {
 		if (bill <= 0) return 0;
 		const m = this.model, owners = m.owners, o = owners.ownerAt(firmCell), eps = this.eps();
 		const paid = Math.min(bill, owners.budgetAt(firmCell));
-		const notePaid = Math.min(paid, owners.notes[o]);
+		const notePaid = this.takeOwnerNotes(o, paid);
 		const goldPaid = paid - notePaid;
-		owners.notes[o] -= notePaid;
 		owners.cash[o] = Math.max(0, owners.cash[o] - goldPaid);
-		m.workers.notes[workerIdx] += notePaid;
+		m.workers.notes[workerIdx] += this.debitSlot0;
+		if (this.debitSlot1 > 0 && m.currencies) m.currencies.workerNotes[1][workerIdx] += this.debitSlot1;
 		m.workers.gold[workerIdx] += goldPaid;
 		if (goldPaid > 0) m.tracker.income(workerIdx, goldPaid, m.workers.cell[workerIdx]);
 		this.wages += paid;
@@ -286,44 +365,50 @@ class GoldMoney {
 
 	// Pays an owner's claims FIFO (notes-first, then gold): wage claims credit the original hires, input-debt
 	// claims reimburse the payee owner; dead workers' shares and erased payees go to custody.
-	payWageClaims(o, goldBudget, noteBudget = 0) {
-		const workers = this.model.workers, eps = this.eps() * 1e-3;
-		let goldLeft = goldBudget, noteLeft = noteBudget;
-		for (let k = 0; k < this.claimCount && goldLeft + noteLeft > eps;) {
+	payWageClaims(o, goldBudget, noteBudget = 0, slot1Budget = 0) {
+		const m = this.model, workers = m.workers, cur = m.currencies, eps = this.eps() * 1e-3;
+		let goldLeft = goldBudget, n0Left = noteBudget, n1Left = slot1Budget;
+		for (let k = 0; k < this.claimCount && goldLeft + n0Left + n1Left > eps;) {
 			if (this.claimOwner[k] !== o) { k++; continue; }
-			const pay = Math.min(goldLeft + noteLeft, this.claimAmount[k]);
-			const notePay = Math.min(pay, noteLeft);
-			const goldPay = pay - notePay;
+			const pay = Math.min(goldLeft + n0Left + n1Left, this.claimAmount[k]);
+			const n0Pay = Math.min(pay, n0Left);
+			const n1Pay = Math.min(pay - n0Pay, n1Left);
+			const goldPay = pay - n0Pay - n1Pay;
 			const ref = this.claimWorkerId[k];
 			if (ref >= 0) {
 				const w = workers.indexOfId(ref);
 				if (w >= 0) {
-					workers.notes[w] += notePay;
+					workers.notes[w] += n0Pay;
+					if (n1Pay > 0 && cur) cur.workerNotes[1][w] += n1Pay;
 					workers.gold[w] += goldPay;
-					if (goldPay > 0) this.model.tracker.income(w, goldPay, workers.cell[w]);
+					if (goldPay > 0) m.tracker.income(w, goldPay, workers.cell[w]);
 				} else {
-					this.noteCustody += notePay;
+					this.noteCustody += n0Pay;
+					if (n1Pay > 0 && cur) cur.custody[1] += n1Pay;
 					this.custody += goldPay;
 				}
 			} else {
-				this.creditOwner(-ref, goldPay, notePay);
+				this.creditOwner(-ref, goldPay, n0Pay, n1Pay);
 			}
 			this.claimAmount[k] -= pay;
-			noteLeft -= notePay;
+			n0Left -= n0Pay;
+			n1Left -= n1Pay;
 			goldLeft -= goldPay;
 			if (this.claimAmount[k] <= eps) this.dropClaim(k);
 			else k++;
 		}
 		if (goldLeft > 0) this.custody += goldLeft;
-		if (noteLeft > 0) this.noteCustody += noteLeft;
-		if (this.model.currencies) this.model.currencies.syncPrimary();
+		if (n0Left > 0) this.noteCustody += n0Left;
+		if (n1Left > 0 && cur) cur.custody[1] += n1Left;
+		if (cur) cur.syncPrimary();
 	}
 
-	payTransport(amount, noteAmount = 0) {
-		if (amount <= 0 && noteAmount <= 0) return;
+	payTransport(amount, noteAmount = 0, slot1Amount = 0) {
+		if (amount <= 0 && noteAmount <= 0 && slot1Amount <= 0) return;
 		this.transport += amount;
 		this.noteTransport += noteAmount;
-		this.transportEarned += amount + noteAmount;
+		if (slot1Amount > 0 && this.model.currencies) this.model.currencies.transport[1] += slot1Amount;
+		this.transportEarned += amount + noteAmount + slot1Amount;
 		if (this.model.currencies) this.model.currencies.syncPrimary();
 	}
 
@@ -345,6 +430,7 @@ class GoldMoney {
 	// Every note balance the bank owes: town purses, owner and worker wallets, transport and custody.
 	noteTotal() {
 		const m = this.model;
+		if (m.currencies) return m.currencies.allPublicNotes();
 		let sum = this.noteTransport + this.noteCustody;
 		for (let i = 0; i < ECONOMY_SIZE; i++) sum += this.notePurse[i];
 		if (m.owners) sum += m.owners.totalNotes();
@@ -360,7 +446,7 @@ class GoldMoney {
 
 	total() {
 		const m = this.model;
-		return this.townTotal() + m.owners.totalCash() + m.bank.reserve + this.transport + this.custody + m.workers.totalGold();
+		return this.townTotal() + m.owners.totalCash() + m.bank.reserve + (m.bankB ? m.bankB.reserve : 0) + this.transport + this.custody + m.workers.totalGold();
 	}
 
 	step() {
@@ -385,28 +471,32 @@ class GoldMoney {
 	// T0 redistributes transport fees to towns by population; T1 retains them. Residual custody never drips (plan M.2).
 	dripToTowns() {
 		if (this.transportPreset !== 'T0') return;
-		const { actors, pop } = this.model;
-		let townWeight = 0, noteWeight = 0;
+		const { actors, pop, currencies: cur } = this.model;
+		let townWeight = 0, w0 = 0, w1 = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (actors[i] !== ECONOMY_TOWN) continue;
 			const w = Math.max(1, pop[i]);
 			townWeight += w;
-			if (this.townAcceptsNotes(i)) noteWeight += w;
+			if (!cur || cur.townAccepts(0, i)) w0 += w;
+			if (cur && cur.count > 1 && cur.townAccepts(1, i)) w1 += w;
 		}
 		if (townWeight <= 0) return;
 		const drip = this.transport * this.dripShare;
-		const noteDrip = noteWeight > 0 ? this.noteTransport * this.dripShare : 0;
-		if (drip <= this.eps() && noteDrip <= this.eps()) return;
+		const n0Drip = w0 > 0 ? this.noteTransport * this.dripShare : 0;
+		const n1Drip = cur && cur.count > 1 && w1 > 0 ? cur.transport[1] * this.dripShare : 0;
+		if (drip <= this.eps() && n0Drip <= this.eps() && n1Drip <= this.eps()) return;
 		this.transport -= drip;
-		this.noteTransport -= noteDrip;
-		this.redistributed += drip + noteDrip;
+		this.noteTransport -= n0Drip;
+		if (n1Drip > 0) cur.transport[1] -= n1Drip;
+		this.redistributed += drip + n0Drip + n1Drip;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (actors[i] !== ECONOMY_TOWN) continue;
 			const w = Math.max(1, pop[i]);
 			this.purse[i] += drip * (w / townWeight);
-			if (noteDrip > 0 && this.townAcceptsNotes(i)) this.notePurse[i] += noteDrip * (w / noteWeight);
+			if (n0Drip > 0 && (!cur || cur.townAccepts(0, i))) this.notePurse[i] += n0Drip * (w / w0);
+			if (n1Drip > 0 && cur.townAccepts(1, i)) cur.townNotes[1][i] += n1Drip * (w / w1);
 		}
-		if (this.model.currencies) this.model.currencies.syncPrimary();
+		if (cur) cur.syncPrimary();
 	}
 
 	costRate(i, actor) {
@@ -423,29 +513,36 @@ class GoldMoney {
 	// Waterfall (plan M.1): due wage claims, a loan when short of the next-shift reserve (extracting owners self-fund),
 	// debt service from spendable funds above the reserve (or full funds when overdue), then batched bonuses when debt-free.
 	settleOwner(o) {
-		const m = this.model, owners = m.owners, eps = this.eps();
-		const avail = owners.cash[o] + owners.notes[o];
+		const m = this.model, owners = m.owners, cur = m.currencies, bank = this.bankForOwner(o), eps = this.eps();
+		const avail = owners.cash[o] + owners.notesOf(o);
 		if (owners.owed[o] > eps && avail > eps) {
 			const pay = Math.min(avail, owners.owed[o]);
-			const notePay = Math.min(pay, owners.notes[o]);
+			const notePay = this.takeOwnerNotes(o, pay);
 			const goldPay = pay - notePay;
-			owners.notes[o] -= notePay;
 			owners.cash[o] = Math.max(0, owners.cash[o] - goldPay);
 			owners.owed[o] -= pay;
-			this.payWageClaims(o, goldPay, notePay);
+			this.payWageClaims(o, goldPay, this.debitSlot0, this.debitSlot1);
 			this.wages += pay;
 		}
 		const reserve = owners.reserve[o];
-		if (!owners.extracts[o] && reserve > eps && owners.cash[o] + owners.notes[o] < reserve) m.bank.request(o, reserve / RESERVE_SECONDS);
-		const keep = m.bank.overdue[o] > 0 ? 0 : reserve;
-		m.bank.service(o, owners.cash[o] + owners.notes[o] - keep);
-		if (m.bank.principal[o] > eps) return;
-		const surplus = owners.cash[o] + owners.notes[o] - Math.max(owners.capital[o], reserve * (RESERVE_HORIZON_SECONDS / RESERVE_SECONDS));
+		if (!owners.extracts[o] && reserve > eps && owners.cash[o] + owners.notesOf(o) < reserve) bank.request(o, reserve / RESERVE_SECONDS);
+		const keep = bank.overdue[o] > 0 ? 0 : reserve;
+		if (bank.principal[o] > eps && cur && cur.count > 1) {
+			const rSlot = 1 - bank.slot, rBank = this.bankForSlot(rSlot), rHeld = cur.ownerNotes[rSlot][o];
+			const ownFunds = owners.cash[o] + bank.ownerSlotNotes()[o] - keep;
+			if (rHeld > eps && ownFunds < bank.principal[o] && !rBank.hasQueuedOwner(o)) {
+				rBank.redeemOwner(o, Math.min(rHeld, bank.principal[o] - Math.max(0, ownFunds)));
+			}
+		}
+		bank.service(o, owners.cash[o] + bank.ownerSlotNotes()[o] - keep);
+		if (bank.principal[o] > eps) return;
+		const surplus = owners.cash[o] + owners.notesOf(o) - Math.max(owners.capital[o], reserve * (RESERVE_HORIZON_SECONDS / RESERVE_SECONDS));
 		const batch = BONUS_BATCH * this.unitScale();
 		if (surplus <= eps || surplus < batch) return;
-		const noteBonus = Math.min(surplus, owners.notes[o]);
-		const goldBonus = surplus - noteBonus;
-		const paid = m.workers.payCredited(o, goldBonus, noteBonus);
+		const n0 = Math.min(surplus, owners.notes[o]);
+		const n1 = cur && cur.count > 1 ? Math.min(surplus - n0, cur.ownerNotes[1][o]) : 0;
+		const goldBonus = surplus - n0 - n1;
+		const paid = m.workers.payCredited(o, goldBonus, n0, n1);
 		this.wages += paid;
 		this.bonuses += paid;
 	}

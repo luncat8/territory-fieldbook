@@ -1,6 +1,3 @@
-// Owns: post-fix saturation census — timeout loophole closure and released-occupancy measurement.
-// Edit for: whether the goods-pool consignment timeout still causes capacity saturation.
-
 ## The loophole (confirmed pre-fix)
 `stepMove` and `moveParticle` reset `waitTicks[p] = 0` on every attempted admission / every
 attempted movement. A shipment that kept failing to be admitted (sub-dust partial cash, full
