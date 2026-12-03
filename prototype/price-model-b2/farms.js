@@ -1,4 +1,4 @@
-// Owns: land-working companies — sawmills felling random forest cells into wood and farms tilling plots for seasonal food harvests.
+// Owns: land-working companies and gardens — patch sawmills, seasonal farms and free-food Monastery plots.
 // Edit for: patch radius, felling/clearing visits, moisture crop yield, seasonal batch harvest and outside-range farm waste.
 'use strict';
 
@@ -27,6 +27,12 @@ const FARM_WASTE = 0.015;
 const FARM_MOIST_OPT = 0.6;
 const FARM_MOIST_WIDTH = 0.38;
 
+const GARDEN_RADIUS = 1;
+const GARDEN_SEASON_SEC = 6;
+const GARDEN_CELL_YIELD = 0.55;
+const GARDEN_PICK_RATE = 0.55;
+const GARDEN_REACH = 3;
+
 class LandFirms {
 	constructor(model) {
 		this.model = model;
@@ -53,14 +59,48 @@ class LandFirms {
 		const { actors } = this.model;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const owner = this.plotOwner[i] - 1;
-			if (owner >= 0 && actors[owner] !== ECONOMY_FARM) this.plotOwner[i] = 0;
+			if (owner >= 0 && actors[owner] !== ECONOMY_FARM && actors[owner] !== ECONOMY_GARDEN) this.plotOwner[i] = 0;
 		}
 	}
 
 	placed(i, kind) {
+		if (kind === ECONOMY_GARDEN) this.claimGarden(i);
 		if (kind) return;
 		this.release(i);
 		this.workAcc[i] = this.workCost[i] = this.clearWork[i] = this.clock[i] = this.cropWork[i] = this.cropCost[i] = this.lastAsk[i] = 0;
+	}
+
+	// Monastery plots reserve fertile ground but do not create workers, cash or stores on click.
+	claimGarden(i) {
+		const m = this.model;
+		const x = i % ECONOMY_WIDTH, y = Math.floor(i / ECONOMY_WIDTH);
+		for (let dy = -GARDEN_RADIUS; dy <= GARDEN_RADIUS; dy++) {
+			for (let dx = -GARDEN_RADIUS; dx <= GARDEN_RADIUS; dx++) {
+				const c = wrapCell(x + dx, y + dy);
+				if (c < 0 || !this.legalPlot(c) || this.quality(c) <= 0) continue;
+				this.plotOwner[c] = i + 1;
+				this.plots[i]++;
+			}
+		}
+	}
+
+	// Seasonal production lands in the ordinary continuous food field, never commercial paid stock.
+	stepGarden(i) {
+		const m = this.model;
+		this.clock[i] += ECONOMY_DT;
+		if (this.clock[i] < GARDEN_SEASON_SEC) return;
+		this.clock[i] -= GARDEN_SEASON_SEC;
+		const x = i % ECONOMY_WIDTH, y = Math.floor(i / ECONOMY_WIDTH);
+		for (let dy = -GARDEN_RADIUS; dy <= GARDEN_RADIUS; dy++) {
+			for (let dx = -GARDEN_RADIUS; dx <= GARDEN_RADIUS; dx++) {
+				const c = wrapCell(x + dx, y + dy);
+				if (c < 0 || this.plotOwner[c] !== i + 1) continue;
+				const made = Math.max(0, Math.min(1 - m.food[c], GARDEN_CELL_YIELD * this.quality(c)));
+				m.food[c] += made;
+				m.harvest.harvestedFood += made;
+				m.harvest.gardenGrown += made;
+			}
+		}
 	}
 
 	release(i) {

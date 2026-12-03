@@ -1,4 +1,4 @@
-// Owns: settlement harvesting & stores — idle residents forage wild food/wood, while towns also buy from farms and sawmills.
+// Owns: settlement stores, wild food/wood foraging, scenario timber and local free garden rations.
 // Edit for: household forage pace, town food/wood targets, consumption and hunger threshold.
 'use strict';
 
@@ -26,6 +26,7 @@ class Harvest {
 		this.woodFlow = model.woodFlow;
 		this.foodFlow = model.foodFlow;
 		this.wild = new Float64Array(ECONOMY_SIZE);
+		this.gardenPull = new Float64Array(ECONOMY_SIZE);
 		this.satFood = new Float64Array(ECONOMY_SIZE);
 		this.satWood = new Float64Array(ECONOMY_SIZE);
 		this.satBlend = 1 - Math.exp(-ECONOMY_DT * SAT_RATE);
@@ -45,12 +46,18 @@ class Harvest {
 		this.ticks = 0;
 		this.seededWood = this.seededFood = this.harvestedWood = this.harvestedFood = 0;
 		this.eatenFood = this.usedWood = this.builtWood = 0;
+		this.gardenGrown = this.gardenFed = 0;
+		this.gardenPull.fill(0);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (this.model.actors[i] === ECONOMY_TOWN) this.placed(i, ECONOMY_TOWN);
+			else if (this.model.actors[i] === ECONOMY_GOLD) {
+				this.wood[i] += GOLD_START_WOOD;
+				this.seededWood += GOLD_START_WOOD;
+			}
 		}
 	}
 
-	// A placed town arrives built and stocked, like its seeded gold; a founded one starts with empty stores.
+	// Scenario setup explicitly stocks reference towns; interactive placement/founding skips this endowment.
 	placed(i, kind) {
 		this.satFood[i] = this.satWood[i] = kind === ECONOMY_TOWN ? 1 : 0;
 		if (kind !== ECONOMY_TOWN) return;
@@ -113,10 +120,35 @@ class Harvest {
 		const m = this.model;
 		const picking = ++this.ticks % HARVEST_STRIDE === 0;
 		if (picking) this.regrow();
+		this.gardenPull.fill(0);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (m.actors[i] !== ECONOMY_TOWN) continue;
+			this.gardenRations(i);
 			this.useStores(i);
 			if (picking) this.harvestFor(i);
+		}
+	}
+
+	// The cell analogue of the particle free-food pull: nearby hungry households collect
+	// free rations before hunger advances. Never transfer the commercial paid fraction or its cost.
+	gardenRations(i) {
+		const m = this.model;
+		let want = Math.min(Math.max(0, this.foodTarget(i) - this.food[i]), GARDEN_PICK_RATE * ECONOMY_DT);
+		if (want <= 0) return;
+		const x = i % ECONOMY_WIDTH, y = Math.floor(i / ECONOMY_WIDTH);
+		for (let dy = -GARDEN_REACH; dy <= GARDEN_REACH && want > 1e-12; dy++) {
+			for (let dx = -GARDEN_REACH; dx <= GARDEN_REACH && want > 1e-12; dx++) {
+				const c = wrapCell(x + dx, y + dy);
+				if (c < 0 || !m.farms.plotOwner[c]) continue;
+				const g = m.farms.plotOwner[c] - 1;
+				if (m.actors[g] !== ECONOMY_GARDEN) continue;
+				this.gardenPull[g] += want;
+				const take = Math.min(want, Math.max(0, this.food[c] - this.foodFlow.paid[c]));
+				this.food[c] -= take;
+				this.food[i] += take;
+				this.gardenFed += take;
+				want -= take;
+			}
 		}
 	}
 

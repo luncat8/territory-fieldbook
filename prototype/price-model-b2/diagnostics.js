@@ -4,7 +4,7 @@
 
 const DIAG_HISTORY_SECONDS = 10;
 const DIAG_HISTORY_ROWS = 32;
-const DIAG_ACTOR_LABELS = ['', 'mine', 'fact', 'town', 'gold', 'saw', 'farm'];
+const DIAG_ACTOR_LABELS = ['', 'mine', 'fact', 'town', 'gold', 'saw', 'farm', 'gard'];
 const DIAG_HISTORY_COLS = ['t', 'fresh', 'labor', 'depleted', 'away', 'coal', 'coalFly', 'goods', 'goodsFly', 'wage', 'wages/s', 'taxes/s', 'townG', 'firmG', 'food', 'wood'];
 
 class EconomyDiagnostics {
@@ -56,7 +56,7 @@ class EconomyDiagnostics {
 	}
 
 	countActors(s, m) {
-		s.mines = s.factories = s.towns = s.sawmills = s.farms = 0;
+		s.mines = s.factories = s.towns = s.sawmills = s.farms = s.gardens = 0;
 		s.pop = s.rooms = 0;
 		s.townFood = s.townCoal = s.townGoods = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
@@ -65,6 +65,7 @@ class EconomyDiagnostics {
 			else if (a === ECONOMY_FACTORY) s.factories++;
 			else if (a === ECONOMY_SAWMILL) s.sawmills++;
 			else if (a === ECONOMY_FARM) s.farms++;
+			else if (a === ECONOMY_GARDEN) s.gardens++;
 			if (a !== ECONOMY_TOWN) continue;
 			s.towns++;
 			s.pop += m.pop[i];

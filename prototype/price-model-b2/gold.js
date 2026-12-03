@@ -41,7 +41,7 @@ class GoldMoney {
 		this.purse = new Float64Array(ECONOMY_SIZE);
 		this.workerPurse = new Float64Array(ECONOMY_SIZE);
 		this.streams = [makeStream(ECONOMY_MINE), makeStream(ECONOMY_FACTORY), makeStream(ECONOMY_TOWN), makeStream(ECONOMY_SAWMILL), makeStream(ECONOMY_FARM)];
-		this.inbound = new Int8Array(ECONOMY_FARM + 1).fill(-1);
+		this.inbound = new Int8Array(ECONOMY_GARDEN + 1).fill(-1);
 		this.inbound[ECONOMY_MINE] = PAY_COAL;
 		this.inbound[ECONOMY_FACTORY] = PAY_GOODS;
 		this.inbound[ECONOMY_TOWN] = PAY_WAGE;

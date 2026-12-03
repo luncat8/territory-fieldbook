@@ -29,7 +29,7 @@ class ActorOptimizer {
 		this.recipes = {
 			[ECONOMY_MINE]: { rate: SOURCE_RATE, outItem: ITEM_COAL, outYield: 1, gate: PRICE_GATE, inputs: [{ item: ITEM_LABOR, need: MINE_LABOR }] },
 			[ECONOMY_FACTORY]: { rate: FACTORY_RATE, outItem: ITEM_GOODS, outYield: FACTORY_YIELD, gate: 0, inputs: [{ item: ITEM_COAL, need: 1 }, { item: ITEM_LABOR, need: FACTORY_LABOR * FACTORY_YIELD }] },
-			[ECONOMY_GOLD]: { rate: SOURCE_RATE, outItem: -1, outYield: GOLD_RATE / SOURCE_RATE, gate: 0, inputs: [{ item: ITEM_LABOR, need: GOLD_LABOR }] },
+			[ECONOMY_GOLD]: { rate: SOURCE_RATE, outItem: -1, outYield: GOLD_RATE / SOURCE_RATE, gate: 0, inputs: [{ item: ITEM_WOOD, need: GOLD_WOOD, buffer: GOLD_WOOD_BUFFER }, { item: ITEM_LABOR, need: GOLD_LABOR }] },
 			[ECONOMY_SAWMILL]: { rate: SAWMILL_RATE, outItem: ITEM_WOOD, outYield: 1, gate: SAWMILL_GATE, patch: true, inputs: [{ item: ITEM_LABOR, need: SAWMILL_LABOR }] },
 			[ECONOMY_FARM]: { rate: FARM_RATE, outItem: ITEM_FOOD, outYield: 1, gate: FARM_GATE, patch: true, inputs: [{ item: ITEM_LABOR, need: FARM_LABOR }] }
 		};
@@ -147,7 +147,7 @@ class ActorOptimizer {
 			const remain = Math.max(0, outValue - otherCost);
 			const isLabor = inputs[k].item === ITEM_LABOR;
 			const share = Math.min(0.82, Math.max(0.32, INPUT_SHARE * (1 + (isLabor ? 0.28 : 0.12) * drive)));
-			const target = isLabor ? this.firmLaborPool(i, recipe) : Math.min(0.92, rate * scale * inputs[k].need * BUFFER_SECONDS);
+			const target = isLabor ? this.firmLaborPool(i, recipe) : Math.min(0.92, rate * scale * inputs[k].need * (inputs[k].buffer || BUFFER_SECONDS));
 			const need = m.suppression ? Math.max(0, 1 - m.stocks[inputs[k].item][i] / Math.max(1e-9, target)) : 1;
 			this.rawOut[k] = share * remain * sellRoom * need;
 			this.maxOut[k] = m.derived ? (remain * 0.96) / inputs[k].need : Infinity;
@@ -164,7 +164,7 @@ class ActorOptimizer {
 	factoryCoalBid(i) { this.firmBids(i, this.recipes[ECONOMY_FACTORY]); return this.bidOut[0]; }
 	factoryLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_FACTORY]); return this.bidOut[1]; }
 	mineLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_MINE]); return this.bidOut[0]; }
-	goldLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_GOLD]); return this.bidOut[0]; }
+	goldLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_GOLD]); return this.bidOut[1]; }
 	sawmillLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_SAWMILL]); return this.bidOut[0]; }
 	farmLaborBid(i) { this.firmBids(i, this.recipes[ECONOMY_FARM]); return this.bidOut[0]; }
 
@@ -176,7 +176,8 @@ class ActorOptimizer {
 			if (actor === ECONOMY_TOWN) this.model.towns.stepTown(i);
 			else if (actor === ECONOMY_SAWMILL) this.model.farms.stepSawmill(i, this.recipes[actor]);
 			else if (actor === ECONOMY_FARM) this.model.farms.stepFarm(i, this.recipes[actor]);
-			else this.stepFirm(i, this.recipes[actor]);
+			else if (actor === ECONOMY_GARDEN) this.model.farms.stepGarden(i);
+			else if (this.recipes[actor]) this.stepFirm(i, this.recipes[actor]);
 		}
 	}
 
@@ -187,7 +188,7 @@ class ActorOptimizer {
 			if (!actor) continue;
 			m.profit[i] += this.profitBlend * (m.earned[i] - m.profit[i]);
 			if (actor === ECONOMY_TOWN) this.model.towns.adaptTownTax(i);
-			else this.adaptFirmScale(i, this.recipes[actor]);
+			else if (this.recipes[actor]) this.adaptFirmScale(i, this.recipes[actor]);
 		}
 	}
 
@@ -218,6 +219,11 @@ class ActorOptimizer {
 				m.stocks[item][i] = Math.max(0, stock - used);
 				flow.cost[i] = m.stocks[item][i] > 1e-12 ? Math.max(0, flow.cost[i] - usedCost) : 0;
 				inputCost += usedCost;
+				if (flow.paid) flow.paid[i] = Math.max(0, flow.paid[i] * (1 - ratio));
+				if (item === ITEM_WOOD) {
+					m.harvest.usedWood += used;
+					m.land.dispose(i, used, USE_WOOD);
+				}
 				if (item === ITEM_COAL) {
 					m.burnedCoal += used;
 					m.land.dispose(i, used, USE_COAL);
@@ -253,7 +259,7 @@ class ActorOptimizer {
 		for (let k = 0; k < inputs.length; k++) {
 			const { item, need } = inputs[k];
 			const stock = m.stocks[item][i];
-			const target = item === ITEM_LABOR ? this.firmLaborPool(i, recipe) : Math.min(0.92, rate * scale * need * BUFFER_SECONDS);
+			const target = item === ITEM_LABOR ? this.firmLaborPool(i, recipe) : Math.min(0.92, rate * scale * need * (inputs[k].buffer || BUFFER_SECONDS));
 			const canBuy = this.bidOut[k] > 0 && m.pricesAt(item)[i] <= this.maxOut[k];
 			m.flows[item].cap[i] = canBuy ? Math.max(stock, target) : stock;
 		}

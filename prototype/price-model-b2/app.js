@@ -2,7 +2,7 @@
 // Edit for: B2 resource descriptions, sawmill/farm tool hints and UI bindings.
 'use strict';
 
-const TOOL_KINDS = { inspect:0, erase:0, mine:ECONOMY_MINE, factory:ECONOMY_FACTORY, town:ECONOMY_TOWN, gold:ECONOMY_GOLD, sawmill:ECONOMY_SAWMILL, farm:ECONOMY_FARM };
+const TOOL_KINDS = { inspect:0, erase:0, mine:ECONOMY_MINE, factory:ECONOMY_FACTORY, town:ECONOMY_TOWN, gold:ECONOMY_GOLD, sawmill:ECONOMY_SAWMILL, farm:ECONOMY_FARM, garden:ECONOMY_GARDEN };
 const RESOURCE_TITLES = {
 	coal:['Coal stock','Available stock per cell','Coal price','Diffused buyer bid per cell'],
 	goods:['Goods stock','Available stock per cell','Goods price','Diffused buyer bid per cell'],
@@ -13,7 +13,7 @@ const RESOURCE_TITLES = {
 	gold:['Gold held','Vaults, resident purses, worker wallets and coin','Payment & home pull','Where owed bills and returning worker pay head'],
 	land:['Land rest','Terrain rest pace less facility wasteland and consumption litter','Town site','Rest × build ease (shore best, swamp worst) less other towns\' claim']
 };
-const TOOL_HINTS = { inspect:'Select a cell on either map to inspect its values, farmland plots and carried worker gold.', mine:'Select an empty cell on either map to place a mine.', factory:'Select an empty cell on either map to place a factory.', sawmill:'Select an empty cell near forest to place a sawmill. Hired workers fell patch trees into priced timber.', farm:'Select an empty cell on moist meadow or shore to place a farm. Workers clear and harvest cultivated plots.', town:'Select an empty land cell on either map to place a town. Resident workers step out on wage gradients and pay living tax on rest.', gold:'Select an empty cell on either map to place a gold mine. Workers carry dug wages home in their wallets.', erase:'Select an actor to remove it. Stored stock and worker wallets stay in their cells.' };
+const TOOL_HINTS = { garden:'Place a Monastery garden on fertile ground. Seasonal food is free to nearby hungry households.', inspect:'Select a cell on either map to inspect its values, farmland plots and carried worker gold.', mine:'Select an empty cell on either map to place a mine.', factory:'Select an empty cell on either map to place a factory.', sawmill:'Select an empty cell near forest to place a sawmill. Hired workers fell patch trees into priced timber.', farm:'Select an empty cell on moist meadow or shore to place a farm. Workers clear and harvest cultivated plots.', town:'Select an empty land cell on either map to place a town. Resident workers step out on wage gradients and pay living tax on rest.', gold:'Select an empty cell on either map to place a gold mine. Workers carry dug wages home in their wallets.', erase:'Select an actor to remove it. Stored stock and worker wallets stay in their cells.' };
 
 function bootEconomy() {
 	for (const node of document.querySelectorAll('[data-icon]')) node.outerHTML = labIcon(node.dataset.icon);
@@ -45,12 +45,12 @@ function bootEconomy() {
 	$('gold-rate-note').textContent = GOLD_RATE.toFixed(2);
 
 	function syncActors() {
-		const counts = [0,0,0,0,0,0,0];
+		const counts = new Uint16Array(ECONOMY_GARDEN + 1);
 		for (const kind of model.actors) counts[kind]++;
-		const [, mines, factories, towns, gold, sawmills, farms] = counts;
+		const [, mines, factories, towns, gold, sawmills, farms, gardens] = counts;
 		let young = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) if (model.settlements.isYoungTown(i)) young++;
-		$('actor-count').textContent = `${mines} M · ${factories} F · ${sawmills} S · ${farms} A · ${towns} T${young ? ` (${young} young)` : ''} · ${gold} G`;
+		$('actor-count').textContent = `${mines} M · ${factories} F · ${sawmills} S · ${farms} A · ${gardens} H · ${towns} T${young ? ` (${young} young)` : ''} · ${gold} G`;
 		clearButton.disabled = !towns;
 		for (const plot of plots) plot.readActors(model.actors);
 		dirty = true;

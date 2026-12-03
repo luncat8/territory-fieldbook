@@ -16,6 +16,28 @@ function run(model, seconds) {
 	for (let n = 0; n < Math.round(seconds / ECONOMY_DT); n++) model.step();
 }
 
+// These are pre-funded scenario actors, not interactive placements. C.1 deliberately makes
+// setActor mint no gold/stores; opt in explicitly to the same one-time endowment as reset().
+function scenarioTown(model, i) {
+	const placed = model.setActor(i, ECONOMY_TOWN);
+	if (placed) {
+		model.money.seed(i);
+		model.harvest.placed(i, ECONOMY_TOWN);
+	}
+	return placed;
+}
+
+// Wage-routing scenarios supply bootstrap timber explicitly now that extraction consumes wood.
+function scenarioGoldMine(model, i) {
+	const placed = model.setActor(i, ECONOMY_GOLD);
+	if (placed) {
+		const wood = Math.max(0, GOLD_START_WOOD - model.wood[i]);
+		model.wood[i] += wood;
+		model.harvest.seededWood += wood;
+	}
+	return placed;
+}
+
 function checkLedger(model) {
 	assert.ok(model.coal.every((value) => value >= 0 && value <= 1));
 	assert.ok(model.goods.every((value) => value >= 0 && value <= 1));
@@ -86,7 +108,7 @@ test('there is no separate demand field: price and wage are the steering fields'
 test('price is depleted with distance: decay emulates transport cost', () => {
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	run(model, 6);
 	assert.ok(model.priceGoods[town] > model.priceGoods[town + 5]);
 	assert.ok(model.priceGoods[town + 5] > model.priceGoods[town + 10]);
@@ -94,7 +116,7 @@ test('price is depleted with distance: decay emulates transport cost', () => {
 
 	const noDecay = clearedMap();
 	noDecay.decay = false;
-	noDecay.setActor(town, ECONOMY_TOWN);
+	scenarioTown(noDecay, town);
 	run(noDecay, 6);
 	assert.ok(noDecay.priceGoods[town + 10] > model.priceGoods[town + 10]);
 	checkLedger(model);
@@ -140,7 +162,7 @@ test('stock on hand cools bids all the way to zero once finite buffers are full'
 test('a town needs only finite coal even when coal is free at price 0', () => {
 	const stocked = clearedMap();
 	const town = economyIndex(24, 14);
-	stocked.setActor(town, ECONOMY_TOWN);
+	scenarioTown(stocked, town);
 	stocked.coal[town] = 0.95;
 	for (let k = 0; k < DEGREE; k++) stocked.coal[NEIGHBORS[town * DEGREE + k]] = 0.8;
 	stocked.producedCoal = sum(stocked.coal);
@@ -152,7 +174,7 @@ test('a town needs only finite coal even when coal is free at price 0', () => {
 	checkLedger(stocked);
 
 	const empty = clearedMap();
-	empty.setActor(town, ECONOMY_TOWN);
+	scenarioTown(empty, town);
 	for (let k = 0; k < DEGREE; k++) empty.coal[NEIGHBORS[town * DEGREE + k]] = 0.8;
 	const freeAround = sum(empty.coal);
 	empty.producedCoal = freeAround;
@@ -165,7 +187,7 @@ test('a town needs only finite coal even when coal is free at price 0', () => {
 test('a flooded town drops its goods bid to zero and recovers when stock is eaten', () => {
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	const empty = model.townGoodsBid(town);
 	model.goods[town] = 0.8;
 	assert.equal(model.townGoodsBid(town), 0);
@@ -193,7 +215,7 @@ test('a mine beyond reach idles until a buyer and workers connect the chain', ()
 	const chain = clearedMap();
 	chain.setActor(economyIndex(10, 10), ECONOMY_MINE);
 	chain.setActor(economyIndex(12, 10), ECONOMY_FACTORY);
-	chain.setActor(economyIndex(14, 10), ECONOMY_TOWN);
+	scenarioTown(chain, economyIndex(14, 10));
 	run(chain, 10);
 	assert.ok(chain.producedCoal > 0.5);
 	assert.ok(chain.consumedGoods > 0.2);
@@ -246,7 +268,7 @@ test('only the buyer cell uses stock, bounded by its population need', () => {
 	const cell = economyIndex(8, 8);
 	const nearby = economyIndex(10, 8);
 	const model = clearedMap();
-	model.setActor(cell, ECONOMY_TOWN);
+	scenarioTown(model, cell);
 	model.goods[cell] = 0.5;
 	model.goods[nearby] = 0.5;
 	model.step();
@@ -261,7 +283,7 @@ test('a distant mine feeds a town through a factory', () => {
 	const model = clearedMap();
 	model.setActor(economyIndex(0, 0), ECONOMY_MINE);
 	model.setActor(economyIndex(12, 7), ECONOMY_FACTORY);
-	model.setActor(economyIndex(24, 14), ECONOMY_TOWN);
+	scenarioTown(model, economyIndex(24, 14));
 	model.decay = false;
 	run(model, 60);
 	setMapWrap(true);
@@ -271,7 +293,7 @@ test('a distant mine feeds a town through a factory', () => {
 
 test('new arrivals survive their arrival tick', () => {
 	const model = clearedMap();
-	model.setActor(1, ECONOMY_TOWN);
+	scenarioTown(model, 1);
 	model.goods[0] = 0.5;
 	model.step();
 	assert.ok(model.goods[1] > 0);
@@ -293,7 +315,7 @@ test('gold is conserved across mining, wages, taxes and actor edits', () => {
 test('a new town bids from taxpayer gold and does not overbid an extra vault without taxpayer income', () => {
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	const bid = INPUT_SHARE * (GOODS_COMFORT / TOWN_GOODS_NEED) * model.money.taxPerPop(town);
 	closeTo(model.townGoodsBid(town), bid);
 
@@ -304,7 +326,7 @@ test('a new town bids from taxpayer gold and does not overbid an extra vault wit
 test('prices have no ceiling: richer workers paying higher taxes scale optimal bids proportionally', () => {
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	const bid = model.townGoodsBid(town);
 	model.money.workerPurse[town] *= 10;
 	model.money.purse[town] *= 10;
@@ -335,7 +357,7 @@ test('an isolated town with no supplies collects zero taxes and earns zero profi
 	// (tax is the lever that keeps them full), so an unsupplied town no longer collapses its population by default.
 	const model = clearedMap();
 	const lonely = economyIndex(24, 14);
-	model.setActor(lonely, ECONOMY_TOWN);
+	scenarioTown(model, lonely);
 	run(model, 30);
 	assert.equal(model.money.taxes, 0);
 	assert.equal(model.profit[lonely], 0);
@@ -345,14 +367,14 @@ test('an isolated town with no supplies collects zero taxes and earns zero profi
 
 test('a gold mine hires workers only with a town in reach and pays them wages', () => {
 	const lonely = clearedMap();
-	lonely.setActor(economyIndex(2, 2), ECONOMY_GOLD);
+	scenarioGoldMine(lonely, economyIndex(2, 2));
 	run(lonely, 5);
 	assert.equal(lonely.money.mined, 0);
 
 	const model = clearedMap();
 	const town = economyIndex(10, 10);
-	model.setActor(economyIndex(4, 10), ECONOMY_GOLD);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioGoldMine(model, economyIndex(4, 10));
+	scenarioTown(model, town);
 	run(model, 20);
 	assert.ok(model.money.mined > 4);
 	assert.ok(model.money.wages > 3);
@@ -394,9 +416,9 @@ test('a supplied town attracts more population and earns more profit than an uns
 	const factory = economyIndex(14, 14);
 	const idleTown = economyIndex(40, 14);
 	model.setActor(mine, ECONOMY_MINE);
-	model.setActor(betweenTown, ECONOMY_TOWN);
+	scenarioTown(model, betweenTown);
 	model.setActor(factory, ECONOMY_FACTORY);
-	model.setActor(idleTown, ECONOMY_TOWN);
+	scenarioTown(model, idleTown);
 	run(model, 40);
 	assert.ok(model.producedGoods > 5);
 	assert.ok(model.pop[betweenTown] > model.pop[idleTown] + 6);
@@ -509,7 +531,7 @@ test('wrap edges carry price and stock across the seams to a rim town', () => {
 	const model = clearedMap();
 	const town = economyIndex(0, 14);
 	const seam = economyIndex(ECONOMY_WIDTH - 1, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	run(model, 4);
 	assert.ok(model.priceGoods[seam] > model.priceGoods[economyIndex(18, 14)]);
 	assert.ok(model.priceGoods[seam] > model.priceGoods[town] * 0.5);

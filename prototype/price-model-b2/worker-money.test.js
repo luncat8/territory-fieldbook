@@ -13,6 +13,28 @@ for (const file of ['simulation.js', 'actors.js', 'towns.js', 'gold.js', 'workfo
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const closeTo = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
 
+// These are pre-funded scenario actors, not interactive placements. C.1 deliberately makes
+// setActor mint no gold/stores; opt in explicitly to the same one-time endowment as reset().
+function scenarioTown(model, i) {
+	const placed = model.setActor(i, ECONOMY_TOWN);
+	if (placed) {
+		model.money.seed(i);
+		model.harvest.placed(i, ECONOMY_TOWN);
+	}
+	return placed;
+}
+
+// Wage-routing scenarios supply bootstrap timber explicitly now that extraction consumes wood.
+function scenarioGoldMine(model, i) {
+	const placed = model.setActor(i, ECONOMY_GOLD);
+	if (placed) {
+		const wood = Math.max(0, GOLD_START_WOOD - model.wood[i]);
+		model.wood[i] += wood;
+		model.harvest.seededWood += wood;
+	}
+	return placed;
+}
+
 function checkLedger(model) {
 	assert.ok(model.laborFlow.gold.every((value) => value >= 0));
 	assert.ok(model.depletedFlow.gold.every((value) => value >= 0));
@@ -64,8 +86,8 @@ test('workers carry earned wages in depletedGold to the cheaper town and pay res
 	const cheap = economyIndex(10, 14);
 	const mid = economyIndex(15, 14);
 	const dear = economyIndex(20, 14);
-	model.setActor(cheap, ECONOMY_TOWN);
-	model.setActor(dear, ECONOMY_TOWN);
+	scenarioTown(model, cheap);
+	scenarioTown(model, dear);
 	model.satCoal[cheap] = model.satCoal[dear] = 1;
 	model.satGoods[cheap] = model.satGoods[dear] = 1;
 	model.goods[cheap] = model.goods[dear] = 0.8;
@@ -104,7 +126,7 @@ test('high-tax towns require cash to rest: funded workers pay and rest while pen
 	const broke = clearedMap();
 	const town = economyIndex(24, 14);
 	for (const model of [funded, broke]) {
-		model.setActor(town, ECONOMY_TOWN);
+		scenarioTown(model, town);
 		model.taxMult[town] = 1.8;
 		model.satCoal[town] = 1;
 		model.satGoods[town] = 1;
@@ -129,8 +151,8 @@ test('living appeal trades off gold tax against distance fade and does not favor
 	const near = economyIndex(12, 14);
 	const probe = economyIndex(16, 14);
 	const far = economyIndex(28, 14);
-	distModel.setActor(near, ECONOMY_TOWN);
-	distModel.setActor(far, ECONOMY_TOWN);
+	scenarioTown(distModel, near);
+	scenarioTown(distModel, far);
 	distModel.satGoods[near] = distModel.satGoods[far] = 1;
 	for (let n = 0; n < 180; n++) distModel.updatePrices();
 	assert.ok(distModel.priceHome[probe - 1] > distModel.priceHome[probe + 1], 'equal-tax nearer town wins via fade');
@@ -139,8 +161,8 @@ test('living appeal trades off gold tax against distance fade and does not favor
 	const cheap = economyIndex(10, 14);
 	const mid = economyIndex(16, 14);
 	const inflated = economyIndex(22, 14);
-	taxModel.setActor(cheap, ECONOMY_TOWN);
-	taxModel.setActor(inflated, ECONOMY_TOWN);
+	scenarioTown(taxModel, cheap);
+	scenarioTown(taxModel, inflated);
 	taxModel.satGoods[cheap] = taxModel.satGoods[inflated] = 1;
 	taxModel.money.seeded += taxModel.money.workerPurse[inflated] * 3;
 	taxModel.money.workerPurse[inflated] *= 4;
@@ -156,7 +178,7 @@ test('long-vacant or broke towns shed residents carrying proportional savings', 
 	// (tax is the lever that keeps them full). The departing residents still carry their wallet gold proportionally.
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	model.vacantTicks[town] = VACANT_SECONDS + 10; // simulate a town that has stood empty for a long time
 	const startWorkerGold = model.money.workerPurse[town];
 	model.step();
@@ -171,9 +193,9 @@ test('active firms pay wages into worker pockets rather than wage streams, so by
 	const goldMine = economyIndex(16, 14);
 	const suppliedTown = economyIndex(10, 14);
 	const idleBystander = economyIndex(22, 14);
-	model.setActor(goldMine, ECONOMY_GOLD);
-	model.setActor(suppliedTown, ECONOMY_TOWN);
-	model.setActor(idleBystander, ECONOMY_TOWN);
+	scenarioGoldMine(model, goldMine);
+	scenarioTown(model, suppliedTown);
+	scenarioTown(model, idleBystander);
 	// Pin the supplied town to the balanced (Med) class so this test isolates wage routing from the wealth-class tax
 	// strategies; the bystander is already a different cell and must not siphon the mine's wages.
 	model.wealthClass[suppliedTown] = WEALTH_MED;
@@ -201,7 +223,7 @@ test('active firms pay wages into worker pockets rather than wage streams, so by
 test('supplied towns temporarily in negative profit do not deadlock funded worker rest and tax recovery', () => {
 	const model = clearedMap();
 	const town = economyIndex(24, 14);
-	model.setActor(town, ECONOMY_TOWN);
+	scenarioTown(model, town);
 	model.profit[town] = -0.25;
 	model.satCoal[town] = 1;
 	model.satGoods[town] = 1;
@@ -235,8 +257,8 @@ test('factories emit workforce demand inversely with fresh-worker pool occupancy
 
 	const runLaborMarket = (townCoords, goldCoords) => {
 		const sim = clearedMap();
-		for (const [x, y] of townCoords) sim.setActor(economyIndex(x, y), ECONOMY_TOWN);
-		for (const [x, y] of goldCoords) sim.setActor(economyIndex(x, y), ECONOMY_GOLD);
+		for (const [x, y] of townCoords) scenarioTown(sim, economyIndex(x, y));
+		for (const [x, y] of goldCoords) scenarioGoldMine(sim, economyIndex(x, y));
 		for (let n = 0; n < 15 * 60; n++) {
 			for (const [x, y] of townCoords) {
 				const t = economyIndex(x, y);
@@ -262,8 +284,8 @@ test('towns increase living taxes and cool home appeal when their wait pool to l
 	const model = clearedMap();
 	const calm = economyIndex(10, 14);
 	const crowded = economyIndex(34, 14);
-	model.setActor(calm, ECONOMY_TOWN);
-	model.setActor(crowded, ECONOMY_TOWN);
+	scenarioTown(model, calm);
+	scenarioTown(model, crowded);
 	for (let n = 0; n < 8 * 60; n++) {
 		for (const t of [calm, crowded]) {
 			model.coal[t] = 0.4;
@@ -298,8 +320,8 @@ test('worker and town wait pools balance to real occupancy and smooth shifts acr
 	model.setActor(mine, ECONOMY_MINE);
 	model.setActor(activeFactory, ECONOMY_FACTORY);
 	model.setActor(idleFactory, ECONOMY_FACTORY);
-	model.setActor(activeTown, ECONOMY_TOWN);
-	model.setActor(quietTown, ECONOMY_TOWN);
+	scenarioTown(model, activeTown);
+	scenarioTown(model, quietTown);
 	for (let n = 0; n < 20 * 60; n++) {
 		model.coal[idleFactory] = 0;
 		model.producedCoal = sum(model.coal) + model.burnedCoal;
@@ -325,9 +347,9 @@ test('full healthy towns keep positive home appeal via rent pressure while shrin
 	const fullHealthy = economyIndex(10, 14);
 	const roomyHealthy = economyIndex(22, 14);
 	const dying = economyIndex(34, 14);
-	model.setActor(fullHealthy, ECONOMY_TOWN);
-	model.setActor(roomyHealthy, ECONOMY_TOWN);
-	model.setActor(dying, ECONOMY_TOWN);
+	scenarioTown(model, fullHealthy);
+	scenarioTown(model, roomyHealthy);
+	scenarioTown(model, dying);
 	const full = model.settlements.popCap(fullHealthy);
 	model.pop[fullHealthy] = full;
 	model.money.seeded += model.money.workerPurse[fullHealthy] * (full / START_POP - 1);
@@ -347,7 +369,7 @@ test('full healthy towns keep positive home appeal via rent pressure while shrin
 test('settled wages split proportionally across on-site pool and shift workers so every shift leaves paid', () => {
 	const model = clearedMap();
 	const goldMine = economyIndex(24, 14);
-	model.setActor(goldMine, ECONOMY_GOLD);
+	scenarioGoldMine(model, goldMine);
 	model.money.dig(goldMine, 5);
 	model.labor[goldMine] = 0.1;
 	model.suppliedLabor = 0.1;
@@ -370,8 +392,8 @@ test('cheap towns drop living tax to fill vacant slots, unlike balanced towns', 
 	const model = clearedMap();
 	const cheap = economyIndex(10, 14);
 	const med = economyIndex(34, 14);
-	model.setActor(cheap, ECONOMY_TOWN);
-	model.setActor(med, ECONOMY_TOWN);
+	scenarioTown(model, cheap);
+	scenarioTown(model, med);
 	model.wealthClass[cheap] = WEALTH_CHEAP;
 	model.wealthClass[med] = WEALTH_MED;
 	for (let n = 0; n < 12 * 60; n++) model.step();
@@ -386,8 +408,8 @@ test('rich towns keep a cozy occupancy with a few free slots rather than filling
 	const model = clearedMap();
 	const rich = economyIndex(10, 14);
 	const med = economyIndex(34, 14);
-	model.setActor(rich, ECONOMY_TOWN);
-	model.setActor(med, ECONOMY_TOWN);
+	scenarioTown(model, rich);
+	scenarioTown(model, med);
 	model.wealthClass[rich] = WEALTH_RICH;
 	model.wealthClass[med] = WEALTH_MED;
 	for (let n = 0; n < 30 * 60; n++) {

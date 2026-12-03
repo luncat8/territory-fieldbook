@@ -46,6 +46,17 @@ function emptyMap(terrain = TERRAIN_MEADOW, forest = 0) {
 	return model;
 }
 
+// These are pre-funded scenario actors, not interactive placements. C.1 deliberately makes
+// setActor mint no gold/stores; opt in explicitly to the same one-time endowment as reset().
+function scenarioTown(model, i) {
+	const placed = model.setActor(i, ECONOMY_TOWN);
+	if (placed) {
+		model.money.seed(i);
+		model.harvest.placed(i, ECONOMY_TOWN);
+	}
+	return placed;
+}
+
 function checkAllLedgers(model) {
 	const h = model.harvest;
 	closeTo(sum(model.coal), model.producedCoal - model.burnedCoal);
@@ -68,7 +79,7 @@ function checkAllLedgers(model) {
 test('towns never mint workers: residents sit home without wage gradients and self-commute when firms bid', () => {
 	const idle = emptyMap(TERRAIN_MEADOW, 0);
 	const town = economyIndex(20, 14);
-	assert.equal(idle.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(idle, town), true);
 	const seeded = idle.seededWorkers;
 	assert.ok(seeded > 0);
 	run(idle, 10);
@@ -79,7 +90,7 @@ test('towns never mint workers: residents sit home without wage gradients and se
 	checkAllLedgers(idle);
 
 	const active = emptyMap(TERRAIN_MEADOW, 0);
-	assert.equal(active.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(active, town), true);
 	const mine = economyIndex(23, 14);
 	assert.equal(active.setActor(mine, ECONOMY_MINE), true);
 	run(active, 16);
@@ -91,7 +102,7 @@ test('towns never mint workers: residents sit home without wage gradients and se
 test('well-fed residents with spare rooms and savings split without minting gold; starving towns lose workers cleanly', () => {
 	const fed = emptyMap(TERRAIN_MEADOW, FOREST_TERRAIN);
 	const town = economyIndex(20, 14);
-	assert.equal(fed.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(fed, town), true);
 	fed.rooms[town] = POP_BASE * 2.2;
 	fed.money.workerPurse[town] += 80;
 	fed.money.seeded += 80;
@@ -112,7 +123,7 @@ test('well-fed residents with spare rooms and savings split without minting gold
 
 	const hungry = emptyMap(TERRAIN_DESERT, 0);
 	hungry.harvest.wild.fill(0);
-	assert.equal(hungry.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(hungry, town), true);
 	hungry.harvest.seededFood -= hungry.food[town];
 	hungry.food[town] = 0;
 	run(hungry, 32);
@@ -133,7 +144,7 @@ test('sawmills fell patch forest into priced wood, earn gold from town wood bids
 	}
 	forested.land.refresh();
 	const town = economyIndex(17, 14), mill = economyIndex(22, 14);
-	assert.equal(forested.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(forested, town), true);
 	assert.equal(forested.setActor(mill, ECONOMY_SAWMILL), true);
 	const treesBefore = sum(forested.settlements.forest);
 	run(forested, 24);
@@ -144,7 +155,7 @@ test('sawmills fell patch forest into priced wood, earn gold from town wood bids
 	checkAllLedgers(forested);
 
 	const barren = emptyMap(TERRAIN_DESERT, 0);
-	assert.equal(barren.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(barren, town), true);
 	assert.equal(barren.setActor(mill, ECONOMY_SAWMILL), true);
 	run(barren, 12);
 	assert.equal(barren.producedWood, 0, 'sawmill on treeless terrain produces zero wood');
@@ -156,7 +167,7 @@ test('farms clear plots, drop seasonal harvests paid in gold, respect moisture/t
 	model.land.moisture.fill(0.58);
 	model.harvest.wild.fill(0);
 	const town = economyIndex(18, 14), farm = economyIndex(22, 14);
-	assert.equal(model.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(model, town), true);
 	assert.equal(model.setActor(farm, ECONOMY_FARM), true);
 
 	run(model, 24);
@@ -244,7 +255,7 @@ test('mixed wild forage and commercial farm food only bill gold on the commercia
 	model.money.startGoldPerWorker = 5.165384615384615;
 	model.land.moisture.fill(0.58);
 	const town = economyIndex(20, 14), farm = economyIndex(24, 14);
-	assert.equal(model.setActor(town, ECONOMY_TOWN), true);
+	assert.equal(scenarioTown(model, town), true);
 	assert.equal(model.setActor(farm, ECONOMY_FARM), true);
 	// Seed abundant wild food right next to the town alongside the commercial farm so both streams mix.
 	model.harvest.wild[economyIndex(19, 14)] = 1;
@@ -318,7 +329,7 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		if (!elements.has(id)) elements.set(id, makeEl(id));
 		return elements.get(id);
 	};
-	const toolButtons = ['inspect', 'mine', 'factory', 'sawmill', 'farm', 'town', 'gold', 'erase'].map((t) => {
+	const toolButtons = ['inspect', 'mine', 'factory', 'sawmill', 'farm', 'garden', 'town', 'gold', 'erase'].map((t) => {
 		const b = makeEl(`tool-${t}`);
 		b.dataset.tool = t;
 		return b;
@@ -385,6 +396,9 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		assert.match(getEl('tool-hint').textContent, /sawmill/i);
 		farmBtn.trigger('click');
 		assert.match(getEl('tool-hint').textContent, /farm/i);
+		toolButtons.find(b => b.dataset.tool === 'garden').trigger('click');
+		assert.match(getEl('tool-hint').textContent, /Monastery garden/i);
+		farmBtn.trigger('click');
 
 		getEl('resource-map').trigger('click', { clientX: 22 + 15.5 * 9, clientY: 9 + 14.5 * 8 });
 		const inspectBtn = toolButtons.find((b) => b.dataset.tool === 'inspect');

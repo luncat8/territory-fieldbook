@@ -104,7 +104,7 @@ class Land {
 		for (let a = 0; a < ECONOMY_SIZE; a++) {
 			const kind = actors[a];
 			if (kind === ECONOMY_TOWN) this.stampCone(this.claim, a, TOWN_SPACING, 1);
-			else if (kind === ECONOMY_SAWMILL || kind === ECONOMY_FARM) this.stampCone(this.claim, a, 3.5, 1);
+			else if (kind === ECONOMY_SAWMILL || kind === ECONOMY_FARM || kind === ECONOMY_GARDEN) this.stampCone(this.claim, a, 3.5, 1);
 			else if (kind) this.stampCone(this.waste, a, WASTE_REACH, WASTE_DEPTH);
 		}
 		this.waterCount = 0;

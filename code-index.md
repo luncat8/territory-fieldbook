@@ -119,8 +119,9 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 | `workforce.js` | `WorkerPolicy`, `walletWeight` | Self-moving resident workers, Pareto home blend, roadside shelter rest, commute tracking, splits and starvation |
 | `land.js` | `Land` | Terrain build ladder, moisture, wild-food capacity, wasteland/claim cones, litter/CO2 disposal and healing |
 | `settlement.js` | `Settlements` | Forest regrowth, cell-advected settle intent, write-time gather grid, young-town founding and tier growth |
-| `harvest.js` | `Harvest` | Idle-resident wild food/wood foraging, town food/wood stores, room-build wood draw and hunger state |
-| `farms.js` | `LandFirms` | 5×5 random-visit sawmills and plot-clearing seasonal moisture farms with outside-ring waste |
+| `harvest.js` | `Harvest` | Idle-resident foraging, scenario bootstrap timber, town food/wood stores, room-build draw, hunger and local free garden rations |
+| `farms.js` | `LandFirms` | 5×5 patch sawmills, plot-clearing moisture farms with outside-ring waste and shared-claim seasonal Monastery gardens |
+| `resource-parity.test.js` | C.2 regressions | Bootstrap timber, mine wood gating/restart/billing, free garden food, plot release and zero-money placement |
 | `fields.js` | `FieldPlot`, `FieldRelief` | Cell-aligned heatmaps, contours, stock/gold flux vectors, plot/actor markers and tooltips |
 | `telemetry.js` | `EconomyTelemetry` | Header sparklines and resource/waste/people/gold conservation ledgers |
 | `diagnostics.js` | `EconomyDiagnostics` | Cell-lab adapter implementing the shared `EconomyPanel` snapshot and copy-text contract |

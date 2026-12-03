@@ -12,6 +12,7 @@ const ECONOMY_TOWN = 3;
 const ECONOMY_GOLD = 4;
 const ECONOMY_SAWMILL = 5;
 const ECONOMY_FARM = 6;
+const ECONOMY_GARDEN = 7;
 const ITEM_COAL = 0;
 const ITEM_GOODS = 1;
 const ITEM_LABOR = 2;
@@ -24,6 +25,10 @@ const FACTORY_YIELD = 1;
 const MINE_LABOR = 0.25;
 const FACTORY_LABOR = 0.25;
 const GOLD_LABOR = 0.25;
+// Mine timber is a purchased recipe input; only scenario reset seeds bootstrap stock.
+const GOLD_WOOD = 0.12;
+const GOLD_START_WOOD = 0.6;
+const GOLD_WOOD_BUFFER = 12;
 const INPUT_SHARE = 0.65;
 const BUFFER_SECONDS = 1.5;
 const SERVICE_SHARE = 1 - Math.exp(-ECONOMY_DT / 0.1);
@@ -209,7 +214,7 @@ class PriceEconomy {
 		this.depletedFlow = makeScratch(1 << ECONOMY_TOWN, 1, LABOR_FLOW_RATE, -1, 0, DEPLETED_SPREAD, true, true);
 		this.depletedFlow.intent = new Float64Array(ECONOMY_SIZE);
 		this.depletedFlow.deltaIntent = new Float64Array(ECONOMY_SIZE);
-		this.woodFlow = makeScratch(1 << ECONOMY_TOWN, 1, FLOW_RATE, PAY_WOOD, ECONOMY_SAWMILL, 0, false, false, true);
+		this.woodFlow = makeScratch((1 << ECONOMY_TOWN) | (1 << ECONOMY_GOLD), 1, FLOW_RATE, PAY_WOOD, ECONOMY_SAWMILL, 0, false, false, true);
 		this.foodFlow = makeScratch(1 << ECONOMY_TOWN, 1, FLOW_RATE, PAY_FOOD, ECONOMY_FARM, 0, false, false, true);
 		this.stocks = [this.coal, this.goods, this.labor, this.depleted, this.wood, this.food];
 		this.flows = [this.coalFlow, this.goodsFlow, this.laborFlow, this.depletedFlow, this.woodFlow, this.foodFlow];
@@ -396,12 +401,13 @@ class PriceEconomy {
 				bFood = towns.townFoodBid(i);
 				bHome = workforce.homeValueBid(i);
 				bRest = workforce.homeRestBid(i);
-			} else if (a) {
+			} else if (optimizer.recipes[a]) {
 				const recipe = optimizer.recipes[a];
 				optimizer.firmBids(i, recipe);
 				for (let m = 0; m < recipe.inputs.length; m++) {
 					const item = recipe.inputs[m].item;
 					if (item === ITEM_COAL) bCoal = optimizer.bidOut[m];
+					else if (item === ITEM_WOOD) bWood = optimizer.bidOut[m];
 					else if (item === ITEM_LABOR) bLabor = optimizer.bidOut[m];
 				}
 			}

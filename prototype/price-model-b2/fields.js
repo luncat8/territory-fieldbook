@@ -8,9 +8,9 @@ const ISO_EDGES = [[],[3,0],[0,1],[3,1],[1,2],[3,0,1,2],[0,2],[3,2],[2,3],[0,2],
 const STOCK_EXPOSURE = 6000;
 const STOCK_LOG = Math.log1p(STOCK_EXPOSURE);
 const SCALE_FLOOR = { price:0.5, gold:1 };
-const ACTOR_NAMES = ['Cell','Mine','Factory','Town','Gold mine','Sawmill','Farm'];
-const ACTOR_TAGS = ['','M','F','T','G','S','A'];
-const ACTOR_INK = [[],['#77512c','#ffdb9f','#ffd69b'],['#2f4a3f','#9fe0c0','#a9e8c8'],['#514065','#e6d3ff','#e2cff4'],['#5c4a12','#f7d65a','#f7dc78'],['#5e4024','#f2ba7a','#f4c58f'],['#354d26','#b6e37b','#c4eb92']];
+const ACTOR_NAMES = ['Cell','Mine','Factory','Town','Gold mine','Sawmill','Farm','Monastery garden'];
+const ACTOR_TAGS = ['','M','F','T','G','S','A','H'];
+const ACTOR_INK = [[],['#77512c','#ffdb9f','#ffd69b'],['#2f4a3f','#9fe0c0','#a9e8c8'],['#514065','#e6d3ff','#e2cff4'],['#5c4a12','#f7d65a','#f7dc78'],['#5e4024','#f2ba7a','#f4c58f'],['#354d26','#b6e37b','#c4eb92'],['#334e40','#bbefc9','#dcffe4']];
 const cellName = i => `${String(i % ECONOMY_WIDTH).padStart(2,'0')}, ${String(Math.floor(i / ECONOMY_WIDTH)).padStart(2,'0')}`;
 
 // 1-2-5 steps keep the legend and contour spacing still while uncapped prices drift.
@@ -324,6 +324,7 @@ class FieldPlot {
 		else if (marker.kind === ECONOMY_FACTORY) g.rect(x-r*0.85,y-r*0.85,r*1.7,r*1.7);
 		else if (marker.kind === ECONOMY_GOLD) this.polygon(x,y,r,6,Math.PI/6);
 		else if (marker.kind === ECONOMY_SAWMILL) this.polygon(x,y,r*1.05,3,-Math.PI/2);
+		else if (marker.kind === ECONOMY_GARDEN) this.polygon(x,y,r*0.98,8,Math.PI/8);
 		else if (marker.kind === ECONOMY_FARM) this.polygon(x,y,r*0.98,5,-Math.PI/2);
 		else g.arc(x,y,r*0.88,0,Math.PI*2);
 		g.fill(); g.stroke();
