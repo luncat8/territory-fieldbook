@@ -57,10 +57,13 @@ class EconomyDiagnostics {
 
 	countActors(s, m) {
 		s.mines = s.factories = s.towns = s.sawmills = s.farms = s.gardens = 0;
-		s.pop = s.rooms = 0;
+		s.pop = s.rooms = s.building = 0;
+		s.firmsFounded = m.founding.founded;
+		s.firmsCompleted = m.founding.completed;
 		s.townFood = s.townCoal = s.townGoods = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = m.actors[i];
+			if (m.founding.building[i]) s.building++;
 			if (a === ECONOMY_MINE) s.mines++;
 			else if (a === ECONOMY_FACTORY) s.factories++;
 			else if (a === ECONOMY_SAWMILL) s.sawmills++;
@@ -206,6 +209,7 @@ class EconomyDiagnostics {
 			`goods: held=${f(s.goodsHeld)} in_flight=${f(s.goodsInFlight)} field_mean=${f(s.goodsFieldMean, 4)} field_max=${f(s.goodsFieldMax, 4)} best_buyer=${f(s.goodsBestBuyer, 4)} made=${f(s.goodsMade, 2)} eaten=${f(s.goodsEaten, 2)}`,
 			`labor: held=${f(s.laborHeld)} wage_field_mean=${f(s.wageFieldMean, 4)} wage_field_max=${f(s.wageFieldMax, 4)}`,
 			'## flows & matter',
+			`firms: founded=${s.firmsFounded} building=${s.building} completed=${s.firmsCompleted}`,
 			`food: held=${f(s.foodHeld)} made=${f(s.foodMade, 2)} eaten=${f(s.foodEaten, 2)} · wood: held=${f(s.woodHeld)} made=${f(s.woodMade, 2)} used=${f(s.woodUsed, 2)}`,
 			this.actorRows(),
 			this.historyText()

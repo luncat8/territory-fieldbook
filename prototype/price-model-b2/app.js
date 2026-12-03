@@ -101,9 +101,9 @@ function bootEconomy() {
 	}
 
 	function tick() {
-		const founded = model.settlements.founded;
+		const founded = model.settlements.founded + model.founding.founded;
 		model.step(); stats.record(model); diagnostics.record(); dirty = true;
-		if (model.settlements.founded !== founded) syncActors();
+		if (model.settlements.founded + model.founding.founded !== founded) syncActors();
 	}
 
 	function frame(now) {

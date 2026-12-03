@@ -129,7 +129,7 @@ class FieldPlot {
 	}
 
 	readActors(actors) {
-		const counts = [0,0,0,0,0,0,0];
+		const counts = new Uint16Array(ACTOR_NAMES.length);
 		this.markers.length = 0;
 		for (let i = 0; i < actors.length; i++) {
 			const kind = actors[i];
@@ -197,7 +197,7 @@ class FieldPlot {
 		g.save();
 		g.translate(left,top);
 		if (isStock && vectors) this.drawFlows(model);
-		for (const marker of this.markers) this.drawMarker(marker);
+		for (const marker of this.markers) this.drawMarker(marker, model);
 		g.drawImage(this.labels,-left,-top,this.w,this.h);
 		if (selection >= 0) {
 			g.strokeStyle = '#fff3d9'; g.lineWidth = 1.5;
@@ -312,7 +312,7 @@ class FieldPlot {
 		g.globalAlpha = 1;
 	}
 
-	drawMarker(marker) {
+	drawMarker(marker, model) {
 		const { ctx:g, cw, ch } = this;
 		const x = (marker.i%ECONOMY_WIDTH+0.5)*cw, y = (Math.floor(marker.i/ECONOMY_WIDTH)+0.5)*ch;
 		const r = Math.max(3.5,Math.min(6.5,cw*0.55));
@@ -328,6 +328,12 @@ class FieldPlot {
 		else if (marker.kind === ECONOMY_FARM) this.polygon(x,y,r*0.98,5,-Math.PI/2);
 		else g.arc(x,y,r*0.88,0,Math.PI*2);
 		g.fill(); g.stroke();
+		if (model.founding.building[marker.i]) {
+			g.beginPath();
+			g.arc(x, y, r * 1.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * model.founding.buildProgress[marker.i] / FIRM_BUILD_WORK);
+			g.stroke();
+			return;
+		}
 		g.fillStyle = g.strokeStyle;
 		g.beginPath(); g.arc(x,y,r*0.29,0,Math.PI*2); g.fill();
 	}
@@ -359,7 +365,8 @@ class FieldPlot {
 		const detail = actor === ECONOMY_TOWN
 			? ` · ${WEALTH_NAMES[model.wealthClass[i]]} · Tier ${Math.round(settlements.tier[i] * 100)}% · Pop ${model.pop[i].toFixed(1)}/${model.rooms[i].toFixed(1)} · Food ${Math.round(harvest.satFood[i] * 100)}%${harvest.hungry(i) ? ' hungry' : ''} · Wait ${occPct}% · Tax ${model.townRestTax(i).toFixed(2)}g (${Math.round((model.taxMult[i] || 1) * 100)}%)`
 			: actor ? ` · Scale ${(model.scale[i] || 1).toFixed(2)}× · Pool ${occPct}%${farmExtra}${actor === ECONOMY_GOLD ? '' : ` · Ask ${model.sellPrice(i).toFixed(2)}`}` : '';
-		const head = `${pinned ? 'Pinned · ' : ''}${settlements.isYoungTown(i) ? 'Young town' : ACTOR_NAMES[actor]} ${cellName(i)}${detail}`;
+		const construction = model.founding.building[i] ? ` · Building ${Math.round(model.founding.buildProgress[i] / FIRM_BUILD_WORK * 100)}%` : '';
+		const head = `${pinned ? 'Pinned · ' : ''}${settlements.isYoungTown(i) ? 'Young town' : ACTOR_NAMES[actor]} ${cellName(i)}${detail}${construction}`;
 		const stocks = `Coal ${model.coal[i].toFixed(3)} · Goods ${model.goods[i].toFixed(3)} · Wood ${harvest.wood[i].toFixed(3)} · Food ${harvest.food[i].toFixed(3)} · Labor ${model.labor[i].toFixed(3)} · Depl ${model.depleted[i].toFixed(3)}`;
 		const prices = `Coal ${model.priceCoal[i].toFixed(2)} · Goods ${model.priceGoods[i].toFixed(2)} · Wood ${harvest.priceWood[i].toFixed(2)} · Food ${harvest.priceFood[i].toFixed(2)} · Wage ${model.priceLabor[i].toFixed(2)} · Home ${model.priceHome[i].toFixed(2)}/${model.priceRest[i].toFixed(2)}`;
 		const wallet = actor === ECONOMY_TOWN

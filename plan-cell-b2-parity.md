@@ -53,13 +53,14 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 ## C.3 Free-workforce firm founding on cells (`founding.js` in `prototype/price-model-b2/`)
 
-- **Idle fresh-worker density:** each tick, cells with unpulled fresh workforce `idleFresh = labor[i] * laborFlow.still[i]` splat `idleFresh` into a `5×5` gather buffer (`idleGrid`), tracking the highest-idle anchor at write time (matching `Settlements.pledge` with zero map rescans).
-- **Siting scan (every `FIRM_SCAN_TICKS`, with cooldown):** around the anchor (`radius = 6`), evaluate empty walkable non-claimed cells by net margin (`outputPrice * yield - inputCosts`) and resource gates:
+- **Idle fresh-worker density:** each tick, empty walkable cells with unpulled fresh workforce `idleFresh = labor[i] * laborFlow.still[i]` splat `idleFresh` into a `5×5` gather buffer (`idleGrid`). Require at least `0.6` workforce for six consecutive seconds in a catchment before it can anchor a firm; a starting commute is not sustained unemployment. Track the highest eligible idle anchor at write time (matching `Settlements.pledge`, without a separate anchor-search pass).
+- **Siting scan (every 150 ticks, with a 360-tick founding cooldown):** around the anchor (`radius = 6`), evaluate empty walkable non-claimed cells reachable through non-water cells by net margin (`outputPrice * yield - inputCosts`) and resource gates:
   - `ECONOMY_MINE` on deterministic coal-deposit mask where `priceCoal` clears labor + margin;
   - `ECONOMY_SAWMILL` where `forestShare > 0.3` and `priceWood` clears gate;
   - `ECONOMY_FARM` on moist legal plots where `priceFood` clears seasonal labor cost;
   - `ECONOMY_FACTORY` where both `priceGoods` margin and reachable `coal` exist.
-- **Construction (`draft/company/new-construction-build.md`):** new firms enter `building[i] = 1` with `0` minted gold, draw construction wood (`woodFlow` buyer while building, or self-cleared forest for sawmills/farms) plus local `labor[i]` until `FIRM_BUILD_WORK` completes, then open as active firms.
+- **Construction (`draft/company/new-construction-build.md`):** new firms enter `building[i] = 1` with `0` minted gold. Building one firm takes `1` labor and `0.3` wood, at up to `0.12` labor/second scaled by terrain build ease. Construction bids pull normal wood deliveries and on-site labor, with entry wages and timber billed through existing accounting. Sawmills/farms may slowly clear unclaimed forest using additional builder labor; cleared trees become physical zero-cost timber plus litter, never disappear. Paid timber loses its proportional paid share/cost when consumed; shift workers become depleted with their exact wallets intact. Production and scale adaptation remain off until construction completes.
+- **Contention and lifecycle:** keep at least a six-cell catchment between same-kind firms. Construction labor bids cool to zero on a full builder pool; wood bids depend on remaining build requirements, independently of pool occupancy. Only building firms are added to timber buyers; finished mines/factories/farms/sawmills must not intercept or bill passing timber. Erase/reset clears project state without destroying existing material stocks. Show construction progress in markers, tooltips and copy diagnostics.
 
 ---
 
@@ -90,45 +91,11 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
   - Closed-economy scale invariance: `0.5`, `1` and `10 g/worker` runs match normalized coal, goods, wood, food and labor throughput without low-gold stalls.
   - Zero placement minting: placing/erasing towns and founding firms/hamlets conserve `seeded + mined === total()` to `< 1e-11`.
   - Gold-mine wood gate: cutting off sawmill wood halts gold extraction after initial timber runs out; restoring wood restarts extraction.
-  - Cell firm founding: idle fresh `labor` near forest + wood demand founds and builds a working sawmill with `0` minted gold.
+  - Cell firm founding: sustained idle fresh `labor` near forest + wood demand founds and builds a working sawmill with `0` minted gold, including through full simulation ticks. Temporary congestion, absent inputs, water barriers and reserved plots must not found unsuitable firms.
+  - Construction lifecycle: delivered wood and labor gates, exact paid-stock/wallet accounting, forest conversion, cooldown, torus/bounded edges, erase/reset and finite garden label numbering.
   - Bank loop (C.4): a zero-purse founded sawmill borrows `F1` gold (and `F3` credit notes when enabled), pays `payOnEntry` wages into `laborFlow.gold`, and repays principal + interest from `PAY_WOOD` stream receipts.
 - **L2 (manual feel & visual pass in `prototype/price-model-b2/index.html`):**
   - Flow arrows on Coal, Goods, Wood, Food, Labor, Depleted and Gold views remain smooth, continuous and immediately responsive to placing/removing actors — no pulsing freezes or dead rings.
+  - A sustained idle workforce near an unmet commodity bid creates a construction site; its hollow marker fills a progress arc, tooltip reports percent built, and production starts only on completion. Inspect mine/factory wood deliveries and farm/sawmill forest clearing. Erasing an unfinished site preserves stocks; resetting removes every construction marker.
   - Switching `0 / 1 / 10 g/w` on reset keeps identical smooth motion while price legends rescale naturally.
   - Placed towns start broke and earn gold from resting commuters rather than conjuring gold on click.
-
-
-## Implementation checkpoint — 2026-12-03
-
-C.2 engine/UI work is implemented and its six focused regressions pass. **The full lab is not green yet:** `node --test` reports **74 pass / 6 fail / 80 total** (68/74 original checks plus 6/6 new checks; baseline was 49/74). No existing assertion or throughput threshold was relaxed. C.3 and C.4 are still unimplemented; full nominal-scale equivalence and L2 visual validation remain outstanding.
-
-### Changes and fixture diagnoses
-
-- Gold mines now buy/advertise/consume wood. Reference reset records 0.6 bootstrap wood per mine in `harvest.seededWood`; interactive placement gets none. Consuming wood expenses its cost, removes its proportional `paid` fraction and records disposal/usage. The wage helper follows labor's new recipe index.
-- Optional Monastery gardens reserve legal fertile plots using `LandFirms.plotOwner`, produce seasonal noncommercial food, and distribute continuous local free rations to nearby needy town households before starvation updates. They reserve land rather than stamping industrial wasteland. Erasing releases plots; food already grown remains physical stock. This is an aggregate-cell household-gathering adaptation, not particle worker identities or a new transport mode.
-- Garden tools, actor badges/markers, diagnostic labels and UI smoke coverage are wired. The continuous transport kernel, flow arrows, payment streams and companion advection are unchanged. No particle-lab files were changed.
-- Synthetic behavioral scenarios that assumed placement funding now call explicit `scenarioTown` helpers (the same recorded gold/store endowment as reset). These are opt-in test fixtures, never production placement hooks. Synthetic gold wage scenarios explicitly supply recorded bootstrap timber. Editor/conservation and intentionally broke-town scenarios retain raw `setActor` calls.
-- Diagnosed placement-funding failures: isolated residents were being evicted from broke towns; commodity-price/arrival/seam tests had zero taxpayer cash and hence zero bids; sawmill/farm scenarios had no funded commodity buyer; tax/appeal/vacancy/wealth-class scenarios had zero savings, making tax comparisons or eviction wallets degenerate. Explicit endowments resolve those assumptions without restoring click-to-mint behavior. The new wood requirement also explains the wage-split fixture's otherwise empty shift and NaN per-worker result.
-- Reference-map wood production and the mined-gold inflation comparison now pass after adding mine timber demand. The new regressions separately check wood cutoff/restart, commercial timber billing, bootstrap-only seeding, free garden food with paid stock preserved, plot release, and repeated zero-money town/garden edits (1e-11 gold tolerance).
-
-### Six remaining original failures (assertions preserved)
-
-| Check | Diagnostic observation after explicit scenario funding |
-|---|---|
-| Mixed wild forage / commercial farm billing (`farms.test.js`) | Farm never hires or claims plots. At 25s food bid ~0.194 at farm versus scaled farm gate ~0.517, with abundant free forage supplying the town. Diagnose commercial startup/demand before changing any fixture beyond its funding. |
-| Factory / mine / town profits (`simulation.test.js`) | At 45s factory profit ~0.0119 versus >0.05 assertion, mine ~0.000018 versus >0.005, town ~0.253, population ~12.17. Wages and trade are positive. |
-| Supplied town vs rival (`simulation.test.js`) | At 40s goods ~11.97 passes >5; population ~12.70 vs rival ~10, below the required +6 contrast. Food sat=1 and no starvation. |
-| Anti-siphon wage capture (`worker-money.test.js`) | Supplied-town gold gain ~0.928 vs required ~0.962 (30% of ~3.205 mined); idle bystander gain only ~0.000378. Wage stream remains negligible. |
-| Worker/town pool balance (`worker-money.test.js`) | Active-factory workload ~0.03765 vs >0.05, idle=0; active/idle pool ~0.400/0.153, town/quiet ~0.336/0.215. |
-| Full healthy / shrinking town appeal (`worker-money.test.js`) | Full home bid ~2.963 vs dying ~0.778 (required contrast >5×). Unsupplied shrinking town still gets a spare-capacity comfort lift; inspect `restComfort` against the draft before altering the check. |
-
-Before assuming C.1 complete, examine the still-fixed experimental `fieldKnee`, nominal floors/home-field units, and the fact that `surplusCool` is in `townRestTax` but not `townEffectiveMult` (used by ongoing living-tax collection). These are investigation leads, not verified fixes.
-
-### L2 click-through (not performed)
-
-1. Open `prototype/price-model-b2/index.html`, select Wood, Labor and Gold in turn; step/run the reference map and confirm smooth two-way flows and nonzero sawmill production.
-2. Place a gold mine interactively: no free timber or cash should appear. Supply real timber and workers and verify extraction starts; remove delivery and let the stock run out.
-3. Place Garden on fertile empty land, inspect its surrounding reserved plots, and run through the six-second growing season. Nearby broke households should receive free food without commercial food bills. Erase it and check the plots become available again while existing food remains.
-4. Place/erase towns and check seeded gold does not change. Check all resource-view arrows still respond immediately and continuously.
-5. Repeat wrap/bounded topology switching, inspect garden markers/tooltips, and copy diagnostics to confirm the new actor does not break rendering.
-6. Monetary reset presets and bank/credit toggles await C.4; their side-by-side visual validation cannot yet be claimed.

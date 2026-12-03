@@ -173,7 +173,8 @@ class ActorOptimizer {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const actor = actors[i];
 			if (!actor) continue;
-			if (actor === ECONOMY_TOWN) this.model.towns.stepTown(i);
+			if (this.model.founding.building[i]) this.model.founding.stepBuild(i);
+			else if (actor === ECONOMY_TOWN) this.model.towns.stepTown(i);
 			else if (actor === ECONOMY_SAWMILL) this.model.farms.stepSawmill(i, this.recipes[actor]);
 			else if (actor === ECONOMY_FARM) this.model.farms.stepFarm(i, this.recipes[actor]);
 			else if (actor === ECONOMY_GARDEN) this.model.farms.stepGarden(i);
@@ -185,7 +186,7 @@ class ActorOptimizer {
 		const m = this.model;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const actor = m.actors[i];
-			if (!actor) continue;
+			if (!actor || m.founding.building[i]) continue;
 			m.profit[i] += this.profitBlend * (m.earned[i] - m.profit[i]);
 			if (actor === ECONOMY_TOWN) this.model.towns.adaptTownTax(i);
 			else if (this.recipes[actor]) this.adaptFirmScale(i, this.recipes[actor]);

@@ -622,3 +622,8 @@ worker count fixed across all 7 comparison axes (`|goldDrift|, |noteDrift| <= 5.
 | Issuers | `1` issuer vs `2` competing issuers (`thin_1_sel` vs `thin_2_sel`) | At `25%` reserve `1` and `2` issuers match; at `1%` split reserve (`thin_2_sel`), fragmented reserves + regional clearing raise loans `4.0 -> 4.7`, defaults `0.0 -> 0.3`, Gini `0.41 -> 0.43`. | **Freeze `1` issuer default** with `CURRENCY_CAP = 2` SoA kernel ready for game-side faction banks. |
 
 
+## Cell construction: sustained idleness and conditional buyers
+
+- A worker field's initial doorway/commuter congestion is not persistent unemployment. Instantaneous 5×5 idle-density founding can place competing firms during UI warmup and invalidate otherwise healthy flow calibrations. Gate eligible catchments by sustained density, while retaining write-time best-anchor selection; test both transient congestion and a genuinely idle cluster through full simulation ticks.
+- Adding construction firms to a resource buyer bitmask changes both holding and arrival billing. Check dynamic construction eligibility at both boundaries: a completed factory or mine must neither trap nor pay for timber passing through its cell. Keep construction wood demand independent of labor-pool occupancy, or a full builder pool can turn off wood bids and deadlock construction.
+- Actor-indexed counters must size from the actor enumeration/name table. Adding gardens without extending a fixed seven-slot marker counter silently produces `HNaN`, even when the separate actor badge counts correctly.

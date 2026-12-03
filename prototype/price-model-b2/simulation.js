@@ -214,7 +214,7 @@ class PriceEconomy {
 		this.depletedFlow = makeScratch(1 << ECONOMY_TOWN, 1, LABOR_FLOW_RATE, -1, 0, DEPLETED_SPREAD, true, true);
 		this.depletedFlow.intent = new Float64Array(ECONOMY_SIZE);
 		this.depletedFlow.deltaIntent = new Float64Array(ECONOMY_SIZE);
-		this.woodFlow = makeScratch((1 << ECONOMY_TOWN) | (1 << ECONOMY_GOLD), 1, FLOW_RATE, PAY_WOOD, ECONOMY_SAWMILL, 0, false, false, true);
+		this.woodFlow = makeScratch((1 << ECONOMY_TOWN) | firmBuyers, 1, FLOW_RATE, PAY_WOOD, ECONOMY_SAWMILL, 0, false, false, true);
 		this.foodFlow = makeScratch(1 << ECONOMY_TOWN, 1, FLOW_RATE, PAY_FOOD, ECONOMY_FARM, 0, false, false, true);
 		this.stocks = [this.coal, this.goods, this.labor, this.depleted, this.wood, this.food];
 		this.flows = [this.coalFlow, this.goodsFlow, this.laborFlow, this.depletedFlow, this.woodFlow, this.foodFlow];
@@ -226,6 +226,7 @@ class PriceEconomy {
 		this.farms = new LandFirms(this);
 		this.settlements = new Settlements(this);
 		this.harvest = new Harvest(this);
+		this.founding = new FirmFounding(this);
 		this.decay = true;
 		this.derived = true;
 		this.suppression = true;
@@ -287,6 +288,7 @@ class PriceEconomy {
 		this.workforce.resetResidents();
 		this.money.reset();
 		this.harvest.reset();
+		this.founding.reset();
 		this.producedCoal = this.burnedCoal = this.producedGoods = this.consumedGoods = 0;
 		this.suppliedLabor = this.workedLabor = this.emittedDepleted = this.restedDepleted = 0;
 		this.coalRate = this.goodsRate = this.uptakeRate = 0;
@@ -309,6 +311,7 @@ class PriceEconomy {
 			}
 		}
 		this.actors[i] = kind;
+		this.founding.placed(i);
 		this.farms.placed(i, kind);
 		this.settlements.placed(i, kind);
 		if (kind) {
@@ -379,6 +382,7 @@ class PriceEconomy {
 		this.workforce.stepStill();
 		this.workforce.stepLife();
 		this.settlements.step();
+		this.founding.step();
 		this.land.step();
 		this.optimizer.adaptActors();
 		this.coalRate = (this.producedCoal - coalBefore) / ECONOMY_DT;
@@ -394,7 +398,10 @@ class PriceEconomy {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = actors[i];
 			let bCoal = -1, bGoods = -1, bWood = -1, bFood = -1, bLabor = -1, bHome = -1, bRest = -1;
-			if (a === ECONOMY_TOWN) {
+			if (this.founding.building[i]) {
+				bWood = this.founding.woodBid(i);
+				bLabor = this.founding.laborBid(i);
+			} else if (a === ECONOMY_TOWN) {
 				bCoal = towns.townCoalBid(i);
 				bGoods = towns.townGoodsBid(i);
 				bWood = towns.townWoodBid(i);
@@ -455,8 +462,14 @@ class PriceEconomy {
 		this.depletedFlow.alt = this.priceRest;
 	}
 
+	isBuyer(scratch, i) {
+		const kind = this.actors[i];
+		if (!(scratch.buyers & (1 << kind))) return false;
+		return scratch !== this.woodFlow || kind === ECONOMY_TOWN || kind === ECONOMY_GOLD || !!this.founding.building[i];
+	}
+
 	holdsAt(scratch, price, i) {
-		if (!(scratch.buyers & (1 << this.actors[i]))) return false;
+		if (!this.isBuyer(scratch, i)) return false;
 		if (scratch.spread === 0) return true;
 		return scratch.cap[i] > 0 && !hasBetterNeighbor(scratch, price, i);
 	}
@@ -515,7 +528,7 @@ class PriceEconomy {
 					owner[i] = -1;
 				}
 			}
-			if (bought > 0 && after > 1e-12 && scratch.payStream >= 0 && (buyers & (1 << this.actors[i]))) this.buyArrival(scratch, i, bought * price[i]);
+			if (bought > 0 && after > 1e-12 && scratch.payStream >= 0 && this.isBuyer(scratch, i)) this.buyArrival(scratch, i, bought * price[i]);
 			if (after <= 1e-12 && scratch.hasCost) scratch.cost[i] = 0;
 		}
 	}

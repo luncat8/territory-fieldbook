@@ -121,6 +121,8 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 | `settlement.js` | `Settlements` | Forest regrowth, cell-advected settle intent, write-time gather grid, young-town founding and tier growth |
 | `harvest.js` | `Harvest` | Idle-resident foraging, scenario bootstrap timber, town food/wood stores, room-build draw, hunger and local free garden rations |
 | `farms.js` | `LandFirms` | 5×5 patch sawmills, plot-clearing moisture farms with outside-ring waste and shared-claim seasonal Monastery gardens |
+| `founding.js` | `FirmFounding` | Sustained idle-workforce gather grid, coal deposits, reachable profitable firm siting, wood/labor construction and self-clearing |
+| `founding.test.js` | C.3 regressions | Full-tick zero-mint sawmill founding/build/production, siting gates, construction accounting, topology, lifecycle and marker diagnostics |
 | `resource-parity.test.js` | C.2 regressions | Bootstrap timber, mine wood gating/restart/billing, free garden food, plot release and zero-money placement |
 | `fields.js` | `FieldPlot`, `FieldRelief` | Cell-aligned heatmaps, contours, stock/gold flux vectors, plot/actor markers and tooltips |
 | `telemetry.js` | `EconomyTelemetry` | Header sparklines and resource/waste/people/gold conservation ledgers |
