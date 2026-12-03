@@ -22,3 +22,18 @@
 - Validation: `node --check` clean; `price-model-b2` **99/99**; `particle-transfer-b2` untouched (100/100). No existing assertion or threshold changed; `diagnostics.test.js` partition sum extended with the new buckets.
 - Decision: model bank seed defaults to 0 (reference calibration unchanged); bench default charters 10% of scenario town gold.
 - Open: F3 credit notes, selective consent and `Currencies` are not ported — they need note companions on `laborFlow`/`depletedFlow`/streams at ~38 wallet touch sites; 0 g/w still stalls in this lab. Test 67 passes with thin margins (factory 0.055 > 0.05, town 0.217 > 0.2). No human visual pass yet.
+
+
+## 2026-12-03 — C.4 bench interchange and T.4 foreclosure accounting
+- Review: removed transient implementation status from the standing C.4 roadmap; open scope stays in this worklog.
+- Changed: `prototype/shared/bench-prefs.js` (feature): validated native JSON interchange, explicit unsupported cell modes, fractional gold options and import controls in both labs.
+- Fixed: both `settings.js` and `app.js`: blocked file-origin storage, one-reset imports, cell save-after-mutation ordering and typing-safe shortcuts.
+- Fixed: particle `owners.js`, `founding.js`, `banks.js`, `gold.js`, `diagnostics.js`: full-price atomic resale, issuer-preserving creditors, principal + interest recovery, gold-only reserve receipts, foreign-note assets and idempotent custody counts.
+- Fixed: shared CSS and both `fields.js`: unobstructed narrow-screen controls/inspector, wrapping controls and zero-size canvas draw guards; shared mobile playback rules moved intact from cell CSS.
+- Validation: touched JS passes `node --check`; combined `node --test prototype/price-model-b2/*.test.js prototype/particle-transfer-b2/*.test.js prototype/shared/*.test.js` passes **207/207** (99 cell, 103 particle, 5 shared); no existing economic threshold weakened.
+- Browser: real Chromium at 1366×1000 and 390×844; both import directions, 0.5 g/w select, bank-off/O1, clipboard, unsupported atomic rejection, typing shortcuts and mobile import clicks pass; zero page errors, horizontal overflow or inspector/form overlap.
+- Decision: imports replace settings on a fresh reference map, not world state. Identical controls do not imply identical funding allocation, workforce or transport dynamics; unsupported cell monetary modes are refused before mutation.
+- Decision: returned own-bank notes cancel that issuer's liability; foreign notes stay bank-held assets at face value, included in equity and note diagnostics but never counted as gold liquidity.
+- Open: cell F3/consent/issuers remain unimplemented; banks hold foreign sale notes without automatic interbank redemption. The full construction/flow-feel manual checklist is not claimed by the browser import pass.
+- Pitfalls: native selects discard absent options, storage acquisition can throw, and aggregate note totals lose issuer identity; see `findings-pitfalls-skills.md`.
+- Next: port note companions and settlement to the cell engine for C.4 F3, then compare matched credit/consent scenarios; define interbank redemption of bank-held foreign notes separately.

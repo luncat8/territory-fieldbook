@@ -348,8 +348,10 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		querySelector: (sel) => sel === 'canvas' ? makeEl() : sel === 'strong' ? makeEl() : { style: {} }
 	}));
 
-	const prev = { window: globalThis.window, document: globalThis.document, matchMedia: globalThis.matchMedia, getComputedStyle: globalThis.getComputedStyle, requestAnimationFrame: globalThis.requestAnimationFrame };
+	const prefsStore = new Map(), documentListeners = {};
+	const prev = { localStorage: globalThis.localStorage, window: globalThis.window, document: globalThis.document, matchMedia: globalThis.matchMedia, getComputedStyle: globalThis.getComputedStyle, requestAnimationFrame: globalThis.requestAnimationFrame };
 	Object.assign(globalThis, {
+		localStorage: { getItem: key => prefsStore.get(key) || null, setItem: (key, value) => prefsStore.set(key, value), removeItem: key => prefsStore.delete(key) },
 		window: { devicePixelRatio: 1, addEventListener() {} },
 		matchMedia: () => ({ matches: true }),
 		getComputedStyle: () => ({ color: '#fff' }),
@@ -358,7 +360,7 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 			body: makeEl('body'),
 			getElementById: getEl,
 			createElement: () => makeEl(),
-			addEventListener() {},
+			addEventListener: (type, fn) => { documentListeners[type] = fn; },
 			execCommand() {},
 			fonts: { ready: { then() {} } },
 			querySelectorAll: (sel) => {
@@ -372,7 +374,7 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		}
 	});
 	try {
-		for (const file of ['diagnostics.js', 'settings.js', '../shared/lab-ui.js', '../shared/economy-panel.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
+		for (const file of ['diagnostics.js', 'settings.js', '../shared/lab-ui.js', '../shared/economy-panel.js', '../shared/bench-prefs.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 		assert.match(getEl('actor-count').textContent, /1 S · 1 A/, 'actor badge reports starter sawmill and farm');
 		assert.match(getEl('grid-size').textContent, /wrap/, 'grid badge shows the torus default');
@@ -405,6 +407,32 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		inspectBtn.trigger('click');
 		getEl('resource-map').trigger('pointermove', { clientX: 22 + 15.5 * 9, clientY: 9 + 14.5 * 8 });
 		assert.ok(getEl('resource-map').nextElementSibling.textContent.length > 20, 'cell tooltip renders without error');
+		for (const id of ['price-decay', 'derived-bid', 'stock-suppression']) {
+			getEl(id).checked = false;
+			getEl(id).trigger('change');
+		}
+		let stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		assert.equal(stored.decay, false, 'prefs save after the model change, not one click behind');
+		assert.equal(stored.derived, false);
+		assert.equal(stored.suppression, false);
+		const imported = { v: 2, goldPerWorker: 0.5, ownership: 'O1', bankEnabled: false, flow: false, wrap: false };
+		getEl('import-prefs').value = JSON.stringify(imported);
+		getEl('import-settings').trigger('click');
+		stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		assert.equal(stored.goldPerWorker, 0.5);
+		assert.equal(stored.bank, false);
+		assert.equal(stored.ownership, 'O1');
+		assert.equal(getEl('show-flow').checked, false);
+		assert.match(getEl('grid-size').textContent, /bounded/);
+		assert.match(getEl('prefs-message').textContent, /imported/);
+		getEl('import-prefs').value = JSON.stringify({ ...imported, credit: true });
+		getEl('import-settings').trigger('click');
+		assert.match(getEl('prefs-message').textContent, /does not support/);
+		assert.deepEqual(JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings')), stored);
+		documentListeners.keydown({ key: '?', target: { closest: () => true } });
+		assert.notEqual(getEl('field-guide').open, true, 'typing in preferences must not open help');
+		setMapWrap(true);
+
 	} finally {
 		Object.assign(globalThis, prev);
 	}

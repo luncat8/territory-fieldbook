@@ -1,5 +1,5 @@
 // Owns: capital-funded GoldBank — F0/F1 gold loans, F3 credit notes, owner chartering, simple interest, arrears, default, FIFO redemption and suspension.
-// Edit for: loan size, rate, term, grace period, refusal rules, note issuance/redemption policy; never physical production.
+// Edit for: lending/redemption policy and issuer-preserving facility-sale receipts; never physical production.
 'use strict';
 
 const LOAN_RATE = 0.002;
@@ -58,7 +58,7 @@ class GoldBank {
 
 	reset() {
 		for (const col of [this.principal, this.original, this.interestDue, this.principalDue, this.overdue, this.defaulted, this.retryAt, this.refusalCool, this.noteLoan]) col.fill(0);
-		this.reserve = this.capital = 0;
+		this.reserve = this.capital = this.foreignNotes = this.saleIncome = 0;
 		this.lent = this.repaid = this.interest = this.goldInterest = this.noteInterest = this.writtenOff = 0;
 		this.loans = this.cleared = this.defaults = this.refusals = 0;
 		this.noteLiability = this.noteIssued = this.noteRetired = 0;
@@ -93,11 +93,25 @@ class GoldBank {
 		return sum;
 	}
 
-	// Equity is reserve plus performing loans at book value less the notes still owed: origination books a loan
-	// asset against a matching note liability (no equity change), interest in notes retires the liability into
-	// earnings, and redemption settles liability with reserve one-for-one (plan M.4 F3).
+	// Foreign paper is a face-value asset, not gold liquidity. Own notes remain liabilities
+	// until returned; loan origination matches the asset and liability without changing equity.
 	equity() {
-		return this.reserve + this.loanAssets() - this.noteLiability;
+		return this.reserve + this.foreignNotes + this.loanAssets() - this.noteLiability;
+	}
+
+	// Own notes cancel liabilities; another issuer's paper stays a note asset, never gold reserve.
+	receiveSale(gold, n0, n1) {
+		this.reserve += gold;
+		this.saleIncome += gold + n0 + n1;
+		const own = this.slot === 0 ? n0 : n1, foreign = this.slot === 0 ? n1 : n0;
+		this.noteLiability -= own;
+		this.noteRetired += own;
+		this.foreignNotes += foreign;
+		const cur = this.model.currencies;
+		if (cur) {
+			cur.bankHeld[1 - this.slot] += foreign;
+			cur.syncPrimary();
+		}
 	}
 
 	eps() {

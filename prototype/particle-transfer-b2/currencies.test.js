@@ -218,3 +218,69 @@ test('LabSettings migrates v1, validates v2 JSON and persists cleanly across sto
 	LabSettings.clear(mockStorage);
 	assert.equal(LabSettings.load(mockStorage), null);
 });
+
+test('bank resale keeps both note issuers exact, never turns notes into gold and recovers creditors first', () => {
+	for (const slot of [0, 1]) {
+		const m = bareModel(), cell = economyIndex(10, 10);
+		m.issuerCount = 2;
+		m.currencies.charter('Bank B');
+		m.setActor(cell, ECONOMY_MINE);
+		m.owners.detach(cell);
+		let seller = m.owners.create(-1);
+		while (m.money.bankForOwner(seller).slot !== slot) seller = m.owners.create(-1);
+		m.owners.attach(cell, seller);
+		const buyer = m.owners.create(-1), bank = m.money.bankForOwner(seller), other = m.money.bankForSlot(1 - slot);
+		m.money.initial = m.owners.cash[buyer] = 1;
+		m.currencies.issueToOwner(0, buyer, 2);
+		m.currencies.issueToOwner(1, buyer, 3);
+		m.owners.owed[seller] = 3;
+		m.owners.seizeToBank(cell);
+		m.owners.cash[seller] = 100;
+		assert.equal(m.founding.pickResaleBuyer(cell, 6), buyer, 'former owner cannot block resale by selecting itself');
+		m.owners.cash[seller] = 0;
+		const equity = bank.equity(), otherEquity = other.equity();
+		assert.equal(m.owners.sellFromBank(cell, buyer, 6), true);
+		assert.equal(m.owners.ownerAt(cell), buyer);
+		assert.equal(m.owners.bankOwned[cell], 0);
+		assert.equal(m.owners.facilities[seller], 0);
+		assert.equal(m.owners.facilities[buyer], 1);
+		near(m.owners.notes[seller], 2);
+		near(m.currencies.ownerNotes[1][seller], 1);
+		near(bank.reserve, 1, 1e-12);
+		near(bank.foreignNotes, slot === 0 ? 2 : 0);
+		near(bank.saleIncome, 3);
+		near(bank.equity() - equity, 3);
+		near(other.equity(), otherEquity);
+		near(m.money.total(), 1);
+		near(m.currencies.drift(0), 0, 1e-12);
+		near(m.currencies.drift(1), 0, 1e-12);
+		const s = new EconomyDiagnostics(m).snapshot();
+		near(s.noteHeld, s.noteOut, 1e-12);
+	}
+});
+
+test('bank resale is all-or-nothing, wallet-funded at full price and cannot be bypassed as a private sale', () => {
+	const m = bareModel(), cell = economyIndex(10, 10);
+	m.setActor(cell, ECONOMY_MINE);
+	const seller = m.owners.ownerAt(cell);
+	const w = m.workers.spawn(10.5, 10.5, WORKER_STILL, 0, 0, 1, true);
+	const buyer = m.owners.create(m.workers.id[w]);
+	m.money.initial = m.workers.gold[w] = 2;
+	m.owners.seizeToBank(cell);
+	m.owners.seizeToBank(cell);
+	assert.equal(m.owners.facilities[seller], 0, 'seizure is idempotent');
+	assert.equal(m.owners.buyFacility(cell, w, 0), false, 'private transfer cannot bypass bank custody');
+	for (const price of [0, -1, NaN, Infinity, 3]) assert.equal(m.owners.sellFromBank(cell, buyer, price), false);
+	assert.equal(m.workers.gold[w], 2, 'failed purchases do not invest or debit the wallet');
+	assert.equal(m.owners.cash[buyer], 0);
+	assert.equal(m.owners.bankOwned[cell], 1);
+	assert.equal(m.owners.sellFromBank(cell, buyer, 2), true);
+	assert.equal(m.workers.gold[w], 0);
+	assert.equal(m.owners.capital[buyer], 2);
+	near(m.money.total(), m.money.initial);
+	assert.equal(m.owners.sellFromBank(cell, buyer, 2), false, 'a sold site cannot sell twice');
+	m.owners.seizeToBank(cell);
+	assert.equal(m.owners.facilities[buyer], 0);
+	m.owners.detach(cell);
+	assert.equal(m.owners.facilities[buyer], 0, 'erasing bank custody does not decrement twice');
+});

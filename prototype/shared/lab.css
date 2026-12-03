@@ -187,3 +187,10 @@ dialog h2{font-size:28px;margin:3px 0 16px;letter-spacing:-.045em}
 .copy-button{flex:none;display:inline-grid;place-items:center;width:22px;height:20px;padding:0;border:1px solid #393a45;border-radius:5px;background:#222329;color:#c5c5d0;font:13px/1 var(--mono);cursor:pointer}
 .copy-button:hover{background:#292a34;border-color:#535561;color:#efe9fb}
 .copy-button:focus-visible{outline:2px solid #b6a0ff;outline-offset:1px}
+
+.prefs-import>div:first-child{flex:1;min-width:0}
+.prefs-import textarea{display:block;width:100%;margin-top:6px;padding:8px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:5px;font:12px var(--mono);resize:vertical}
+.prefs-import label{display:block;margin-top:10px}
+
+@media(max-width:740px){.field-options,.presets{flex-wrap:wrap}.economy-panel{position:static;width:calc(100% - 40px);max-height:66vh;margin:20px auto}}
+@media(max-width:490px){.overview{display:block}.playback{display:flex;align-items:center;justify-content:space-between;margin-top:16px}.playback-buttons{order:-1}.prefs-import{flex-direction:column;align-items:stretch}}

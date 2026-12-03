@@ -315,9 +315,10 @@ class FirmFounding {
 
 	// Prefers a solvent existing owner (reinvestment) over a funded worker; both must clear price + reserve.
 	pickResaleBuyer(i, price) {
-		const m = this.model, owners = m.owners;
+		const m = this.model, owners = m.owners, seller = owners.ownerAt(i);
 		let bestOwner = -1, bestCash = 0;
 		for (let o = 1; o < owners.count; o++) {
+			if (o === seller) continue;
 			const spendable = owners.cash[o] + owners.notesOf(o) - owners.owed[o] - owners.reserve[o];
 			if (spendable >= price && spendable > bestCash) { bestCash = spendable; bestOwner = o; }
 		}
@@ -325,6 +326,7 @@ class FirmFounding {
 		let bestWorker = -1, bestWallet = 0;
 		const reserve = m.towns.refRestFee() * 4;
 		for (let w = 0; w < m.workers.count; w++) {
+			if (owners.ownerOfWorker(m.workers.id[w]) === seller) continue;
 			const wallet = m.workers.gold[w] + m.money.workerNotes(w);
 			if (wallet >= price + reserve && wallet > bestWallet) { bestWallet = wallet; bestWorker = w; }
 		}

@@ -100,8 +100,8 @@ class LabSettings {
 			model.bankEnabled = s.bankEnabled;
 			model.bankCharter = s.bankCharter;
 			model.issuerCount = s.issuers;
-			if (needReset) {
-				model.scenario.goldPerWorker = s.goldPerWorker;
+			model.scenario.goldPerWorker = s.goldPerWorker;
+			if (needReset && opts.reset !== false) {
 				model.reset();
 				model.money.transportPreset = s.transport;
 				model.goodsPool.depotMode = s.depot;
@@ -119,8 +119,13 @@ class LabSettings {
 		return JSON.stringify(LabSettings.capture(model, ui));
 	}
 
+	static store(storage) {
+		try { return storage || (typeof localStorage !== 'undefined' ? localStorage : null); }
+		catch (err) { return null; }
+	}
+
 	static save(model, ui = {}, storage) {
-		const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+		const store = LabSettings.store(storage);
 		const json = LabSettings.toJSON(model, ui);
 		if (store) {
 			try { store.setItem(LAB_SETTINGS_KEY, json); } catch (err) { /* quota or sandboxed */ }
@@ -129,7 +134,7 @@ class LabSettings {
 	}
 
 	static load(storage) {
-		const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+		const store = LabSettings.store(storage);
 		if (!store) return null;
 		try {
 			const raw = store.getItem(LAB_SETTINGS_KEY);
@@ -140,7 +145,7 @@ class LabSettings {
 	}
 
 	static clear(storage) {
-		const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+		const store = LabSettings.store(storage);
 		if (!store) return;
 		try { store.removeItem(LAB_SETTINGS_KEY); } catch (err) { /* ignore */ }
 	}

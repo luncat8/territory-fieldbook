@@ -649,3 +649,12 @@ Traps found closing the last six cell-lab (`prototype/price-model-b2/`) economic
   The model charters an empty bank by default; the bench preset funds `BANK_SEED_SHARE` on reset.
 - **Pooled owner cash needs a loan exception.** With `1 / facilities` budgets a fresh O2 loan sized for one
   short site was only one-third drawable; let the borrowing site draw past its share right after a loan.
+
+
+## B2 preference interchange and foreclosure proceeds
+
+- DOM listener order is accounting order for saved prefs: save only after the change handler mutates the model, otherwise reloading restores the previous click. Reading `localStorage` itself can throw on a file origin, before any `getItem` try/catch; guard acquisition too.
+- Native `<select>` controls discard a value without a matching option. A plain DOM stub happily stores `0.5`, but a real browser turns it into `''`; reset then reads zero gold. Add the custom option before resetting and test actual select semantics. JSON inputs must be excluded from global playback/help shortcuts.
+- A multi-issuer purchase cannot carry only aggregate `notePaid` into settlement. Preserve each debit slot through creditor recovery; never credit the same sum to both issuers. Only gold enters bank reserves. Retire only the receiving bank's own paper; foreign paper stays a note asset and must appear in both issuer conservation and bank equity, even while outside public wallets.
+- Foreclosed sites already decrement their former owner's facility count at seizure. Repeated seizure or later detach must not decrement again, and private transfer must not bypass custody. Check full buyer account + wallet funding before investing anything; partial funding must leave both ownership and balances untouched.
+- Responsive controls need an unobstructed hit target, not merely zero horizontal overflow. A fixed diagnostic panel can cover the entire import form on a phone; place it in normal flow at narrow widths and exercise the controls in a real browser. Zero-size intermediate canvases during layout/resize also need a draw guard; canvas stubs do not reject empty source images like real Chromium does.

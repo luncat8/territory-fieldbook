@@ -45,7 +45,7 @@ class LabSettings {
 	}
 
 	// Start gold, bank charter and ownership shape the world, so changing any of them resets the map.
-	static apply(model, input) {
+	static apply(model, input, opts = {}) {
 		const s = LabSettings.normalize(input);
 		if (!s) return null;
 		model.decay = s.decay;
@@ -62,7 +62,7 @@ class LabSettings {
 		model.owners.setMode(mode);
 		model.bank.enabled = s.bank;
 		model.bank.seedShare = share;
-		if (needReset) model.reset();
+		if (needReset && opts.reset !== false) model.reset();
 		return s;
 	}
 
@@ -71,7 +71,8 @@ class LabSettings {
 	}
 
 	static store(storage) {
-		return storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+		try { return storage || (typeof localStorage !== 'undefined' ? localStorage : null); }
+		catch (err) { return null; }
 	}
 
 	static save(model, ui = {}, storage) {

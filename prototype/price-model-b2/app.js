@@ -39,7 +39,7 @@ function bootEconomy() {
 	function syncBench() {
 		const s = LabSettings.capture(model);
 		decay.checked = s.decay; derived.checked = s.derived; suppression.checked = s.suppression;
-		goldPreset.value = String(s.goldPerWorker); ownerPreset.value = s.ownership; bankLoans.checked = s.bank;
+		BenchPrefs.goldPreset(goldPreset,s.goldPerWorker); ownerPreset.value = s.ownership; bankLoans.checked = s.bank;
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',(candidate.dataset.mapEdge === 'wrap') === s.wrap);
 	}
 	function savePrefs() { LabSettings.save(model,{ flow:flow.checked }); }
@@ -142,10 +142,10 @@ function bootEconomy() {
 	function reset() {
 		const s = LabSettings.capture(model,{ flow:flow.checked });
 		s.goldPerWorker = Number(goldPreset.value); s.ownership = ownerPreset.value; s.bank = bankLoans.checked;
-		LabSettings.apply(model,s);
+		LabSettings.apply(model,s,{ reset:false });
 		model.reset(); stats.reset(model); diagnostics.reset(); syncActors(); clearSelection(); savePrefs();
 		accumulator = 0; lastFrame = performance.now();
-		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · bank ${s.bank ? `F1 (${model.bank.reserve.toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · no gold: trade stalls until credit notes land in this lab'}.`;
+		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · bank ${s.bank ? `F1 (${model.bank.reserve.toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · zero starting gold: trade needs gold mined on this map'}.`;
 		texts(); paint();
 	}
 
@@ -184,13 +184,17 @@ function bootEconomy() {
 	runButton.addEventListener('click',toggleRun);
 	stepButton.addEventListener('click',() => { tick(); texts(); paint(); });
 	speedSelect.addEventListener('change',() => { speed = Number(speedSelect.value); });
-	for (const control of [decay, derived, suppression, flow]) control.addEventListener('change',savePrefs);
 	bankLoans.addEventListener('change',() => { message.textContent = `Bank loans ${bankLoans.checked ? 'on' : 'off'} from the next Reset.`; });
 	labBindCopy($('export-settings'), () => LabSettings.toJSON(model,{ flow:flow.checked }));
+	BenchPrefs.bind('cell', raw => {
+		const s = LabSettings.apply(model,raw,{ reset:false });
+		flow.checked = s.flow;
+		syncBench(); syncEdgeLabel(); reset();
+	}, text => { $('prefs-message').textContent = text; });
 	$('reset-settings').addEventListener('click',() => {
 		LabSettings.clear();
 		flow.checked = LabSettings.defaults().flow;
-		LabSettings.apply(model,LabSettings.defaults());
+		LabSettings.apply(model,LabSettings.defaults(),{ reset:false });
 		syncBench(); syncEdgeLabel(); reset();
 		message.textContent = 'Saved prefs cleared · defaults restored on a new map.';
 	});
@@ -198,6 +202,7 @@ function bootEconomy() {
 	derived.addEventListener('change',() => { model.derived = derived.checked; message.textContent = `Derived bid ${model.derived ? 'enabled' : 'disabled'}.`; });
 	suppression.addEventListener('change',() => { model.suppression = suppression.checked; message.textContent = `Stock suppression ${model.suppression ? 'enabled' : 'disabled'}.`; });
 	flow.addEventListener('change',() => { dirty = true; });
+	for (const control of [decay, derived, suppression, flow]) control.addEventListener('change',savePrefs);
 	for (const button of edgeButtons) button.addEventListener('click',() => {
 		const wrap = button.dataset.mapEdge === 'wrap';
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',candidate === button);
@@ -218,7 +223,8 @@ function bootEconomy() {
 		if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close();
 	});
 	document.addEventListener('keydown',event => {
-		if (guide.open || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+		if (guide.open || event.repeat || event.ctrlKey || event.altKey || event.metaKey
+			|| event.target.closest('input,select,textarea,[contenteditable="true"]')) return;
 		if (event.key === '?') { guide.showModal(); return; }
 		if (event.key === 'Escape') { clearSelection(); message.textContent = 'Both maps are linked.'; return; }
 		if (event.code !== 'Space' || event.target.closest('button,select,input')) return;

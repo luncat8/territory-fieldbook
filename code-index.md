@@ -68,6 +68,8 @@ Loaded by both B2 prototype labs before each lab's `app.js`.
 |---|---|---|
 | `prototype/shared/lab.css` | — | Common layout, cards, controls and inspector styles overridden per lab by `styles.css` |
 | `prototype/shared/lab-ui.js` | `$`, `ICON_PATHS`, `labIcon`, `labCopyHtml`, `labBindCopy` | DOM lookup, inline SVG icons and ⧉ clipboard buttons |
+| `prototype/shared/bench-prefs.js` | `BenchPrefs` | Native B2 prefs interchange, explicit unsupported-mode rejection, import controls and fractional starting-gold select options |
+| `prototype/shared/bench-prefs.test.js` | — | Cross-engine settings, validation, select, blocked-storage and zero-size render regressions (`node --test prototype/shared/*.test.js`) |
 | `prototype/shared/economy-panel.js` | `EconomyPanel` | Pure inspector view (grouped stat rows, stall flags, ⧉ copy) over each lab's `diagnostics.js` |
 
 ---
@@ -83,9 +85,9 @@ Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
 | `steering.js` | `Steering` | Edge conductance, full-res & coarse-forage gradient sampling and bounded particle movement |
 | `forage.js` | `ForageSystem` | Half-resolution 4-tick food gradient, regenerating shore/forest wild food and Monastery gardens |
 | `gold.js` | `GoldMoney` | Gold origin ledger, scenario funding, town purses, owner waterfall, claims and transport/custody accounts |
-| `owners.js` | `OwnerRegistry` | Owner and facility identities, shared/isolated cash & debt, per-facility budgets and debt limits |
+| `owners.js` | `OwnerRegistry` | Owner and facility identities, shared/isolated cash & debt, per-facility budgets, debt limits and atomic bank resales with issuer-preserving proceeds |
 | `currencies.js` | `Currencies` | Flat SoA paper-note balances (`CURRENCY_CAP = 2`), per-town consent and note conservation drift |
-| `banks.js` | `GoldBank` | Gold (`F1`) and credit-note (`F3`) loans, owner chartering, simple interest, default, FIFO par redemption and suspension |
+| `banks.js` | `GoldBank` | Gold (`F1`) and credit-note (`F3`) loans, owner chartering, simple interest, default, FIFO par redemption, suspension, sale receipts and bank-held foreign-note assets |
 | `goods.js` | `GoodsPool` | SoA goods particles, producer spawn buffers, haul/spoilage accrual and buyer room/cash admission |
 | `workforce.js` | `WorkerPolicy`, `walletWeight` | Wallet-weighted Pareto home score (`priceHome` vs `priceRest`) and shelter rest rate |
 | `workers.js` | `WorkerPool` | SoA worker particles, life-cycle states (`WALK_JOB..FORAGE`), shift/pool/room queues and entry wages |

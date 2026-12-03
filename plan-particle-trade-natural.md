@@ -72,6 +72,7 @@ Source drafts: `draft/particle_transfer_model.md`, `draft/economy-money-bank.md`
     - Do **not** erase the actor (`setActor(i, 0)`) or silently wipe worker wage claims.
     - Transfer the facility to **bank custody** (`owners.bankOwned[i] = 1`, pausing hiring until bought). If the owner has other solvent facilities (`O2`), selling one negative facility to the bank writes down the agreed share of owner debt; if it was the owner's last facility, the owner closes and the bank holds the site for resale.
     - **Resale (`stepBankResale`):** on founding scans (or owner reinvestment checks), a funded worker or profitable owner can buy a bank-owned facility where current price/resource margin is positive at a discounted liquidation price (`BANK_RESALE_SHARE` of construction labor value, or `0` initiation with a fresh restructured bank loan if no cash buyer exists after a cooldown), recovering unpaid claims from sale proceeds first.
+    - Resale is atomic at the full quoted positive price. Preserve each note issuer through creditor recovery (wages, principal and accrued interest). Only paid gold enters the selling bank's reserve; its own returned notes cancel liabilities, while foreign notes remain bank-held note assets valued at par, not lendable gold. Track sale income separately from loan interest. Seizure/detach are idempotent for facility counts; private sales cannot bypass bank custody or sell the site twice.
 
 ---
 

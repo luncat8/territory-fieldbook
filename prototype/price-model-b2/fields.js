@@ -177,6 +177,7 @@ class FieldPlot {
 	}
 
 	draw(model, selection, vectors) {
+		if (!this.w || !this.h) return;
 		const { ctx:g, isStock, pw, ph, left, top, cw, ch } = this;
 		const data = this.fieldFor(model);
 		this.rescale(data);

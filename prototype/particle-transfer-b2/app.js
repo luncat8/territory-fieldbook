@@ -63,7 +63,7 @@ function bootEconomy() {
 		suppression.checked = model.suppression;
 		creditBox.checked = model.creditOn;
 		consentBox.checked = Boolean(model.currencies && model.currencies.consentMode === CONSENT_SELECTIVE);
-		goldPreset.value = String(model.scenario.goldPerWorker);
+		BenchPrefs.goldPreset(goldPreset,model.scenario.goldPerWorker);
 		transportPreset.value = model.money.transportPreset;
 		if (s) {
 			shapeSelect.value = s.shape;
@@ -292,12 +292,16 @@ function bootEconomy() {
 		creditMessage.textContent = `Redeemed ${(r0.fill + r1.fill).toFixed(2)} g of ${held.toFixed(2)} g notes; ${(r0.queued + r1.queued).toFixed(2)} g queued${susp}.`;
 	});
 	labBindCopy(exportSettings, () => LabSettings.toJSON(model, uiSnapshot()));
+	BenchPrefs.bind('particle', raw => {
+		const s = LabSettings.apply(model,raw,{ applyWorld:true, reset:false });
+		syncControlsFromModel(s); syncEdgeLabel(); reset(); saveSettings();
+	}, text => { $('prefs-message').textContent = text; });
 	resetSettings.addEventListener('click', () => {
 		LabSettings.clear();
 		const d = LabSettings.defaults();
 		if (model.bank.notesSettled() && (!model.bankB || model.bankB.notesSettled())) model.creditOn = false;
 		else d.credit = true;
-		LabSettings.apply(model, d, { applyWorld: true });
+		LabSettings.apply(model, d, { applyWorld: true, reset: false });
 		syncControlsFromModel(d);
 		syncEdgeLabel();
 		reset();
@@ -334,7 +338,8 @@ function bootEconomy() {
 		if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close();
 	});
 	document.addEventListener('keydown', event => {
-		if (guide.open || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+		if (guide.open || event.repeat || event.ctrlKey || event.altKey || event.metaKey
+			|| event.target.closest('input,select,textarea,[contenteditable="true"]')) return;
 		if (event.key === '?') { guide.showModal(); return; }
 		if (event.key === 'Escape') { clearSelection(); message.textContent = 'Both maps are linked.'; return; }
 		if (event.code !== 'Space' || event.target.closest('button,select,input')) return;

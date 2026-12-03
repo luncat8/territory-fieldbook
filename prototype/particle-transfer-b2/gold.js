@@ -408,10 +408,14 @@ class GoldMoney {
 		return (this.isTown(i) ? this.purse[i] : this.model.owners.goldAt(i)) + this.model.workerGold[i];
 	}
 
-	// Every note balance the bank owes: town purses, owner and worker wallets, transport and custody.
+	// Every outstanding note, including foreign paper held by banks after facility sales.
 	noteTotal() {
 		const m = this.model;
-		if (m.currencies) return m.currencies.allPublicNotes();
+		if (m.currencies) {
+			let sum = m.currencies.allPublicNotes();
+			for (let k = 0; k < m.currencies.count; k++) sum += m.currencies.bankHeld[k];
+			return sum;
+		}
 		let sum = this.noteTransport + this.noteCustody;
 		for (let i = 0; i < ECONOMY_SIZE; i++) sum += this.notePurse[i];
 		if (m.owners) sum += m.owners.totalNotes();

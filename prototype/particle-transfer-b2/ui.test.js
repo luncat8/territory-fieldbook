@@ -71,7 +71,8 @@ const cardStub = { querySelector() { return makeNode('SPAN', '', 1); } };
 function bootLab() {
 	const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 	const scripts = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g), m => m[1]);
-	assert.equal(scripts.length, 27);
+	assert.ok(scripts.includes('../shared/bench-prefs.js'));
+	assert.ok(scripts.indexOf('../shared/bench-prefs.js') < scripts.indexOf('app.js'));
 	const byId = new Map();
 	for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) {
 		const node = makeNode(id.includes('map') || id.includes('relief') ? 'CANVAS' : 'DIV', id);
@@ -82,7 +83,7 @@ function bootLab() {
 	const resources = ['coal', 'food', 'goods', 'labor', 'depleted', 'forage', 'gold', 'land'].map(r => { const b = makeNode('BUTTON'); b.dataset.resource = r; return b; });
 	const tools = ['inspect', 'mine', 'factory', 'town', 'gold', 'garden', 'farm', 'erase'].map(t => { const b = makeNode('BUTTON'); b.dataset.tool = t; return b; });
 	let rafCb = null, copied = '';
-	const asides = [];
+	const asides = [], documentListeners = {};
 	const sandbox = {
 		console, Math, Number, String, Array, Object, Float64Array, Float32Array, Int32Array, Int16Array, Uint32Array, Uint16Array, Uint8Array, Uint8ClampedArray,
 		window: { devicePixelRatio: 2, addEventListener() {} },
@@ -104,7 +105,7 @@ function bootLab() {
 				if (tag === 'aside') asides.push(node);
 				return node;
 			},
-			addEventListener() {},
+			addEventListener(type, fn) { documentListeners[type] = fn; },
 			execCommand() {},
 			querySelectorAll(sel) {
 				if (sel === '[data-icon]') return [];
@@ -120,10 +121,10 @@ function bootLab() {
 		vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), sandbox, { filename: file });
 	}
 	assert.ok(typeof rafCb === 'function', 'bootEconomy should schedule animation frame');
-	return { byId, resources, tools, asides, frame: now => rafCb(now), copiedText: () => copied };
+	return { byId, resources, tools, asides, documentListeners, frame: now => rafCb(now), copiedText: () => copied };
 }
 
-test('index.html boots all 25 scripts, renders every resource tab, places a Garden/Farm and updates watched worker', () => {
+test('index.html boots its scripts, renders every resource tab, places a Garden/Farm and updates watched worker', () => {
 	const { byId, resources, tools, frame } = bootLab();
 	assert.match(byId.get('watched-worker').querySelector('[data-track-head]').textContent, /Watched worker #1/);
 	assert.match(byId.get('actor-count').textContent, /1 A/);
@@ -216,4 +217,30 @@ test('paused wealth plot and text stay untouched; step, metric and reset refresh
 	byId.get('new-map').click();
 	assert.equal(root.querySelector('[data-wealth-message]').textContent, '');
 	assert.doesNotMatch(chart.innerHTML, /NaN|Infinity/);
+});
+
+
+test('cell prefs import through the UI with bank off and fractional gold; typing JSON does not trigger shortcuts', () => {
+	const { byId, copiedText, documentListeners } = bootLab();
+	byId.get('run-button').click();
+	const prefs = { v: 1, goldPerWorker: 0.5, bank: false, ownership: 'O1', decay: false, derived: true, suppression: false, flow: false, wrap: false };
+	byId.get('import-prefs').value = JSON.stringify(prefs);
+	byId.get('import-settings').click();
+	assert.match(byId.get('prefs-message').textContent, /imported/);
+	assert.match(byId.get('grid-size').textContent, /bounded/);
+	byId.get('export-settings').click();
+	const back = JSON.parse(copiedText());
+	assert.equal(back.goldPerWorker, 0.5);
+	assert.equal(back.bankEnabled, false);
+	assert.equal(back.ownership, 'O1');
+	assert.equal(back.credit, false);
+	assert.equal(back.wrap, false);
+	assert.equal(back.flow, false);
+	byId.get('import-prefs').value = '{bad json';
+	byId.get('import-settings').click();
+	assert.match(byId.get('prefs-message').textContent, /Invalid JSON/);
+	byId.get('export-settings').click();
+	assert.deepEqual(JSON.parse(copiedText()), back);
+	documentListeners.keydown({ key: '?', target: { closest: () => true } });
+	assert.equal(byId.get('field-guide').open, false);
 });

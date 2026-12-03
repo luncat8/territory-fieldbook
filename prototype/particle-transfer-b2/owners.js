@@ -1,5 +1,5 @@
 // Owns: stable owner and facility identities — shared owner cash, paid-in capital, wage liabilities, facility mapping, budgets and debt limits.
-// Edit for: owner capacity, per-facility budget split and the fixed debt-limit policy.
+// Edit for: owner identity, portfolio budgets, debt limits and atomic issuer-preserving facility transfers.
 'use strict';
 
 const OWNER_CAP = 64;
@@ -102,7 +102,7 @@ class OwnerRegistry {
 	// Transfers facility ownership to a buyer worker; prior wage claims and bank loans stay on the seller account.
 	buyFacility(cell, buyerWorkerIdx, price = 0) {
 		const m = this.model, seller = this.facilityOwner[cell];
-		if (!seller || buyerWorkerIdx < 0 || buyerWorkerIdx >= m.workers.count || price < 0) return false;
+		if (!seller || this.bankOwned[cell] || buyerWorkerIdx < 0 || buyerWorkerIdx >= m.workers.count || price < 0) return false;
 		const buyer = this.mode === 'O1' ? this.create(m.workers.id[buyerWorkerIdx]) : this.ensureForWorker(m.workers.id[buyerWorkerIdx]);
 		if (buyer === seller) return true;
 		const cur = m.currencies;
@@ -154,7 +154,8 @@ class OwnerRegistry {
 	// survive; the site only stops hiring, bidding and accepting deliveries until resold (plan T.4).
 	seizeToBank(cell) {
 		const o = this.facilityOwner[cell];
-		if (o) this.facilities[o]--;
+		if (!o || this.bankOwned[cell]) return;
+		this.facilities[o]--;
 		this.bankOwned[cell] = 1;
 	}
 
@@ -163,32 +164,27 @@ class OwnerRegistry {
 	sellFromBank(cell, buyerOwner, price) {
 		const m = this.model, money = m.money, cur = m.currencies;
 		const oldOwner = this.facilityOwner[cell];
-		// A worker buyer funds the purchase from its account first, then injects wallet savings; a freshly
-		// ensured buyer account is empty, so without the wallet top-up the sale can never clear (plan T.4).
+		if (!this.bankOwned[cell] || !oldOwner || buyerOwner <= 0 || buyerOwner >= this.count
+			|| buyerOwner === oldOwner || !Number.isFinite(price) || price <= 0) return false;
+		const w = m.workers.indexOfId(this.workerId[buyerOwner]);
 		const account = this.cash[buyerOwner] + this.notesOf(buyerOwner);
+		const wallet = w >= 0 ? m.workers.gold[w] + money.workerNotes(w) : 0;
+		if (account + wallet < price) return false;
 		if (account < price) this.invest(buyerOwner, price - account);
-		const pay = Math.min(price, this.cash[buyerOwner] + this.notesOf(buyerOwner));
-		if (pay <= 0) return false;
-		const notePaid = money.takeOwnerNotes(buyerOwner, pay);
-		const goldPaid = pay - notePaid;
-		this.cash[buyerOwner] = Math.max(0, this.cash[buyerOwner] - goldPaid);
+		const notePaid = money.takeOwnerNotes(buyerOwner, price);
+		const n0 = money.debitSlot0, n1 = money.debitSlot1;
+		const goldPaid = price - notePaid;
+		this.cash[buyerOwner] -= goldPaid;
 		const bank = money.bankForOwner(oldOwner);
-		const owedTotal = this.owed[oldOwner] + bank.principal[oldOwner];
-		const toOwner = Math.min(pay, owedTotal);
-		const toBank = pay - toOwner;
-		// Creditor share lands in the old owner's account; the waterfall settles wage claims FIFO next step.
-		const ownerNotes = Math.min(toOwner, notePaid);
-		this.notes[oldOwner] += ownerNotes;
-		if (ownerNotes > 0 && cur && cur.count > 1) cur.ownerNotes[1][oldOwner] += ownerNotes;
-		this.cash[oldOwner] += toOwner - ownerNotes;
-		bank.reserve += toBank;
-		// Notes the creditors could not absorb retire against the bank's liability (same as redemption).
-		const retiredNotes = notePaid - ownerNotes;
-		if (retiredNotes > 0) {
-			bank.noteLiability -= retiredNotes;
-			bank.noteRetired += retiredNotes;
-		}
-		if (cur) cur.syncPrimary();
+		const owedTotal = this.owed[oldOwner] + bank.principal[oldOwner] + bank.interestDue[oldOwner];
+		const toOwner = Math.min(price, owedTotal);
+		// Keep issuer identity through the creditor share; only actual gold enters bank reserve.
+		const owner0 = Math.min(toOwner, n0), owner1 = Math.min(toOwner - owner0, n1);
+		this.notes[oldOwner] += owner0;
+		if (owner1 > 0 && cur) cur.ownerNotes[1][oldOwner] += owner1;
+		const ownerGold = toOwner - owner0 - owner1;
+		this.cash[oldOwner] += ownerGold;
+		bank.receiveSale(goldPaid - ownerGold, n0 - owner0, n1 - owner1);
 		this.attach(cell, buyerOwner);
 		return true;
 	}
@@ -196,7 +192,7 @@ class OwnerRegistry {
 	// The owner keeps cash, wage claims and debt; only the facility link ends.
 	detach(cell) {
 		const o = this.facilityOwner[cell];
-		if (o) this.facilities[o]--;
+		if (o && !this.bankOwned[cell]) this.facilities[o]--;
 		this.facilityOwner[cell] = OWNER_NONE;
 		this.facilityId[cell] = 0;
 		this.bankOwned[cell] = 0;

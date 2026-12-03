@@ -66,13 +66,12 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 ## C.4 Shared owners, bank loans & optional credit notes (`owners.js`, `banks.js`, `currencies.js`)
 
-> Status 2026-12-03: owners (O2/O1), F1 bank, 0/1/10 g/w + ownership presets and saved prefs are implemented in the cell lab; F3 credit notes, `Currencies` and selective consent remain open (see `archive/cell-b2-parity-worklog.md`).
-
 - **Owner accounts over cell actors (`O2` default, `O1` toggle):**
   - Bind each firm cell to an `OwnerRegistry` account (`facilityOwner[i]`). Multiple firms can share one owner's cash and debt (`1 / facilities[o]` per-site buying budget).
   - Keep `GoldMoney.streams` unchanged for map visuals: when seller coins arrive at firm cell `i` (`settle`), they credit `owners.cash[ownerAt(i)]` rather than an isolated cell purse.
 - **Bank & credit notes (`F1` gold loans + `F3` credit notes toggle):**
   - Port the compact SoA `GoldBank` and `Currencies` (`CURRENCY_CAP = 2`, `CONSENT_ALL` / `CONSENT_SELECTIVE`) so newly founded zero-purse cell firms borrow working capital from the bank to pay `payOnEntry` wages and repay from arriving seller coin streams.
+  - Keep each lab's saved prefs local, with Copy/Import JSON interchange for shared controls: starting gold (including fractional values), O1/O2 ownership, bank on/off, topology and view switches. Import validates before mutation and starts one new reference map; it never transfers a saved world. Cell imports explicitly reject unsupported particle note/consent/issuer, charter, transport and depot modes rather than silently changing the experiment. Shared knobs do not imply identical starting allocations or transport/worker rules.
   - Expose the same experiment bench controls (`0 / 1 / 10 g/w` reset preset, `Credit notes`, `Selective consent`, `Copy/Reset prefs`) in `prototype/price-model-b2/index.html` so both B2 labs can be compared side-by-side under identical monetary settings.
 
 ---
@@ -89,13 +88,14 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 - **L0:** `node --check` on all touched files in `prototype/price-model-b2/`.
 - **L1:** `node --test` in `prototype/price-model-b2/`:
-  - Existing 74 cell-lab behavioral and conservation checks (updated only where `setActor` placement-minting fixtures explicitly opt into scenario funding).
+  - Existing cell-lab behavioral and conservation checks (updated only where `setActor` placement-minting fixtures explicitly opt into scenario funding).
   - Closed-economy scale invariance: `0.5`, `1` and `10 g/worker` runs match normalized coal, goods, wood, food and labor throughput without low-gold stalls.
   - Zero placement minting: placing/erasing towns and founding firms/hamlets conserve `seeded + mined === total()` to `< 1e-11`.
   - Gold-mine wood gate: cutting off sawmill wood halts gold extraction after initial timber runs out; restoring wood restarts extraction.
   - Cell firm founding: sustained idle fresh `labor` near forest + wood demand founds and builds a working sawmill with `0` minted gold, including through full simulation ticks. Temporary congestion, absent inputs, water barriers and reserved plots must not found unsuitable firms.
   - Construction lifecycle: delivered wood and labor gates, exact paid-stock/wallet accounting, forest conversion, cooldown, torus/bounded edges, erase/reset and finite garden label numbering.
   - Bank loop (C.4): a zero-purse founded sawmill borrows `F1` gold (and `F3` credit notes when enabled), pays `payOnEntry` wages into `laborFlow.gold`, and repays principal + interest from `PAY_WOOD` stream receipts.
+- **Shared bench checks:** `node --test prototype/shared/*.test.js`; copy/import both directions with bank disabled and fractional starting gold, reject unsupported cell modes without changing the world, and verify file-origin storage denial does not break boot. Type JSON without triggering playback/help shortcuts. At narrow widths the inspector must not cover controls.
 - **L2 (manual feel & visual pass in `prototype/price-model-b2/index.html`):**
   - Flow arrows on Coal, Goods, Wood, Food, Labor, Depleted and Gold views remain smooth, continuous and immediately responsive to placing/removing actors — no pulsing freezes or dead rings.
   - A sustained idle workforce near an unmet commodity bid creates a construction site; its hollow marker fills a progress arc, tooltip reports percent built, and production starts only on completion. Inspect mine/factory wood deliveries and farm/sawmill forest clearing. Erasing an unfinished site preserves stocks; resetting removes every construction marker.
