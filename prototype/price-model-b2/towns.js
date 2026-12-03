@@ -88,11 +88,33 @@ class TownPolicy {
 		return m.derived ? (m.taxMult[i] || 1) * this.townCrowdMult(i) * m.settlements.taxFactor(i) : 1;
 	}
 
+	// Stable per-worker rest fee (gold) the town must pay to keep its population housed, scaled by
+	// the live nominal unit so surplusCool stays scale-invariant across 0.5/1/10 g/worker scenes.
+	restFeeBase(i) {
+		const m = this.model;
+		return (m.derived ? m.money.unit : 1) * START_TAX_PER_POP * REST_TAX_SHARE;
+	}
+
+	// Municipal treasury against its operating reserve: above 2.5x the town cools rest fees so
+	// hoarded surpluses recycle as cheaper worker rest instead of dead vault gold.
+	purseRatio(i) {
+		const m = this.model;
+		const reserve = Math.max(1, m.pop[i]) * this.restFeeBase(i) * PURSE_SECONDS;
+		return reserve > 0 ? m.money.spendable(i) / reserve : 0;
+	}
+
+	surplusCool(i) {
+		const m = this.model;
+		if (!m.derived || this.waitOccupancy(i) > WAIT_POOL_FREE) return 1;
+		const excess = Math.max(0, this.purseRatio(i) - 2.5);
+		return 1 / (1 + 0.55 * excess);
+	}
+
 	townRestTax(i) {
 		const m = this.model;
 		if (!m.derived) return START_TAX_PER_POP;
 		const crowd = this.townCrowdMult(i);
-		return this.townTaxRate(i) * crowd * m.settlements.taxFactor(i);
+		return this.townTaxRate(i) * crowd * m.settlements.taxFactor(i) * this.surplusCool(i);
 	}
 
 	townShare(i) {
@@ -265,7 +287,7 @@ class TownPolicy {
 		const mult = m.derived ? (m.taxMult[i] || 1) : 1;
 		const size = Math.max(1, m.pop[i], rooms);
 		const workerGold = m.money.workerPurse[i] + m.workerGoldAt(i);
-		const afford = workerGold / (workerGold + size * 0.25 * mult);
+		const afford = workerGold / (workerGold + size * 0.25 * mult * (m.derived ? m.money.unit : 1));
 		const taxDrag = mult > 1 ? 1 / (1 + 0.5 * (mult - 1)) : 1 + 0.18 * (1 - mult);
 		const popCap = m.settlements.popCap(i);
 		let target = Math.min(popCap, POP_BASE + (popCap - POP_BASE) * comfort * afford * taxDrag);

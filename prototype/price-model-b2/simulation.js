@@ -196,6 +196,7 @@ class PriceEconomy {
 		this.taxMult = new Float64Array(ECONOMY_SIZE);
 		this.wealthClass = new Uint8Array(ECONOMY_SIZE);
 		this.vacantTicks = new Float64Array(ECONOMY_SIZE);
+		this.peakCoal = this.peakGoods = this.peakWood = this.peakFood = this.peakLabor = this.peakHome = this.peakRest = 0;
 		this.satCoal = new Float64Array(ECONOMY_SIZE);
 		this.satGoods = new Float64Array(ECONOMY_SIZE);
 		this.workLoad = new Float64Array(ECONOMY_SIZE);
@@ -255,6 +256,7 @@ class PriceEconomy {
 
 	reset() {
 		this.ticks = 0;
+		this.peakCoal = this.peakGoods = this.peakWood = this.peakFood = this.peakLabor = this.peakHome = this.peakRest = 0;
 		this.actors.fill(0);
 		for (const [x, y] of REFERENCE_MINES) this.actors[economyIndex(x, y)] = ECONOMY_MINE;
 		for (const [x, y] of REFERENCE_FACTORIES) this.actors[economyIndex(x, y)] = ECONOMY_FACTORY;
@@ -313,7 +315,10 @@ class PriceEconomy {
 			this.wealthClass[i] = wealthClassFor(i);
 			this.vacantTicks[i] = 0;
 			this.workforce.seedTown(i);
-			this.money.seed(i);
+			// Dynamic placement / founding mints no scenario gold and no starting stores;
+			// reset() seeds reference towns, so only the reference scene is funded (C.1.1).
+			this.harvest.founded(i);
+			return true;
 		}
 		this.harvest.placed(i, kind);
 		return true;
@@ -380,6 +385,7 @@ class PriceEconomy {
 	updatePrices() {
 		const { actors, optimizer, towns, workforce, priceCoal, priceGoods, priceWood, priceFood, priceLabor, priceHome, priceRest, nextPriceCoal, nextPriceGoods, nextPriceWood, nextPriceFood, nextPriceLabor, nextPriceHome, nextPriceRest } = this;
 		const decay = this.decay ? PRICE_DECAY : 0;
+		let peakCoal = 0, peakGoods = 0, peakWood = 0, peakFood = 0, peakLabor = 0, peakHome = 0, peakRest = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = actors[i];
 			let bCoal = -1, bGoods = -1, bWood = -1, bFood = -1, bLabor = -1, bHome = -1, bRest = -1;
@@ -399,14 +405,33 @@ class PriceEconomy {
 					else if (item === ITEM_LABOR) bLabor = optimizer.bidOut[m];
 				}
 			}
-			nextPriceCoal[i] = stepBid(priceCoal, i, priceCoal[i], bCoal, decay);
-			nextPriceGoods[i] = stepBid(priceGoods, i, priceGoods[i], bGoods, decay);
-			nextPriceWood[i] = stepBid(priceWood, i, priceWood[i], bWood, decay);
-			nextPriceFood[i] = stepBid(priceFood, i, priceFood[i], bFood, decay);
-			nextPriceLabor[i] = stepBid(priceLabor, i, priceLabor[i], bLabor, decay);
+			const nCoal = stepBid(priceCoal, i, priceCoal[i], bCoal, decay);
+			const nGoods = stepBid(priceGoods, i, priceGoods[i], bGoods, decay);
+			const nWood = stepBid(priceWood, i, priceWood[i], bWood, decay);
+			const nFood = stepBid(priceFood, i, priceFood[i], bFood, decay);
+			const nLabor = stepBid(priceLabor, i, priceLabor[i], bLabor, decay);
+			nextPriceCoal[i] = nCoal;
+			nextPriceGoods[i] = nGoods;
+			nextPriceWood[i] = nWood;
+			nextPriceFood[i] = nFood;
+			nextPriceLabor[i] = nLabor;
 			nextPriceHome[i] = stepBid(priceHome, i, priceHome[i], bHome, decay);
 			nextPriceRest[i] = stepBid(priceRest, i, priceRest[i], bRest, decay);
+			if (nCoal > peakCoal) peakCoal = nCoal;
+			if (nGoods > peakGoods) peakGoods = nGoods;
+			if (nWood > peakWood) peakWood = nWood;
+			if (nFood > peakFood) peakFood = nFood;
+			if (nLabor > peakLabor) peakLabor = nLabor;
+			if (nextPriceHome[i] > peakHome) peakHome = nextPriceHome[i];
+			if (nextPriceRest[i] > peakRest) peakRest = nextPriceRest[i];
 		}
+		this.peakCoal = peakCoal;
+		this.peakGoods = peakGoods;
+		this.peakWood = peakWood;
+		this.peakFood = peakFood;
+		this.peakLabor = peakLabor;
+		this.peakHome = peakHome;
+		this.peakRest = peakRest;
 		this.priceCoal = nextPriceCoal;
 		this.nextPriceCoal = priceCoal;
 		this.priceGoods = nextPriceGoods;
@@ -430,8 +455,14 @@ class PriceEconomy {
 		return scratch.cap[i] > 0 && !hasBetterNeighbor(scratch, price, i);
 	}
 
+	// EXPERIMENT: neutralize fieldKnee scaling (fixed GRADIENT_KNEE) to test its effect on firm production.
+	fieldKnee(field) {
+		return GRADIENT_KNEE;
+	}
+
 	transport(scratch, stock, price, alt = null) {
 		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
+		const knee = this.fieldKnee(price);
 		scratch.alt = alt;
 		scratch.still.fill(1);
 		requests.fill(0);
@@ -445,7 +476,7 @@ class PriceEconomy {
 		scratch.flowRate.fill(0);
 		for (let i = 0; i < ECONOMY_SIZE; i++) room[i] = Math.max(0, cap[i] - stock[i]);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
-			if (stock[i] > 1e-12 && !this.holdsAt(scratch, price, i)) this.planOutflow(scratch, stock, price, i);
+			if (stock[i] > 1e-12 && !this.holdsAt(scratch, price, i)) this.planOutflow(scratch, stock, price, i, knee);
 		}
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (receiving[i] > 0) receiving[i] = Math.min(1, room[i] / receiving[i]);
@@ -490,7 +521,7 @@ class PriceEconomy {
 	}
 
 	// Stock leaves a seller only when neighbor price clears its cost-basis sell floor.
-	planOutflow(scratch, stock, price, i) {
+	planOutflow(scratch, stock, price, i, knee) {
 		const { requests, room } = scratch;
 		const base = i * DEGREE;
 		const here = scoreAt(scratch, price, i, i);
@@ -511,13 +542,13 @@ class PriceEconomy {
 			gx += dir.ux * slope;
 			gy += dir.uy * slope;
 		}
-		scratch.still[i] = GRADIENT_KNEE / (steepestPull + GRADIENT_KNEE);
+		scratch.still[i] = knee / (steepestPull + knee);
 		scratch.headX[i] += STEERING_BLEND * (gx - scratch.headX[i]);
 		scratch.headY[i] += STEERING_BLEND * (gy - scratch.headY[i]);
-		if (steepest > 0) this.routeUphill(scratch, stock, i, steepest);
+		if (steepest > 0) this.routeUphill(scratch, stock, i, steepest, knee);
 	}
 
-	routeUphill(scratch, stock, i, steepest) {
+	routeUphill(scratch, stock, i, steepest, knee) {
 		const { requests, receiving, rate } = scratch;
 		const base = i * DEGREE;
 		const length = Math.hypot(scratch.headX[i], scratch.headY[i]) || 1;
@@ -530,7 +561,7 @@ class PriceEconomy {
 			requests[edge] *= 0.25 + 0.75 * Math.max(0, gx * dir.ux + gy * dir.uy);
 			sum += requests[edge];
 		}
-		const outflow = stock[i] * rate * ECONOMY_DT * steepest / (steepest + GRADIENT_KNEE);
+		const outflow = stock[i] * rate * ECONOMY_DT * steepest / (steepest + knee);
 		for (let k = 0; k < DEGREE; k++) {
 			const edge = base + k;
 			if (!requests[edge]) continue;

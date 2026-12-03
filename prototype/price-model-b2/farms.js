@@ -182,7 +182,8 @@ class LandFirms {
 	stepSawmill(i, recipe) {
 		const m = this.model;
 		const scale = m.scale[i] || 1;
-		const canCut = m.priceWood[i] > SAWMILL_GATE && this.sellRoom(i, ECONOMY_SAWMILL) > 0.02;
+		const gate = SAWMILL_GATE * (m.derived ? m.money.unit : 1);
+		const canCut = m.priceWood[i] > gate && this.sellRoom(i, ECONOMY_SAWMILL) > 0.02;
 		const used = canCut ? this.workShift(i, SAWMILL_RATE * SAWMILL_LABOR * scale * ECONOMY_DT) : 0;
 		if (used > 0) {
 			this.workAcc[i] += used;
@@ -195,13 +196,14 @@ class LandFirms {
 
 	fellVisit(i) {
 		const m = this.model;
+		const gate = SAWMILL_GATE * (m.derived ? m.money.unit : 1);
 		this.workAcc[i] -= SAWMILL_SEARCH_WORK;
 		const span = 2 * SAWMILL_RADIUS + 1;
 		const c = wrapCell(i % ECONOMY_WIDTH + this.rand(span) - SAWMILL_RADIUS, Math.floor(i / ECONOMY_WIDTH) + this.rand(span) - SAWMILL_RADIUS);
 		if (c < 0) return;
 		if (m.land.terrain[c] === TERRAIN_WATER || (m.actors[c] && c !== i) || this.plotOwner[c]) return;
 		const cover = m.settlements.forest[c];
-		if (cover < SAWMILL_MIN_FOREST || m.wood[c] > 0.9 || m.priceWood[c] <= SAWMILL_GATE) return;
+		if (cover < SAWMILL_MIN_FOREST || m.wood[c] > 0.9 || m.priceWood[c] <= gate) return;
 		const felled = Math.min(cover, (1 - m.wood[c]) / WOOD_PER_FOREST);
 		if (felled <= 1e-9) return;
 		const made = felled * WOOD_PER_FOREST;
@@ -209,7 +211,7 @@ class LandFirms {
 		this.workAcc[i] -= felled * SAWMILL_FELL_WORK;
 		const cost = this.workCost[i];
 		this.workCost[i] = 0;
-		this.placePaid(m.woodFlow, m.wood, c, i, made, cost, SAWMILL_GATE);
+		this.placePaid(m.woodFlow, m.wood, c, i, made, cost, gate);
 		m.harvest.harvestedWood += made;
 		this.producedWood += made;
 		m.land.addLitter(c, made * SAWMILL_LITTER);
@@ -298,7 +300,7 @@ class LandFirms {
 				if (this.plotOwner[c] !== i + 1) continue;
 				const made = Math.min(1 - m.food[c], FARM_PLOT_YIELD * this.quality(c) * tended);
 				if (made <= 1e-9) continue;
-				this.placePaid(m.foodFlow, m.food, c, i, made, seasonCost * (made / potential), FARM_GATE);
+				this.placePaid(m.foodFlow, m.food, c, i, made, seasonCost * (made / potential), FARM_GATE * (this.model.derived ? this.model.money.unit : 1));
 				totalFood += made;
 			}
 		}

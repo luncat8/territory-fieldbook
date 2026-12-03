@@ -80,6 +80,35 @@ class ActorOptimizer {
 		return (actor === ECONOMY_TOWN ? m.depleted[i] : m.labor[i]) / pool;
 	}
 
+	// Employer's reservation wage per unit labor: cooled by credit, never inflated by a rival's priceLabor halo.
+	entryWage(i) {
+		const m = this.model, recipe = this.recipes[m.actors[i]];
+		if (!recipe) return 0;
+		const { inputs, rate, outItem, outYield, gate } = recipe, scale = m.scale[i] || 1;
+		const fallback = outItem === ITEM_COAL ? START_PRICE * 0.5 : START_PRICE;
+		const outPrice = outItem < 0 ? 1 : (m.derived ? m.pricesAt(outItem)[i] : fallback);
+		const gateScale = m.derived ? m.money.unit : 1;
+		if ((gate > 0 && outPrice <= gate * gateScale) || outPrice * outYield <= 0) return 0;
+		const outValue = outPrice * outYield;
+		const outTarget = Math.min(0.92, rate * scale * BUFFER_SECONDS);
+		const sellRoom = recipe.patch ? m.farms.sellRoom(i, m.actors[i]) : (outItem < 0 || !m.suppression ? 1 : Math.max(0, 1 - m.stocks[outItem][i] / outTarget));
+		if (sellRoom <= 0) return 0;
+		const cool = m.money.creditCool(i, INPUT_SHARE * outValue * rate * scale * PURSE_SECONDS);
+		if (!Number.isFinite(cool)) return 0;
+		const last = inputs.length - 1, need = inputs[last].need;
+		let otherCost = 0;
+		if (m.derived || outItem < 0) {
+			for (let j = 0; j < last; j++) otherCost += m.pricesAt(inputs[j].item)[i] * inputs[j].need;
+		}
+		const remain = Math.max(0, outValue - otherCost);
+		if (remain <= 0) return 0;
+		const ref = Math.max(0.02, outValue * rate * 0.12);
+		const drive = m.derived ? Math.tanh(m.profit[i] / ref) : 0;
+		const share = Math.min(0.82, Math.max(0.32, INPUT_SHARE * (1 + 0.28 * drive)));
+		const quote = (share * remain * sellRoom) / (need * cool);
+		return m.derived ? Math.min(quote, (remain * 0.96) / need) : quote;
+	}
+
 	// Universal firm bid optimizer: splits output value across inputs within a profitable budget
 	// and emits workforce hire demand inversely with fresh-worker pool occupancy down to zero on overflow.
 	firmBids(i, recipe) {
@@ -88,9 +117,10 @@ class ActorOptimizer {
 		const scale = m.scale[i] || 1;
 		const fallback = outItem === ITEM_COAL ? START_PRICE * 0.5 : START_PRICE;
 		const outPrice = outItem < 0 ? 1 : (m.derived ? m.pricesAt(outItem)[i] : fallback);
+		const gateScale = m.derived ? m.money.unit : 1;
 		this.bidOut.fill(0);
 		this.maxOut.fill(0);
-		if (gate > 0 && outPrice <= gate) return;
+		if (gate > 0 && outPrice <= gate * gateScale) return;
 		const outValue = outPrice * outYield;
 		if (outValue <= 0) return;
 		const outTarget = Math.min(0.92, rate * scale * BUFFER_SECONDS);
@@ -99,13 +129,19 @@ class ActorOptimizer {
 		const drive = m.derived ? Math.tanh(m.profit[i] / ref) : 0;
 		const cool = m.money.creditCool(i, INPUT_SHARE * outValue * rate * scale * PURSE_SECONDS);
 		if (!Number.isFinite(cool)) return;
+		// A rich neighbour's diffused wage halo must not zero this firm's material bid: price the
+		// labor input at what this firm would actually pay, min(diffused field, own entry wage).
+		const laborCap = inputs.length > 1 ? this.entryWage(i) : 0;
 
 		let rawSum = 0;
 		for (let k = 0; k < inputs.length; k++) {
 			let otherCost = 0;
 			if (m.derived || outItem < 0) {
 				for (let j = 0; j < inputs.length; j++) {
-					if (j !== k) otherCost += m.pricesAt(inputs[j].item)[i] * inputs[j].need;
+					if (j === k) continue;
+					const inItem = inputs[j].item;
+					const unitIn = inItem === ITEM_LABOR && m.priceLabor[i] > 0 ? Math.min(m.priceLabor[i], laborCap) : m.pricesAt(inItem)[i];
+					otherCost += unitIn * inputs[j].need;
 				}
 			}
 			const remain = Math.max(0, outValue - otherCost);
@@ -223,7 +259,7 @@ class ActorOptimizer {
 		}
 		if (outItem >= 0) {
 			const unitCost = m.unitCostAt(outItem, i);
-			m.flows[outItem].sell[i] = m.derived ? Math.max(gate, unitCost * (1 + SELL_MARGIN)) : gate;
+			m.flows[outItem].sell[i] = m.derived ? Math.max(gate * m.money.unit, unitCost * (1 + SELL_MARGIN)) : gate;
 		}
 	}
 

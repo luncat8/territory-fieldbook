@@ -93,6 +93,7 @@ class WorkerPolicy {
 	// Fresh residents step from town rooms onto the doorway at shift pace so transport moves them up priceLabor on their own.
 	stepOut() {
 		const m = this.model;
+		const unit = m.derived ? m.money.unit : 1;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (m.fresh[i] <= 1e-12) continue;
 			if (m.actors[i] !== ECONOMY_TOWN) {
@@ -102,7 +103,7 @@ class WorkerPolicy {
 			}
 			const size = Math.max(m.pop[i], m.rooms[i]);
 			const workerGold = m.money.workerPurse[i] + m.workerGoldAt(i);
-			const afford = workerGold / (workerGold + size * 0.25);
+			const afford = workerGold / (workerGold + size * 0.25 * unit);
 			const doorCap = Math.min(1, Math.max(0.22, size * LABOR_PER_POP * BUFFER_SECONDS));
 			const pace = (m.labor[i] < 0.18 && m.laborFlow.still[i] > 0.9
 				? 0.25
@@ -170,7 +171,7 @@ class WorkerPolicy {
 			const roomFree = m.rooms[i] - m.pop[i];
 			if (roomFree <= 1e-6) continue;
 			const savings = (m.money.workerPurse[i] + m.workerGoldAt(i)) / Math.max(1, m.pop[i]);
-			const afford = Math.min(1, savings / SPLIT_GOLD_FLOOR);
+			const afford = Math.min(1, savings / (SPLIT_GOLD_FLOOR * (m.derived ? m.money.unit : 1)));
 			if (afford <= 1e-4) continue;
 			const split = roomFree * WORKER_PER_POP * SPLIT_RATE * comfort * afford * ECONOMY_DT;
 			m.fresh[i] += split;
@@ -238,13 +239,13 @@ class WorkerPolicy {
 	homeRestBid(i) {
 		const m = this.model;
 		if (m.rooms[i] <= 0 && m.pop[i] <= 0) return 0;
-		return START_PRICE * this.shelterAt(i) / m.towns.townCrowdMult(i);
+		return START_PRICE * (m.derived ? m.money.unit : 1) * this.shelterAt(i) / m.towns.townCrowdMult(i);
 	}
 
 	homeValueBid(i) {
 		const m = this.model;
 		if (m.rooms[i] <= 0 && m.pop[i] <= 0) return 0;
-		return START_PRICE * this.shelterAt(i) * START_TAX_PER_POP / Math.max(1e-6, m.towns.townRestTax(i));
+		return START_PRICE * (m.derived ? m.money.unit : 1) * this.shelterAt(i) * START_TAX_PER_POP / Math.max(1e-6, m.towns.townRestTax(i));
 	}
 
 	homeScore(i, weight) {
@@ -252,10 +253,12 @@ class WorkerPolicy {
 	}
 
 	weighWallets() {
-		const { depleted, depletedFlow, priceHome, priceRest } = this.model;
+		const m = this.model;
+		const { depleted, depletedFlow, priceHome, priceRest } = m;
 		const { mix, gold } = depletedFlow;
+		const refFee = this.refFee * (m.derived ? m.money.unit : 1);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
-			mix[i] = walletWeight(gold[i], depleted[i], this.refFee);
+			mix[i] = walletWeight(gold[i], depleted[i], refFee);
 			this.view[i] = 0.5 * (priceHome[i] + priceRest[i]);
 		}
 	}

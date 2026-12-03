@@ -1,5 +1,5 @@
-// Owns: conserved gold — municipal & resident purses, carried worker wallets, bills, taxes and firm payouts.
-// Edit for: starting gold calibration, wage-at-entry handoff, living/rest tax collection and payment streams.
+// Owns: conserved gold — municipal & resident purses, carried worker wallets, custody estate, bills, taxes, firm payouts and nominal scale.
+// Edit for: starting gold calibration, wage-at-entry handoff, living/rest tax collection, payment streams and the [g] scale reference.
 'use strict';
 
 // Fixed-price mode uses this reference; scenario funding does not.
@@ -36,6 +36,8 @@ class GoldMoney {
 	constructor(model) {
 		this.model = model;
 		this.startGoldPerWorker = START_GOLD_PER_WORKER;
+		this.custody = 0;
+		this.unit = START_GOLD_PER_WORKER;
 		this.purse = new Float64Array(ECONOMY_SIZE);
 		this.workerPurse = new Float64Array(ECONOMY_SIZE);
 		this.streams = [makeStream(ECONOMY_MINE), makeStream(ECONOMY_FACTORY), makeStream(ECONOMY_TOWN), makeStream(ECONOMY_SAWMILL), makeStream(ECONOMY_FARM)];
@@ -52,6 +54,7 @@ class GoldMoney {
 	reset() {
 		this.purse.fill(0);
 		this.workerPurse.fill(0);
+		this.custody = 0;
 		for (const stream of this.streams) {
 			stream.coin.fill(0);
 			stream.owed.fill(0);
@@ -68,6 +71,16 @@ class GoldMoney {
 			if (this.model.workforce) this.model.workforce.resetResidents();
 			if (this.model.farms) this.model.farms.syncActors();
 		}
+		this.unit = this.unitScale();
+	}
+
+	// Live circulating gold per population-equivalent: the [g^1] reference every nominal anchor
+	// divides by in derived mode, so 0.5, 1 and 10 g/worker scenes run the same real flows.
+	unitScale() {
+		const people = this.model.totalWorkers() / WORKER_PER_POP;
+		if (people <= 0) return 1;
+		const supply = this.seeded + this.mined;
+		return supply > 0 ? supply / people : 1;
 	}
 
 	seed(i) {
@@ -79,8 +92,10 @@ class GoldMoney {
 		this.seeded += workerGold + townGold;
 	}
 
+	// An erased town's treasury is an estate: it goes to the non-dripping custody bucket, never
+	// vanishes and never re-enters circulation as unowned wage coins.
 	release(i) {
-		this.streams[PAY_WAGE].coin[i] += this.purse[i] + this.workerPurse[i];
+		this.custody += this.purse[i] + this.workerPurse[i];
 		this.purse[i] = 0;
 		this.workerPurse[i] = 0;
 		for (const stream of this.streams) stream.owed[i] = 0;
@@ -160,20 +175,14 @@ class GoldMoney {
 	}
 
 	// Settled residents pay ongoing living tax in proportion to supplied comfort and wait-pool crowding;
-	// surplus above the municipal reserve circulates back to residents only in healthy, uncrowded towns.
+	// municipal surpluses recycle through surplusCool fee relief (towns.js), never as cash rebates.
 	collectTax(i, comfort) {
-		const m = this.model;
-		const mult = m.derived ? m.towns.townEffectiveMult(i) : 1;
+		const mult = this.model.derived ? this.model.towns.townEffectiveMult(i) : 1;
 		const share = Math.min(0.5, this.taxShare * mult);
 		const taxPaid = this.workerPurse[i] * share * comfort;
 		this.workerPurse[i] -= taxPaid;
 		this.purse[i] += taxPaid;
 		this.taxes += taxPaid;
-		const workerGold = this.workerPurse[i] + m.workerGoldAt(i);
-		const reserve = INPUT_SHARE * (workerGold / WORKER_SECONDS) * mult * PURSE_SECONDS;
-		const civic = (comfort > 0.4 && mult <= 1.1 ? comfort : 0) * Math.max(0, this.purse[i] - reserve) * this.payoutShare;
-		this.purse[i] -= civic;
-		this.workerPurse[i] += civic;
 		return taxPaid / ECONOMY_DT;
 	}
 
@@ -184,12 +193,13 @@ class GoldMoney {
 	}
 
 	total() {
-		let sum = 0;
+		let sum = this.custody;
 		for (let i = 0; i < ECONOMY_SIZE; i++) sum += this.held(i);
 		return sum;
 	}
 
 	step() {
+		this.unit = this.unitScale();
 		this.updateAsks();
 		const { actors } = this.model;
 		const mined = this.mined, wages = this.wages, taxes = this.taxes;

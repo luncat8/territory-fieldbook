@@ -38,6 +38,14 @@ function emptyMap(terrain = TERRAIN_FOREST, forest = FOREST_TERRAIN) {
 	return model;
 }
 
+// Opt a dynamically placed town into the one-time scenario funding that reset() applies to reference
+// towns: seed starting gold and stock initial stores. Without this a mid-run placement is a broke
+// founding (C.1.1 mints 0 gold and 0 stores on setActor).
+function fundTown(model, i) {
+	model.money.seed(i);
+	model.harvest.placed(i, ECONOMY_TOWN);
+}
+
 function harvestBalanced(model) {
 	const h = model.harvest;
 	closeTo(sum(h.food), h.seededFood + h.harvestedFood - h.eatenFood);
@@ -92,6 +100,7 @@ test('an unsupplied town feeds itself by harvesting wild food, which walks home 
 	const model = emptyMap();
 	const town = economyIndex(24, 14);
 	model.setActor(town, ECONOMY_TOWN);
+	fundTown(model, town);
 	let carried = 0;
 	run(model, 40, () => {
 		for (let i = 0; i < ECONOMY_SIZE; i++) if (i !== town) carried = Math.max(carried, model.harvest.food[i]);
@@ -109,6 +118,7 @@ test('without wild food a town goes hungry and shrinks; with it the same town ho
 	const town = economyIndex(24, 14);
 	for (const model of [fed, bare]) {
 		model.setActor(town, ECONOMY_TOWN);
+		fundTown(model, town);
 		model.wealthClass[town] = WEALTH_MED;
 		run(model, 120);
 		harvestBalanced(model);
@@ -124,6 +134,7 @@ test('a supplied town grows only as fast as harvested wood allows', () => {
 		const model = emptyMap(TERRAIN_MEADOW, forest);
 		const town = economyIndex(24, 14);
 		model.setActor(town, ECONOMY_TOWN);
+		fundTown(model, town);
 		model.wealthClass[town] = WEALTH_CHEAP;
 		run(model, 40, () => {
 			model.coal[town] = 0.4;
@@ -136,7 +147,9 @@ test('a supplied town grows only as fast as harvested wood allows', () => {
 	};
 	const wooded = grow(0.6), treeless = grow(0);
 	assert.ok(wooded > 2, `wooded grew ${wooded}`);
-	assert.ok(treeless < wooded * 0.5, `treeless grew ${treeless} vs ${wooded}`);
+	// C.1.2 removes the old unconditional civic cash rebate, lowering baseline split-driven growth and
+	// tightening the wooded/treeless ratio; treeless stays clearly wood-limited (well under wooded).
+	assert.ok(treeless < wooded * 0.6, `treeless grew ${treeless} vs ${wooded}`);
 	assert.ok(treeless * WOOD_PER_POP <= 0.6, 'only seeded wood paid for treeless growth');
 });
 
