@@ -1,5 +1,5 @@
-// Owns: conserved gold — municipal & resident purses, carried worker wallets, custody estate, bills, taxes, firm payouts and nominal scale.
-// Edit for: starting gold calibration, wage-at-entry handoff, living/rest tax collection, payment streams and the [g] scale reference.
+// Owns: conserved gold — municipal & resident purses, firm tills, carried wallets, custody, bills, taxes, owner/bank hand-offs and [g] scale.
+// Edit for: starting gold calibration and bank seed, wage-at-entry handoff, owner cash draws, living/rest tax, streams and the [g] reference.
 'use strict';
 
 // Fixed-price mode uses this reference; scenario funding does not.
@@ -18,6 +18,8 @@ const PAY_GOODS = 1;
 const PAY_WAGE = 2;
 const PAY_WOOD = 3;
 const PAY_FOOD = 4;
+// Circulating gold per population-equivalent of the reference scene, so unitScale() reads 1 at 1 g/worker.
+const REF_GOLD_PER_POP = START_TAX_PER_POP * (WORKER_SECONDS + INPUT_SHARE * PURSE_SECONDS);
 
 function makeStream(receiver) {
 	return {
@@ -55,6 +57,8 @@ class GoldMoney {
 		this.purse.fill(0);
 		this.workerPurse.fill(0);
 		this.custody = 0;
+		this.model.owners.reset();
+		this.model.bank.reset();
 		for (const stream of this.streams) {
 			stream.coin.fill(0);
 			stream.owed.fill(0);
@@ -67,6 +71,8 @@ class GoldMoney {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (actors[i] === ECONOMY_TOWN) this.seed(i);
 		}
+		this.model.owners.bindScene();
+		this.fundBank();
 		if (this.model.ticks === 0) {
 			if (this.model.workforce) this.model.workforce.resetResidents();
 			if (this.model.farms) this.model.farms.syncActors();
@@ -80,7 +86,7 @@ class GoldMoney {
 		const people = this.model.totalWorkers() / WORKER_PER_POP;
 		if (people <= 0) return 1;
 		const supply = this.seeded + this.mined;
-		return supply > 0 ? supply / people : 1;
+		return supply > 0 ? supply / people / REF_GOLD_PER_POP : 1;
 	}
 
 	seed(i) {
@@ -90,6 +96,23 @@ class GoldMoney {
 		this.workerPurse[i] += workerGold;
 		this.purse[i] += townGold;
 		this.seeded += workerGold + townGold;
+		this.unit = this.unitScale();
+	}
+
+	// The bank reserve is chartered from the scenario's town gold (never minted), keeping each town's purse split.
+	fundBank() {
+		const bank = this.model.bank, share = bank.enabled ? Math.min(1, Math.max(0, bank.seedShare)) : 0;
+		if (share <= 0) return;
+		let moved = 0;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			if (this.model.actors[i] !== ECONOMY_TOWN) continue;
+			const fromTown = this.purse[i] * share, fromResidents = this.workerPurse[i] * share;
+			this.purse[i] -= fromTown;
+			this.workerPurse[i] -= fromResidents;
+			moved += fromTown + fromResidents;
+		}
+		bank.fund(moved);
+		this.unit = this.unitScale();
 	}
 
 	// An erased town's treasury is an estate: it goes to the non-dripping custody bucket, never
@@ -99,6 +122,7 @@ class GoldMoney {
 		this.purse[i] = 0;
 		this.workerPurse[i] = 0;
 		for (const stream of this.streams) stream.owed[i] = 0;
+		this.model.owners.unbind(i);
 	}
 
 	orphan(i, amount) {
@@ -152,6 +176,7 @@ class GoldMoney {
 	// The wage is fixed when a worker sits into the firm pool: paid at once into the arriving wallet so later
 	// overflow cannot cut its pay; an empty purse leaves the remainder owed as back-pay.
 	payOnEntry(i, amount) {
+		if (this.purse[i] < amount) this.drawOwner(i, amount - this.purse[i]);
 		const pay = Math.min(amount, this.purse[i]);
 		this.purse[i] -= pay;
 		this.model.laborFlow.gold[i] += pay;
@@ -193,19 +218,21 @@ class GoldMoney {
 	}
 
 	total() {
-		let sum = this.custody;
+		let sum = this.custody + this.model.owners.totalCash() + this.model.bank.reserve;
 		for (let i = 0; i < ECONOMY_SIZE; i++) sum += this.held(i);
 		return sum;
 	}
 
 	step() {
 		this.unit = this.unitScale();
+		this.model.owners.beginTick();
 		this.updateAsks();
 		const { actors } = this.model;
 		const mined = this.mined, wages = this.wages, taxes = this.taxes;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (actors[i]) this.settle(i, actors[i]);
 		}
+		this.model.bank.step();
 		for (const stream of this.streams) this.model.transport(stream.scratch, stream.coin, stream.ask);
 		this.mineRate = (this.mined - mined) / ECONOMY_DT;
 		this.wageRate = (this.wages - wages) / ECONOMY_DT;
@@ -235,34 +262,87 @@ class GoldMoney {
 			else purse[i] += streams[inbound].coin[i];
 			streams[inbound].coin[i] = 0;
 		}
-		const owed = this.owedAt(i);
-		if (owed > 0 && purse[i] > 0) {
-			const share = Math.min(1, purse[i] / owed);
-			for (let k = 0; k < streams.length; k++) {
-				const pay = streams[k].owed[i] * share;
-				purse[i] -= pay;
-				streams[k].owed[i] -= pay;
-				this.settled += pay;
-				if (k === PAY_WAGE) this.payWorkers(i, pay);
-				else streams[k].coin[i] += pay;
-			}
-			if (purse[i] < 1e-14) purse[i] = 0;
+		this.payOwed(i);
+		if (actor === ECONOMY_TOWN) return;
+		const rest = this.owedAt(i);
+		if (rest > 1e-12) {
+			this.drawOwner(i, rest);
+			this.payOwed(i);
+			const left = this.owedAt(i);
+			if (left > 1e-12) this.model.owners.need[this.model.owners.ownerAt(i)] += left;
 		}
-		if (actor !== ECONOMY_TOWN) this.payFirmSurplus(i, actor);
+		this.payFirmSurplus(i, actor);
 	}
 
+	payOwed(i) {
+		const { purse, streams } = this;
+		const owed = this.owedAt(i);
+		if (owed <= 0 || purse[i] <= 0) return;
+		const share = Math.min(1, purse[i] / owed);
+		for (let k = 0; k < streams.length; k++) {
+			const pay = streams[k].owed[i] * share;
+			purse[i] -= pay;
+			streams[k].owed[i] -= pay;
+			this.settled += pay;
+			if (k === PAY_WAGE) this.payWorkers(i, pay);
+			else streams[k].coin[i] += pay;
+		}
+		if (purse[i] < 1e-14) purse[i] = 0;
+	}
+
+	// Gold a site needs per second at current input prices (wages included) — the till reserve and loan size reference.
+	costRate(i, actor) {
+		const m = this.model, recipe = m.optimizer.recipes[actor];
+		if (!recipe) return 0;
+		const unitRate = recipe.rate * (m.scale[i] || 1);
+		let rate = 0;
+		for (let k = 0; k < recipe.inputs.length; k++) {
+			const inp = recipe.inputs[k];
+			rate += m.pricesAt(inp.item)[i] * inp.need * unitRate;
+		}
+		return rate;
+	}
+
+	// A short till draws its 1/facilities share of pooled owner cash, borrowing working capital first when the
+	// owner cannot cover it (F1: existing reserve gold only).
+	drawOwner(i, want) {
+		const m = this.model, owners = m.owners, o = owners.ownerAt(i);
+		if (!o || want <= 1e-12) return 0;
+		const budget = owners.budget(o);
+		const lent = budget < want ? m.bank.request(o, want - budget, this.costRate(i, m.actors[i])) : 0;
+		// A fresh loan was sized for this site's shortfall, so it may draw past its pooled share.
+		const draw = Math.min(want, lent > 0 ? owners.cash[o] : budget);
+		if (draw <= 0) return 0;
+		owners.cash[o] -= draw;
+		this.purse[i] += draw;
+		return draw;
+	}
+
+	// Surplus above the till reserve services the owner's loan, refills sister sites that were short last tick,
+	// and only then leaves as shift bonuses.
 	payFirmSurplus(i, actor) {
 		const m = this.model, recipe = m.optimizer.recipes[actor];
 		if (!recipe) return;
-		const unitRate = recipe.rate * (m.scale[i] || 1);
-		let costRate = 0;
-		for (let k = 0; k < recipe.inputs.length; k++) {
-			const inp = recipe.inputs[k];
-			costRate += m.pricesAt(inp.item)[i] * inp.need * unitRate;
-		}
-		const payout = Math.max(0, this.purse[i] - costRate * RESERVE_SECONDS) * this.payoutShare;
+		const costRate = this.costRate(i, actor);
+		let payout = Math.max(0, this.purse[i] - costRate * RESERVE_SECONDS) * this.payoutShare;
+		if (payout <= 0) return;
 		this.purse[i] -= payout;
-		this.payWorkers(i, payout);
+		const owners = m.owners, o = owners.ownerAt(i);
+		if (o) {
+			if (m.bank.debt(o) > 0) payout -= m.bank.service(o, payout);
+			const refill = Math.min(payout, owners.needPrev[o]);
+			if (refill > 0) {
+				owners.cash[o] += refill;
+				owners.needPrev[o] -= refill;
+				payout -= refill;
+			}
+			if (payout <= 0) return;
+		}
+		// Shift bonuses go to the crew leaving this tick; a standby pool only gets them when nobody departs.
+		if (m.depleted[i] > 1e-12) {
+			m.depletedFlow.gold[i] += payout;
+			this.wages += payout;
+		} else this.payWorkers(i, payout);
 	}
 }
 

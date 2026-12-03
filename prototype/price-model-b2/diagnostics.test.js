@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SCRIPTS = ['simulation.js', 'actors.js', 'towns.js', 'gold.js', 'workforce.js', 'land.js', 'settlement.js', 'founding.js', 'harvest.js', 'farms.js', 'fields.js', 'diagnostics.js'];
+const SCRIPTS = ['simulation.js', 'actors.js', 'towns.js', 'owners.js', 'banks.js', 'gold.js', 'workforce.js', 'land.js', 'settlement.js', 'founding.js', 'harvest.js', 'farms.js', 'fields.js', 'diagnostics.js'];
 for (const file of SCRIPTS) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 function run(model, diagnostics, seconds) {
@@ -23,7 +23,7 @@ test('snapshot partitions gold and people exactly', () => {
 	const diagnostics = new EconomyDiagnostics(model);
 	run(model, diagnostics, 20);
 	const s = diagnostics.snapshot();
-	const gold = s.townPurse + s.firmPurse + s.workerPurse + s.carried + s.coins;
+	const gold = s.townPurse + s.firmPurse + s.ownerCash + s.bankReserve + s.custody + s.workerPurse + s.carried + s.coins;
 	assert.ok(Math.abs(gold - s.goldTotal) < 1e-9, `${gold} ≠ ${s.goldTotal}`);
 	assert.ok(Math.abs(s.people - model.totalWorkers()) < 1e-9, 'fresh + labor + depleted equals the resident headcount');
 	assert.equal(diagnostics.rows, 2, 'ten-second strides over twenty seconds');

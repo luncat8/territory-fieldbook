@@ -627,3 +627,25 @@ worker count fixed across all 7 comparison axes (`|goldDrift|, |noteDrift| <= 5.
 - A worker field's initial doorway/commuter congestion is not persistent unemployment. Instantaneous 5×5 idle-density founding can place competing firms during UI warmup and invalidate otherwise healthy flow calibrations. Gate eligible catchments by sustained density, while retaining write-time best-anchor selection; test both transient congestion and a genuinely idle cluster through full simulation ticks.
 - Adding construction firms to a resource buyer bitmask changes both holding and arrival billing. Check dynamic construction eligibility at both boundaries: a completed factory or mine must neither trap nor pay for timber passing through its cell. Keep construction wood demand independent of labor-pool occupancy, or a full builder pool can turn off wood bids and deadlock construction.
 - Actor-indexed counters must size from the actor enumeration/name table. Adding gardens without extending a fixed seven-slot marker counter silently produces `HNaN`, even when the separate actor badge counts correctly.
+
+## cell B2 money scale, shift bonuses and municipal hoards
+
+Traps found closing the last six cell-lab (`prototype/price-model-b2/`) economic failures and adding C.4:
+
+- **Normalize the `[g]` unit to the price frame.** `unitScale()` returned raw gold per pop (≈5.17 at the
+  reference 5.165 g/w fixture), so every `X * unit` anchor was 5× off the `START_PRICE` frame. Divide by
+  `REF_GOLD_PER_POP` (unit 1 at the reference) and refresh `unit` in `seed(i)`. Home/rest appeal bids are
+  `[g^0]` (comfort per tax ratio) — multiplying them by `unit` double-counted scale.
+- **Shift bonuses must reach the leaving crew.** A gold mine holds ~0.55 standby labor vs ~0.002 departing per
+  tick, so splitting firm surplus by `(labor, depleted)` parked 99.6% of bonuses in the waiting pool. Pay surplus
+  into `depletedFlow.gold` when anyone departs; keep the proportional split only for back-pay.
+- **Hoarders vs reinvestors need opposite surplus levers.** A closed economy deflates as town vaults absorb
+  resident gold. Cool tax *collection* only for towns taxing without supply (comfort ≤ 0.4 or taxMult > 1.15);
+  comfortable low-tax towns instead spend vault surplus above 1.5× ration reserve via stronger coal/goods bids.
+  Cooling rest fees by vault size gave dying high-tax towns fake home appeal (14× gap test).
+- **Scale only the wage knee.** `GRADIENT_KNEE * unit` on commodity fields shrank firm margins (revenue is the
+  first-hop field price); on the wage field alone it restored town profit without starving factories.
+- **A bank seeded from town gold deflates the reference scene.** 10% idle reserve cut town profit ~45% at 45 s.
+  The model charters an empty bank by default; the bench preset funds `BANK_SEED_SHARE` on reset.
+- **Pooled owner cash needs a loan exception.** With `1 / facilities` budgets a fresh O2 loan sized for one
+  short site was only one-third drawable; let the borrowing site draw past its share right after a loan.

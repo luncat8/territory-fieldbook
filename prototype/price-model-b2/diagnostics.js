@@ -103,10 +103,26 @@ class EconomyDiagnostics {
 		s.depletedInFlight = sumRequests(m.depletedFlow);
 	}
 
-	// Buckets partition money.total() exactly: town purses, firm purses, resident purses, carried wallet gold and stream coins.
+	// Buckets partition money.total() exactly: town purses, firm tills, owner cash, bank reserve, custody, resident
+	// purses, carried wallet gold and stream coins. Loans and owed back-pay are claims and stay outside the sum.
 	countGold(s, m) {
-		const money = m.money;
+		const money = m.money, bank = m.bank;
 		s.goldTotal = money.total();
+		s.ownerCash = m.owners.totalCash();
+		s.bankReserve = bank.reserve;
+		s.custody = money.custody;
+		s.owners = m.owners.count - 1;
+		s.ownerMode = m.owners.mode === OWNERS_O1 ? 'O1' : 'O2';
+		s.bankOn = bank.enabled;
+		s.debt = bank.loanAssets();
+		s.loans = bank.loans;
+		s.lent = bank.lent;
+		s.repaid = bank.repaid;
+		s.interest = bank.interest;
+		s.writtenOff = bank.writtenOff;
+		s.defaults = bank.defaults;
+		s.refusals = bank.refusals;
+		s.goldPerWorker = money.startGoldPerWorker;
 		s.townPurse = s.firmPurse = s.workerPurse = s.carried = s.coins = s.firmOwed = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (m.actors[i] === ECONOMY_TOWN) s.townPurse += money.purse[i];
@@ -203,6 +219,8 @@ class EconomyDiagnostics {
 			`seeded=${f(s.seededWorkers)} split=${f(s.splitWorkers)} starved=${f(s.starvedWorkers)} labor_in_flight=${f(s.laborInFlight)} depleted_in_flight=${f(s.depletedInFlight)}`,
 			'## gold',
 			`total=${f(s.goldTotal)} seeded=${f(s.seeded)} mined=${f(s.mined)} settled=${f(s.settled)} town_purse=${f(s.townPurse)} firm_purse=${f(s.firmPurse)} resident_purse=${f(s.workerPurse)} carried=${f(s.carried)} stream_coins=${f(s.coins)}`,
+			`owners=${s.owners} mode=${s.ownerMode} owner_cash=${f(s.ownerCash)} bank=${s.bankOn ? 'F1' : 'off'} bank_reserve=${f(s.bankReserve)} custody=${f(s.custody)} start_g_per_worker=${s.goldPerWorker}`,
+			`loans=${s.loans} debt=${f(s.debt)} lent=${f(s.lent, 2)} repaid=${f(s.repaid, 2)} interest=${f(s.interest, 3)} written_off=${f(s.writtenOff, 2)} defaults=${s.defaults} refusals=${s.refusals}`,
 			`wallet_share=${f(s.walletShare * 100, 1)}% firm_owed=${f(s.firmOwed)} wages_paid=${f(s.wagesPaid, 2)} taxes_paid=${f(s.taxesPaid, 2)} wage_rate=${f(s.wageRate, 4)} g/s tax_rate=${f(s.taxRate, 4)} g/s mine_rate=${f(s.mineRate, 4)} g/s`,
 			'## prices (field = diffused bid, best = strongest buyer cell)',
 			`coal: held=${f(s.coalHeld)} in_flight=${f(s.coalInFlight)} field_mean=${f(s.coalFieldMean, 4)} field_max=${f(s.coalFieldMax, 4)} best_buyer=${f(s.coalBestBuyer, 4)} made=${f(s.coalMade, 2)} burned=${f(s.coalBurned, 2)}`,
@@ -263,7 +281,8 @@ const PANEL_ROWS = [
 	['Gold', [
 		['Total', s => `${s.goldTotal.toFixed(1)} g`],
 		['Town purse', s => `${s.townPurse.toFixed(1)} g`],
-		['Firm purses', s => `${s.firmPurse.toFixed(1)} g`],
+		['Firm tills · owners', s => `${s.firmPurse.toFixed(1)} · ${s.ownerCash.toFixed(1)} g`],
+		['Bank reserve · debt', s => `${s.bankReserve.toFixed(1)} · ${s.debt.toFixed(1)} g`, s => s.defaults > 0],
 		['Resident purses', s => `${s.workerPurse.toFixed(1)} g`],
 		['Carried wallets', s => `${s.carried.toFixed(1)} g`, s => s.walletShare > 0.5],
 		['Stream coins', s => `${s.coins.toFixed(1)} g`],

@@ -220,6 +220,8 @@ class PriceEconomy {
 		this.flows = [this.coalFlow, this.goodsFlow, this.laborFlow, this.depletedFlow, this.woodFlow, this.foodFlow];
 		this.optimizer = new ActorOptimizer(this);
 		this.towns = new TownPolicy(this);
+		this.owners = new CellOwners(this);
+		this.bank = new CellBank(this);
 		this.money = new GoldMoney(this);
 		this.workforce = new WorkerPolicy(this);
 		this.land = new Land(this);
@@ -474,9 +476,10 @@ class PriceEconomy {
 		return scratch.cap[i] > 0 && !hasBetterNeighbor(scratch, price, i);
 	}
 
-	// EXPERIMENT: neutralize fieldKnee scaling (fixed GRADIENT_KNEE) to test its effect on firm production.
+	// Wage gradients scale with the nominal unit; commodity, appeal and stream-ask fields keep the fixed knee
+	// (scaling commodity knees starved firm margins in the C.1 experiment).
 	fieldKnee(field) {
-		return GRADIENT_KNEE;
+		return this.derived && field === this.priceLabor ? GRADIENT_KNEE * this.money.unit : GRADIENT_KNEE;
 	}
 
 	transport(scratch, stock, price, alt = null) {

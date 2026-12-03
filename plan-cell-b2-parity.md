@@ -66,6 +66,8 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 ## C.4 Shared owners, bank loans & optional credit notes (`owners.js`, `banks.js`, `currencies.js`)
 
+> Status 2026-12-03: owners (O2/O1), F1 bank, 0/1/10 g/w + ownership presets and saved prefs are implemented in the cell lab; F3 credit notes, `Currencies` and selective consent remain open (see `archive/cell-b2-parity-worklog.md`).
+
 - **Owner accounts over cell actors (`O2` default, `O1` toggle):**
   - Bind each firm cell to an `OwnerRegistry` account (`facilityOwner[i]`). Multiple firms can share one owner's cash and debt (`1 / facilities[o]` per-site buying budget).
   - Keep `GoldMoney.streams` unchanged for map visuals: when seller coins arrive at firm cell `i` (`settle`), they credit `owners.cash[ownerAt(i)]` rather than an isolated cell purse.

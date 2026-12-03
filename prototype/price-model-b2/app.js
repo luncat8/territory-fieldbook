@@ -32,9 +32,18 @@ function bootEconomy() {
 	let speed = Number(speedSelect.value), tool = 'inspect';
 	let selected = -1, owner = null, readingPlot = plots[0], pinned = false, dirty = true;
 	let lastFrame = performance.now(), lastPaint = 0, lastStats = 0, accumulator = 0;
-	model.decay = decay.checked;
-	model.derived = derived.checked;
-	model.suppression = suppression.checked;
+	const goldPreset = $('gold-preset'), ownerPreset = $('owner-preset'), bankLoans = $('bank-loans');
+	const saved = LabSettings.load() || LabSettings.defaults();
+	LabSettings.apply(model, saved);
+	flow.checked = saved.flow;
+	function syncBench() {
+		const s = LabSettings.capture(model);
+		decay.checked = s.decay; derived.checked = s.derived; suppression.checked = s.suppression;
+		goldPreset.value = String(s.goldPerWorker); ownerPreset.value = s.ownership; bankLoans.checked = s.bank;
+		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',(candidate.dataset.mapEdge === 'wrap') === s.wrap);
+	}
+	function savePrefs() { LabSettings.save(model,{ flow:flow.checked }); }
+	syncBench();
 	function syncEdgeLabel() {
 		$('grid-size').textContent = `${ECONOMY_WIDTH} × ${ECONOMY_HEIGHT} · ${MAP_WRAP ? 'wrap' : 'bounded'}`;
 	}
@@ -131,9 +140,12 @@ function bootEconomy() {
 	function toggleRun() { running = !running; syncPlayback(); texts(); }
 
 	function reset() {
-		model.reset(); stats.reset(model); syncActors(); clearSelection();
+		const s = LabSettings.capture(model,{ flow:flow.checked });
+		s.goldPerWorker = Number(goldPreset.value); s.ownership = ownerPreset.value; s.bank = bankLoans.checked;
+		LabSettings.apply(model,s);
+		model.reset(); stats.reset(model); diagnostics.reset(); syncActors(); clearSelection(); savePrefs();
 		accumulator = 0; lastFrame = performance.now();
-		message.textContent = 'New map · workers carry wages in depletedGold and pay living tax on rest.';
+		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · bank ${s.bank ? `F1 (${model.bank.reserve.toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · no gold: trade stalls until credit notes land in this lab'}.`;
 		texts(); paint();
 	}
 
@@ -172,6 +184,16 @@ function bootEconomy() {
 	runButton.addEventListener('click',toggleRun);
 	stepButton.addEventListener('click',() => { tick(); texts(); paint(); });
 	speedSelect.addEventListener('change',() => { speed = Number(speedSelect.value); });
+	for (const control of [decay, derived, suppression, flow]) control.addEventListener('change',savePrefs);
+	bankLoans.addEventListener('change',() => { message.textContent = `Bank loans ${bankLoans.checked ? 'on' : 'off'} from the next Reset.`; });
+	labBindCopy($('export-settings'), () => LabSettings.toJSON(model,{ flow:flow.checked }));
+	$('reset-settings').addEventListener('click',() => {
+		LabSettings.clear();
+		flow.checked = LabSettings.defaults().flow;
+		LabSettings.apply(model,LabSettings.defaults());
+		syncBench(); syncEdgeLabel(); reset();
+		message.textContent = 'Saved prefs cleared · defaults restored on a new map.';
+	});
 	decay.addEventListener('change',() => { model.decay = decay.checked; message.textContent = `Price decay ${model.decay ? 'enabled' : 'disabled'}: ${model.decay ? 'bids and appeal weaken with distance.' : 'signals reach the whole map.'}`; });
 	derived.addEventListener('change',() => { model.derived = derived.checked; message.textContent = `Derived bid ${model.derived ? 'enabled' : 'disabled'}.`; });
 	suppression.addEventListener('change',() => { model.suppression = suppression.checked; message.textContent = `Stock suppression ${model.suppression ? 'enabled' : 'disabled'}.`; });
@@ -181,7 +203,7 @@ function bootEconomy() {
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',candidate === button);
 		setMapWrap(wrap);
 		model.land.refresh();
-		syncEdgeLabel();
+		syncEdgeLabel(); savePrefs();
 		message.textContent = wrap ? 'Map wraps X and Y: goods, workers and prices cross the edges.' : 'Map bounded: edges and corners reflect price peaks.';
 		dirty = true;
 	});

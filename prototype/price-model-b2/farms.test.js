@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const ENGINE_FILES = ['simulation.js', 'actors.js', 'towns.js', 'gold.js', 'workforce.js', 'land.js', 'farms.js', 'settlement.js', 'founding.js', 'harvest.js'];
+const ENGINE_FILES = ['simulation.js', 'actors.js', 'towns.js', 'owners.js', 'banks.js', 'gold.js', 'workforce.js', 'land.js', 'farms.js', 'settlement.js', 'founding.js', 'harvest.js'];
 for (const file of ENGINE_FILES) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -372,7 +372,7 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		}
 	});
 	try {
-		for (const file of ['diagnostics.js', '../shared/lab-ui.js', '../shared/economy-panel.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
+		for (const file of ['diagnostics.js', 'settings.js', '../shared/lab-ui.js', '../shared/economy-panel.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 		assert.match(getEl('actor-count').textContent, /1 S · 1 A/, 'actor badge reports starter sawmill and farm');
 		assert.match(getEl('grid-size').textContent, /wrap/, 'grid badge shows the torus default');

@@ -239,13 +239,14 @@ class WorkerPolicy {
 	homeRestBid(i) {
 		const m = this.model;
 		if (m.rooms[i] <= 0 && m.pop[i] <= 0) return 0;
-		return START_PRICE * (m.derived ? m.money.unit : 1) * this.shelterAt(i) / m.towns.townCrowdMult(i);
+		return START_PRICE * this.shelterAt(i) / m.towns.townCrowdMult(i);
 	}
 
 	homeValueBid(i) {
 		const m = this.model;
 		if (m.rooms[i] <= 0 && m.pop[i] <= 0) return 0;
-		return START_PRICE * (m.derived ? m.money.unit : 1) * this.shelterAt(i) * START_TAX_PER_POP / Math.max(1e-6, m.towns.townRestTax(i));
+		const refTax = START_TAX_PER_POP * (m.derived ? m.money.unit : 1);
+		return START_PRICE * this.shelterAt(i) * refTax / Math.max(1e-6 * refTax, m.towns.townRestTax(i));
 	}
 
 	homeScore(i, weight) {

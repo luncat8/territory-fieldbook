@@ -115,19 +115,20 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 | `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cost-basis advection and companion worker-gold flow |
 | `actors.js` | `ActorOptimizer` | Universal firm recipes (mine, factory, gold mine, sawmill, farm), fresh-worker pools, joint bids and scale adaptation |
 | `towns.js` | `TownPolicy` | Town rooms, wait pools, crowding living tax, coal/goods/food/wood bids and Cheap/Med/Rich strategies |
-| `gold.js` | `GoldMoney` | Conserved municipal & resident purses, carried worker wallets, entry wages, living taxes and seller payment streams |
+| `owners.js` | `CellOwners`, `OWNERS_O1`, `OWNERS_O2` | Firm owner accounts: O2 (reference firms per kind, later sites per kind×region) or O1 per site, pooled cash, `1 / facilities` budgets and erase estates |
+| `banks.js` | `CellBank`, `BANK_SEED_SHARE` | F1 gold bank: scenario-chartered reserve (bench preset), working-capital loans, simple interest, service, arrears, default and write-off |
+| `gold.js` | `GoldMoney` | Conserved municipal & resident purses, firm tills, carried worker wallets, owner/bank draws, entry wages, living taxes, seller streams and the normalized `[g]` unit |
 | `workforce.js` | `WorkerPolicy`, `walletWeight` | Self-moving resident workers, Pareto home blend, roadside shelter rest, commute tracking, splits and starvation |
 | `land.js` | `Land` | Terrain build ladder, moisture, wild-food capacity, wasteland/claim cones, litter/CO2 disposal and healing |
 | `settlement.js` | `Settlements` | Forest regrowth, cell-advected settle intent, write-time gather grid, young-town founding and tier growth |
 | `harvest.js` | `Harvest` | Idle-resident foraging, scenario bootstrap timber, town food/wood stores, room-build draw, hunger and local free garden rations |
 | `farms.js` | `LandFirms` | 5×5 patch sawmills, plot-clearing moisture farms with outside-ring waste and shared-claim seasonal Monastery gardens |
 | `founding.js` | `FirmFounding` | Sustained idle-workforce gather grid, coal deposits, reachable profitable firm siting, wood/labor construction and self-clearing |
-| `founding.test.js` | C.3 regressions | Full-tick zero-mint sawmill founding/build/production, siting gates, construction accounting, topology, lifecycle and marker diagnostics |
-| `resource-parity.test.js` | C.2 regressions | Bootstrap timber, mine wood gating/restart/billing, free garden food, plot release and zero-money placement |
 | `fields.js` | `FieldPlot`, `FieldRelief` | Cell-aligned heatmaps, contours, stock/gold flux vectors, plot/actor markers and tooltips |
 | `telemetry.js` | `EconomyTelemetry` | Header sparklines and resource/waste/people/gold conservation ledgers |
-| `diagnostics.js` | `EconomyDiagnostics` | Cell-lab adapter implementing the shared `EconomyPanel` snapshot and copy-text contract |
-| `app.js` | `TOOL_KINDS`, `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, topology/rule toggles and linked inspection |
+| `diagnostics.js` | `EconomyDiagnostics` | Cell-lab adapter implementing the shared `EconomyPanel` snapshot (gold partition incl. owner cash, bank reserve, custody) and copy text |
+| `settings.js` | `LabSettings`, `LAB_SETTINGS_KEY` | Versioned JSON / `localStorage` bench prefs (start gold, bank, ownership, view toggles); world changes reset the map |
+| `app.js` | `TOOL_KINDS`, `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, funding/ownership/bank presets, saved prefs, topology/rule toggles and linked inspection |
 
 ---
 

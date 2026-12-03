@@ -85,7 +85,7 @@ class TownPolicy {
 
 	townEffectiveMult(i) {
 		const m = this.model;
-		return m.derived ? (m.taxMult[i] || 1) * this.townCrowdMult(i) * m.settlements.taxFactor(i) : 1;
+		return m.derived ? (m.taxMult[i] || 1) * this.townCrowdMult(i) * m.settlements.taxFactor(i) * this.surplusCool(i) : 1;
 	}
 
 	// Stable per-worker rest fee (gold) the town must pay to keep its population housed, scaled by
@@ -103,18 +103,34 @@ class TownPolicy {
 		return reserve > 0 ? m.money.spendable(i) / reserve : 0;
 	}
 
+	// A town already serving comfort at a low tax is reinvesting its vault; one taxing without supply is hoarding.
+	isReinvesting(i) {
+		const m = this.model;
+		return COAL_COMFORT * m.satCoal[i] + GOODS_COMFORT * m.satGoods[i] > 0.4 && (m.taxMult[i] || 1) <= 1.15;
+	}
+
+	// Hoarding vaults cool tax collection so idle municipal gold stays with residents.
 	surplusCool(i) {
 		const m = this.model;
-		if (!m.derived || this.waitOccupancy(i) > WAIT_POOL_FREE) return 1;
+		if (!m.derived || this.waitOccupancy(i) > WAIT_POOL_FREE || this.isReinvesting(i)) return 1;
 		const excess = Math.max(0, this.purseRatio(i) - 2.5);
 		return 1 / (1 + 0.55 * excess);
+	}
+
+	// Reinvesting towns spend vault surplus above 1.5x their ration reserve through stronger coal/goods bids,
+	// so a closed economy recirculates municipal gold as trade instead of deflating every price.
+	reinvestBoost(i) {
+		const m = this.model;
+		if (!m.derived || m.pop[i] <= 0 || !this.isReinvesting(i)) return 1;
+		const reserve = Math.max(1, m.pop[i], m.rooms[i] * 0.6) * INPUT_SHARE * START_TAX_PER_POP * m.money.unit * PURSE_SECONDS;
+		return 1 + Math.max(0, m.money.spendable(i) / reserve - 1.5);
 	}
 
 	townRestTax(i) {
 		const m = this.model;
 		if (!m.derived) return START_TAX_PER_POP;
 		const crowd = this.townCrowdMult(i);
-		return this.townTaxRate(i) * crowd * m.settlements.taxFactor(i) * this.surplusCool(i);
+		return this.townTaxRate(i) * crowd * m.settlements.taxFactor(i);
 	}
 
 	townShare(i) {
@@ -126,7 +142,7 @@ class TownPolicy {
 		const tax = this.townTaxRate(i);
 		const share = this.townShare(i);
 		const cool = m.money.townCool(i, share * tax * Math.max(1, m.pop[i]) * PURSE_SECONDS);
-		return m.settlements.bidFactor(i) * optimalBid((GOODS_COMFORT / TOWN_GOODS_NEED) * tax, m.goods[i], this.townGoodsTarget(i), cool, m.suppression, share);
+		return m.settlements.bidFactor(i) * this.reinvestBoost(i) * optimalBid((GOODS_COMFORT / TOWN_GOODS_NEED) * tax, m.goods[i], this.townGoodsTarget(i), cool, m.suppression, share);
 	}
 
 	townCoalBid(i) {
@@ -134,7 +150,7 @@ class TownPolicy {
 		const tax = this.townTaxRate(i);
 		const share = this.townShare(i);
 		const cool = m.money.townCool(i, share * tax * Math.max(1, m.pop[i]) * PURSE_SECONDS);
-		return m.settlements.bidFactor(i) * optimalBid((COAL_COMFORT / TOWN_COAL_NEED) * tax, m.coal[i], this.townCoalTarget(i), cool, m.suppression, share);
+		return m.settlements.bidFactor(i) * this.reinvestBoost(i) * optimalBid((COAL_COMFORT / TOWN_COAL_NEED) * tax, m.coal[i], this.townCoalTarget(i), cool, m.suppression, share);
 	}
 
 	// Food and wood bids share the same vault-cooled gold discipline as coal/goods; young hamlets keep a sub-gate pull for self-forage.
