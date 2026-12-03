@@ -20,6 +20,9 @@ class OwnerRegistry {
 		this.mode = 'O2';
 		this.facilityOwner = new Int32Array(ECONOMY_SIZE);
 		this.facilityId = new Int32Array(ECONOMY_SIZE);
+		// Bank custody flag (plan T.4): a foreclosed site keeps its building and owner link for claim routing
+		// but sits dormant — no hiring, no bids, no deliveries — until a funded buyer takes it over.
+		this.bankOwned = new Uint8Array(ECONOMY_SIZE);
 		this.allocate(OWNER_CAP);
 	}
 
@@ -42,6 +45,7 @@ class OwnerRegistry {
 	reset() {
 		this.facilityOwner.fill(OWNER_NONE);
 		this.facilityId.fill(0);
+		this.bankOwned.fill(0);
 		for (const col of [this.cash, this.capital, this.owed, this.notes, this.workerId, this.facilities, this.debtLimit, this.reserve, this.extracts]) col.fill(0);
 		this.count = 1;
 		this.nextFacility = 0;
@@ -143,6 +147,50 @@ class OwnerRegistry {
 		this.facilityOwner[cell] = o;
 		this.facilityId[cell] = ++this.nextFacility;
 		this.facilities[o]++;
+		this.bankOwned[cell] = 0;
+	}
+
+	// Moves a foreclosed facility into bank custody: the building, its stock and the owner's wage claims all
+	// survive; the site only stops hiring, bidding and accepting deliveries until resold (plan T.4).
+	seizeToBank(cell) {
+		const o = this.facilityOwner[cell];
+		if (o) this.facilities[o]--;
+		this.bankOwned[cell] = 1;
+	}
+
+	// Resale: a funded buyer pays a liquidation price; proceeds first recover the foreclosed owner's unpaid
+	// obligations (wage claims + bank loan) and the remainder is bank equity. Never mints or erases gold.
+	sellFromBank(cell, buyerOwner, price) {
+		const m = this.model, money = m.money, cur = m.currencies;
+		const oldOwner = this.facilityOwner[cell];
+		// A worker buyer funds the purchase from its account first, then injects wallet savings; a freshly
+		// ensured buyer account is empty, so without the wallet top-up the sale can never clear (plan T.4).
+		const account = this.cash[buyerOwner] + this.notesOf(buyerOwner);
+		if (account < price) this.invest(buyerOwner, price - account);
+		const pay = Math.min(price, this.cash[buyerOwner] + this.notesOf(buyerOwner));
+		if (pay <= 0) return false;
+		const notePaid = money.takeOwnerNotes(buyerOwner, pay);
+		const goldPaid = pay - notePaid;
+		this.cash[buyerOwner] = Math.max(0, this.cash[buyerOwner] - goldPaid);
+		const bank = money.bankForOwner(oldOwner);
+		const owedTotal = this.owed[oldOwner] + bank.principal[oldOwner];
+		const toOwner = Math.min(pay, owedTotal);
+		const toBank = pay - toOwner;
+		// Creditor share lands in the old owner's account; the waterfall settles wage claims FIFO next step.
+		const ownerNotes = Math.min(toOwner, notePaid);
+		this.notes[oldOwner] += ownerNotes;
+		if (ownerNotes > 0 && cur && cur.count > 1) cur.ownerNotes[1][oldOwner] += ownerNotes;
+		this.cash[oldOwner] += toOwner - ownerNotes;
+		bank.reserve += toBank;
+		// Notes the creditors could not absorb retire against the bank's liability (same as redemption).
+		const retiredNotes = notePaid - ownerNotes;
+		if (retiredNotes > 0) {
+			bank.noteLiability -= retiredNotes;
+			bank.noteRetired += retiredNotes;
+		}
+		if (cur) cur.syncPrimary();
+		this.attach(cell, buyerOwner);
+		return true;
 	}
 
 	// The owner keeps cash, wage claims and debt; only the facility link ends.
@@ -151,6 +199,7 @@ class OwnerRegistry {
 		if (o) this.facilities[o]--;
 		this.facilityOwner[cell] = OWNER_NONE;
 		this.facilityId[cell] = 0;
+		this.bankOwned[cell] = 0;
 	}
 
 	ownerAt(cell) {
@@ -161,11 +210,13 @@ class OwnerRegistry {
 	// Includes held notes (M.4 F3) so a note-paying owner can still size wages and admission bids; gold-only
 	// views use goldAt so the stock overlay never counts notes as gold.
 	budgetAt(cell) {
+		if (this.bankOwned[cell]) return 0;
 		const o = this.facilityOwner[cell];
 		return o ? (this.cash[o] + this.notesOf(o)) / Math.max(1, this.facilities[o]) : 0;
 	}
 
 	goldAt(cell) {
+		if (this.bankOwned[cell]) return 0;
 		const o = this.facilityOwner[cell];
 		return o ? this.cash[o] / Math.max(1, this.facilities[o]) : 0;
 	}

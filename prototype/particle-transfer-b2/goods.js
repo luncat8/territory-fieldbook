@@ -1,5 +1,5 @@
 // Owns: the SoA goods particle pool, producer spawn accumulators, buyer room admission, arrival gold split and spoilage.
-// Edit for: batch spawn size, haul cost rate, spoilage rates, consignment hold and underwater spot sales.
+// Edit for: batch spawn size, haul cost rate, spoilage rates, consignment hold, pile coalescing and underwater spot sales.
 'use strict';
 
 const MAX_GOODS_PARTICLES = 2048;
@@ -12,6 +12,7 @@ const HAUL_COST_RATE = 0.032;
 const HAUL_LABOR = 0.016;
 const HAUL_VALUE_FLOOR = 0.008;
 const CONSIGN_WAIT_TICKS = 180;
+const CONSIGN_RELAX_TICKS = 600;
 const SPOIL_COAL = 0;
 const SPOIL_GOODS = 0.0035;
 const COST_RELAX_RATE = 0.35;
@@ -49,11 +50,27 @@ class GoodsPool {
 		this.writtenDown = new Float64Array(6);
 		this.spoilShare = [0, 1 - Math.exp(-ECONOMY_DT * SPOIL_GOODS), 0, 0, 1 - Math.exp(-ECONOMY_DT * 0.012), 0];
 		this.queueBlend = 1 - Math.exp(-ECONOMY_DT * 3);
+		this.costRelax = 1 - Math.exp(-ECONOMY_DT * COST_RELAX_RATE);
 		this.maxProfitError = 0;
 		this.arrivals = 0;
 		this.underwaterLosses = 0;
 		this.looseWood = new Float64Array(ECONOMY_SIZE);
 		this.depotMode = 'D1';
+		// Ground piles (plan T.2): non-perishable mass parked at its cell when the pool is at cap, drained before new spawns.
+		this.groundAmount = new Float64Array(2 * ECONOMY_SIZE);
+		this.groundCost = new Float64Array(2 * ECONOMY_SIZE);
+		this.groundOrigin = new Int32Array(2 * ECONOMY_SIZE);
+		// Coalescing scratch: per-cell head chain over stationary particles, rebuilt per call, zero heap allocations.
+		this.cellHead = new Int32Array(ECONOMY_SIZE);
+		this.cellNext = new Int32Array(MAX_GOODS_PARTICLES);
+		// One-shot split marker: a restarted pile bursts into carts once per episode, so repeated cost
+		// proration never compounds into the ask (keeps scale-invariant arrival decisions exact).
+		this.splitFlag = new Uint8Array(MAX_GOODS_PARTICLES);
+		this.capacity = MAX_GOODS_PARTICLES;
+	}
+
+	groundSlot(kind) {
+		return kind === ITEM_COAL ? 0 : kind === ITEM_WOOD ? ECONOMY_SIZE : -1;
 	}
 
 	reset() {
@@ -70,9 +87,50 @@ class GoodsPool {
 			this.writtenDown[k] = 0;
 		}
 		this.looseWood.fill(0);
+		this.splitFlag.fill(0);
+		this.groundAmount.fill(0);
+		this.groundCost.fill(0);
+		this.groundOrigin.fill(0);
 		this.maxProfitError = 0;
 		this.arrivals = 0;
 		this.underwaterLosses = 0;
+	}
+
+	groundTotal(kind) {
+		const slot = this.groundSlot(kind);
+		if (slot < 0) return 0;
+		let sum = 0;
+		for (let i = 0; i < ECONOMY_SIZE; i++) sum += this.groundAmount[slot + i];
+		return sum;
+	}
+
+	// Parks mass that cannot enter the pool: perishables rot, non-perishables wait on the ground (plan T.2).
+	parkGround(kind, cell, amt, cost, origin) {
+		if (amt <= 0) return;
+		const slot = this.groundSlot(kind);
+		if (slot < 0) {
+			this.spoiled[kind] += amt;
+			return;
+		}
+		this.groundAmount[slot + cell] += amt;
+		this.groundCost[slot + cell] += cost;
+		this.groundOrigin[slot + cell] = origin ?? cell;
+	}
+
+	// Emits one ground pile per step at cells that still hold parked mass, before any new spawn dispatch.
+	drainGround() {
+		for (const k of GOODS_ITEMS) {
+			const slot = this.groundSlot(k);
+			if (slot < 0) continue;
+			for (let i = 0; i < ECONOMY_SIZE; i++) {
+				const amt = this.groundAmount[slot + i];
+				if (amt <= 1e-12 || this.count >= this.capacity) continue;
+				if (this.emit(k, i, amt, this.groundCost[slot + i], this.groundOrigin[slot + i])) {
+					this.groundAmount[slot + i] = 0;
+					this.groundCost[slot + i] = 0;
+				}
+			}
+		}
 	}
 
 	totalWrittenDown() {
@@ -92,7 +150,7 @@ class GoodsPool {
 		for (const k of GOODS_ITEMS) {
 			const rem = this.spawnAmount[k][cell];
 			if (rem > 1e-12) this.emit(k, cell, rem, this.spawnCost[k][cell], cell);
-			else if (rem > 0) this.spoiled[k] += rem;
+			else if (rem > 0) this.parkGround(k, cell, rem, this.spawnCost[k][cell], cell);
 			this.spawnAmount[k][cell] = 0;
 			this.spawnCost[k][cell] = 0;
 			this.spawnIdle[k][cell] = 0;
@@ -104,8 +162,12 @@ class GoodsPool {
 	}
 
 	emit(kind, cell, amt, cost, origin) {
-		if (this.count >= MAX_GOODS_PARTICLES || amt <= 1e-12) {
-			this.spoiled[kind] += amt;
+		if (amt <= 1e-12) {
+			this.parkGround(kind, cell, amt, cost, origin);
+			return false;
+		}
+		if (this.count >= this.capacity) {
+			this.parkGround(kind, cell, amt, cost, origin);
 			return false;
 		}
 		// Cargo without an explicit producer tag belongs to the cell it was emitted from.
@@ -125,6 +187,7 @@ class GoodsPool {
 		this.originFacility[idx] = owners.facilityId[origin];
 		this.waitTicks[idx] = 0;
 		this.arriving[idx] = 0;
+		this.splitFlag[idx] = 0;
 		return true;
 	}
 
@@ -144,6 +207,7 @@ class GoodsPool {
 		this.originFacility[idx] = this.originFacility[last];
 		this.waitTicks[idx] = this.waitTicks[last];
 		this.arriving[idx] = this.arriving[last];
+		this.splitFlag[idx] = this.splitFlag[last];
 	}
 
 	unitPrice(idx) {
@@ -154,10 +218,58 @@ class GoodsPool {
 	isBuyer(kind, cell) {
 		const a = this.model.actors[cell];
 		if (!a) return false;
+		// Bank-owned foreclosed sites sit dormant until resold: no deliveries, no admissions (plan T.4).
+		if (this.model.owners.bankOwned[cell]) return false;
 		// Wood is checked before the isBuilding guard: a farm mid-construction must still receive wood.
 		if (kind === ITEM_WOOD) return a === ECONOMY_TOWN || a === ECONOMY_FARM || (a === ECONOMY_GOLD && !this.model.founding.isBuilding(cell));
 		if (this.model.founding.isBuilding(cell)) return false;
 		return kind === ITEM_COAL ? a === ECONOMY_FACTORY || a === ECONOMY_TOWN : a === ECONOMY_TOWN;
+	}
+
+	// Minimum parcel a buyer can still admit (plan T.1): dust-sized atop existing stock, or any crumb into an empty store.
+	minParcel(kind, cell) {
+		return this.model.stocks[kind][cell] > 0 ? SPAWN_DUST : 1e-9;
+	}
+
+	// One shared arrival/checkout rule (plan T.1): room for a minimum parcel and cash to pay for it at the field price.
+	// A buyer that cannot afford one minimum parcel never invites cargo across the map, so no sub-dust loops occur.
+	canAccept(kind, cell) {
+		if (!this.isBuyer(kind, cell)) return false;
+		if (this.cap[kind][cell] - this.model.stocks[kind][cell] < this.minParcel(kind, cell)) return false;
+		const price = this.model.pricesAt(kind)[cell];
+		return price <= 0 || this.model.money.cashAt(cell) >= this.minParcel(kind, cell) * price;
+	}
+
+	// Stationary cargo of the same kind, payee and origin facility merges into one pile per cell (plan T.2):
+	// dozens of small batches queued outside a full buyer collapse into a single waiting particle slot.
+	coalesceCell() {
+		const head = this.cellHead, next = this.cellNext;
+		head.fill(-1);
+		for (let p = 0; p < this.count; p++) {
+			if (this.amount[p] <= 1e-15 || this.hx[p] !== 0 || this.hy[p] !== 0) continue;
+			const cell = economyIndex(Math.floor(this.x[p]), Math.floor(this.y[p]));
+			let a = head[cell], merged = false;
+			while (a >= 0) {
+				if (this.kind[a] === this.kind[p] && this.payee[a] === this.payee[p] && this.originFacility[a] === this.originFacility[p]) { merged = true; break; }
+				a = next[a];
+			}
+			if (merged) {
+				this.amount[a] += this.amount[p];
+				this.factoryCost[a] += this.factoryCost[p];
+				this.transportCost[a] += this.transportCost[p];
+				if (this.waitTicks[p] > this.waitTicks[a]) this.waitTicks[a] = this.waitTicks[p];
+				if (this.arriving[p]) this.arriving[a] = 1;
+				if (this.splitFlag[p]) this.splitFlag[a] = 1;
+				this.amount[p] = 0;
+			} else {
+				next[p] = head[cell];
+				head[cell] = p;
+			}
+		}
+		let p = 0;
+		while (p < this.count) {
+			if (this.amount[p] <= 1e-15) this.removeAt(p); else p++;
+		}
 	}
 
 	inTransitTotal(kind) {
@@ -180,6 +292,7 @@ class GoodsPool {
 	stepSpawn() {
 		const { steering, optimizer } = this.model;
 		const relax = 1 - Math.exp(-ECONOMY_DT * COST_RELAX_RATE);
+		this.drainGround();
 		for (const k of GOODS_ITEMS) {
 			const price = this.model.pricesAt(k);
 			const unit = k === ITEM_FOOD ? FOOD_SPAWN_UNIT : k === ITEM_COAL ? COAL_SPAWN_UNIT : SPAWN_UNIT;
@@ -193,7 +306,7 @@ class GoodsPool {
 				const floor = this.model.derived ? Math.max(gate, unitCost * (1 + SELL_MARGIN)) : gate;
 				this.sellFloor[k][i] = floor;
 				const batch = avail >= unit ? unit : avail >= SPAWN_DUST && sIdle[i] >= SPAWN_FLUSH_TICKS ? avail : 0;
-				if (batch <= 0 || this.count >= MAX_GOODS_PARTICLES) continue;
+				if (batch <= 0 || this.count >= this.capacity) continue;
 				if (this.depotMode !== 'D0' && steering.sampleField(price, null, 0, i, floor) <= 0) {
 					// Only mark down idle depots once production pauses, so D1 buffer pressure throttles oversupply first.
 					if (sIdle[i] < SPAWN_FLUSH_TICKS) continue;
@@ -216,7 +329,7 @@ class GoodsPool {
 				sAmt[i] = Math.max(0, avail - batch);
 				sCost[i] = sAmt[i] > 1e-12 ? Math.max(0, sCost[i] - batchCost) : 0;
 				if (sAmt[i] <= 1e-12) {
-					this.spoiled[k] += sAmt[i];
+					this.parkGround(k, i, sAmt[i], sCost[i], i);
 					sAmt[i] = 0;
 					sCost[i] = 0;
 				}
@@ -228,6 +341,7 @@ class GoodsPool {
 	step() {
 		this.stepSpawn();
 		this.stepMove();
+		this.coalesceCell();
 		this.admitKind(ITEM_COAL);
 		this.admitKind(ITEM_GOODS);
 		this.admitKind(ITEM_FOOD);
@@ -239,6 +353,10 @@ class GoodsPool {
 	countLooseWood() {
 		this.looseWood.fill(0);
 		for (let p = 0; p < this.count; p++) if (this.kind[p] === ITEM_WOOD) this.looseWood[this.origin[p]] += this.amount[p];
+		const slot = ECONOMY_SIZE;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			if (this.groundAmount[slot + i] > 0) this.looseWood[this.groundOrigin[slot + i]] += this.groundAmount[slot + i];
+		}
 	}
 
 	// Output a producer still holds: its internal depot plus, for wood, its unsold logs on the map.
@@ -277,11 +395,8 @@ class GoodsPool {
 			const priceField = this.model.pricesAt(k);
 			const ask = this.model.derived ? this.unitPrice(p) : 0;
 			if (this.isBuyer(k, cell)) {
-				const bid = priceField[cell], eps = this.model.money.eps();
-				const claimRoom = this.model.money.inputClaimRoom(cell);
-				const hasRoom = this.cap[k][cell] - this.model.stocks[k][cell] > 1e-9
-					&& (this.model.money.cashAt(cell) > eps || bid <= 0 || claimRoom > eps);
-				if (hasRoom && bid >= ask * (1 - 1e-9)) {
+				const bid = priceField[cell];
+				if (bid >= ask * (1 - 1e-9) && this.canAccept(k, cell)) {
 					// Tentative arrival keeps waitTicks advancing until admitKind actually settles, preventing sub-dust loops.
 					this.arriving[p] = 1;
 					if (this.stranded(p, k)) continue;
@@ -289,24 +404,25 @@ class GoodsPool {
 					continue;
 				}
 				if (steering.sampleField(priceField, null, 0, cell, ask) > 0) {
-					if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
+					if (this.moveParticle(p)) { this.waitTicks[p] = 0; this.splitUnit(p); p++; continue; }
 					this.hx[p] = 0; this.hy[p] = 0;
 					if (this.stranded(p, k)) continue;
 					p++;
 					continue;
 				}
-				// Underwater cargo at a local maximum waits one consignment window before spot sale, then abandons at 2x.
-				const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
-				if (this.stranded(p, k)) continue;
-				if (hasRoom && bid > 0 && this.waitTicks[p] >= holdTicks) this.arriving[p] = 1;
+				// Underwater perishable cargo at a local maximum waits one consignment window, then spot-sells at the live
+				// bid so rotting harvests clear before spoiling completely. Non-perishable cargo parks instead (plan T.2).
+				const perishable = this.spoilShare[k] > 0;
+				if (perishable && this.canAccept(k, cell) && bid > 0 && this.waitTicks[p] >= CONSIGN_WAIT_TICKS) this.arriving[p] = 1;
 				this.hx[p] = 0;
 				this.hy[p] = 0;
+				if (this.stranded(p, k)) continue;
 				p++;
 				continue;
 			}
 			steering.sampleField(priceField, null, 0, cell, 0);
 			if (steering.grad.bestSlope > 0) {
-				if (this.moveParticle(p)) { this.waitTicks[p] = 0; p++; continue; }
+				if (this.moveParticle(p)) { this.waitTicks[p] = 0; this.splitUnit(p); p++; continue; }
 				this.hx[p] = 0; this.hy[p] = 0;
 				if (this.stranded(p, k)) continue;
 				p++;
@@ -316,6 +432,34 @@ class GoodsPool {
 			if (this.stranded(p, k)) continue;
 			p++;
 		}
+	}
+
+	// A restarted coalesced pile dispatches one normal-sized cart per step, so roads keep parcel-stream visuals
+	// instead of one giant dot (plan T.2). Splits only while pool headroom exists.
+	splitUnit(p) {
+		const k = this.kind[p];
+		const unit = k === ITEM_FOOD ? FOOD_SPAWN_UNIT : k === ITEM_COAL ? COAL_SPAWN_UNIT : SPAWN_UNIT;
+		if (this.splitFlag[p] || this.amount[p] <= 2 * unit || this.count >= this.capacity * 0.75) return;
+		this.splitFlag[p] = 1;
+		const share = unit / this.amount[p];
+		const idx = this.count++;
+		this.kind[idx] = k;
+		this.x[idx] = this.x[p];
+		this.y[idx] = this.y[p];
+		this.hx[idx] = this.hx[p];
+		this.hy[idx] = this.hy[p];
+		this.amount[idx] = unit;
+		this.factoryCost[idx] = this.factoryCost[p] * share;
+		this.transportCost[idx] = this.transportCost[p] * share;
+		this.payee[idx] = this.payee[p];
+		this.origin[idx] = this.origin[p];
+		this.originFacility[idx] = this.originFacility[p];
+		this.waitTicks[idx] = 0;
+		this.arriving[idx] = 0;
+		this.splitFlag[idx] = 1;
+		this.amount[p] -= unit;
+		this.factoryCost[p] -= this.factoryCost[idx];
+		this.transportCost[p] -= this.transportCost[idx];
 	}
 
 	// Returns true only when the cargo actually advanced; the wait clock is owned by stepMove, which
@@ -335,11 +479,19 @@ class GoodsPool {
 		return true;
 	}
 
-	// Cargo that cannot advance this tick (blocked move, or a price local maximum with no buyer) is held
-	// until the consignment deadline, then written down so its pool slot recovers. Returns true if removed.
+	// Cargo that cannot advance this tick (blocked move, or a price local maximum with no buyer) is held.
+	// Perishables are written down at the consignment deadline so their slot recovers; non-perishables never
+	// delete mass — after CONSIGN_RELAX_TICKS their sunk haul cost relaxes toward zero, lowering the ask toward
+	// factoryCost / amount until a buyer clears it (plan T.2). Returns true only when the particle was removed.
 	stranded(p, k) {
 		if (this.waitTicks[p] < 60000) this.waitTicks[p]++;
-		const holdTicks = k === ITEM_COAL || k === ITEM_WOOD ? CONSIGN_WAIT_TICKS * 2 : CONSIGN_WAIT_TICKS;
+		if (this.spoilShare[k] === 0) {
+			if (this.waitTicks[p] >= CONSIGN_RELAX_TICKS && this.transportCost[p] > 0) {
+				this.transportCost[p] -= this.transportCost[p] * this.costRelax;
+			}
+			return false;
+		}
+		const holdTicks = CONSIGN_WAIT_TICKS;
 		if (this.waitTicks[p] >= holdTicks * 2) {
 			this.writtenDown[k] += this.factoryCost[p] + this.transportCost[p];
 			this.spoiled[k] += this.amount[p];
@@ -350,6 +502,8 @@ class GoodsPool {
 	}
 
 	// Normalized buyer room + cash admission splits buyerPay across the transport account and the payee owner with exact conservation.
+	// Checkout uses the same minParcel + cashAt bounds as canAccept (plan T.1): buyers pay only what their cash covers,
+	// and a parcel queued behind a spent buyer stays on the cell as buyerQueue — no forced supplier IOUs.
 	admitKind(kind) {
 		const { stocks, money } = this.model;
 		const stock = stocks[kind], priceField = this.model.pricesAt(kind);
@@ -382,11 +536,9 @@ class GoodsPool {
 			if (availRoom <= 1e-9) { p++; continue; }
 			const buyerUnitPrice = priceField[cell];
 			const availCash = money.cashAt(cell);
-			const claimRoom = money.inputClaimRoom(cell);
-			if (availCash <= money.eps() && claimRoom <= money.eps()) { p++; continue; }
+			if (buyerUnitPrice > 0 && availCash <= money.eps()) { p++; continue; }
 			const maxByCash = buyerUnitPrice > 0 ? availCash / buyerUnitPrice : this.amount[p];
-			const maxByClaim = buyerUnitPrice > 0 ? claimRoom / buyerUnitPrice : 0;
-			const take = Math.min(this.amount[p], availRoom, maxByCash + maxByClaim);
+			const take = Math.min(this.amount[p], availRoom, maxByCash);
 			const all = take >= this.amount[p] - 1e-11;
 			if (take <= 1e-11 || (!all && stock[cell] > 0 && take < SPAWN_DUST)) { p++; continue; }
 			const share = all ? 1 : take / this.amount[p];
@@ -397,10 +549,6 @@ class GoodsPool {
 			const itemUnitPrice = (facSlice + trSlice) / accepted;
 			const buyerPay = Math.min(availCash, accepted * buyerUnitPrice);
 			const effectiveUnitBid = buyerPay / accepted;
-			// The buyer pays cash/notes for what it can cover and books the shortfall as input trade credit in
-			// favour of the payee owner, settled FIFO by the owner waterfall.
-			const claimPay = accepted * buyerUnitPrice - buyerPay;
-			if (claimPay > money.eps()) money.bookInputDebt(cell, this.payee[p], claimPay);
 			// The buyer pays notes-first; split that note portion across transport and payee so both ledgers
 			// stay exact (dig-site payees never see notes because the default parameters are zero).
 			const notePaid = money.debit(cell, buyerPay);
@@ -424,11 +572,9 @@ class GoodsPool {
 			const origin = this.origin[p];
 			if (this.model.owners.facilityId[origin] === this.originFacility[p]) this.model.earned[origin] += realizedProfit / ECONOMY_DT;
 			stock[cell] += accepted;
-			// Cost basis carries the full economic cost (cash paid plus booked input debt), so goods made from
-			// credited inputs price in the debt and its repayment.
-			costBuf[cell] += buyerPay + claimPay;
+			costBuf[cell] += buyerPay;
 			if (all || this.amount[p] - accepted <= 1e-11) {
-				if (!all && this.amount[p] - accepted > 0) this.spoiled[kind] += this.amount[p] - accepted;
+				if (!all && this.amount[p] - accepted > 0) this.parkGround(kind, cell, this.amount[p] - accepted, 0, this.origin[p]);
 				this.removeAt(p);
 				continue;
 			}

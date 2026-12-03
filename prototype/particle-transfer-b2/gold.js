@@ -21,8 +21,7 @@ class GoldMoney {
 		this.notePurse = model.currencies ? model.currencies.townNotes[0] : new Float64Array(ECONOMY_SIZE);
 		this.noteTransport = 0;
 		this.noteCustody = 0;
-		// SoA FIFO of unpaid claims: wage debt belongs to the owner and the original hire, input debt to the payee
-	// owner (negative worker ref), even after either moves on.
+		// SoA FIFO of unpaid wage claims: wage debt belongs to the owner and the original hire, even after either moves on.
 		this.claimOwner = new Int32Array(WAGE_CLAIM_CAP);
 		this.claimWorkerId = new Int32Array(WAGE_CLAIM_CAP);
 		this.claimAmount = new Float64Array(WAGE_CLAIM_CAP);
@@ -321,27 +320,9 @@ class GoldMoney {
 		return paid;
 	}
 
-	// Total unpaid claims a single facility may carry (wages and input debt share one seniority waterfall).
+	// Total unpaid claims a single facility may carry (wage claims bound the admission waterfall).
 	claimCeiling() {
 		return this.unitScale() * START_PRICE * 1.5;
-	}
-
-	// Input trade credit room: how much more a facility buyer may admit beyond its cash. Towns stay cash-only.
-	inputClaimRoom(cell) {
-		if (this.isTown(cell)) return 0;
-		const o = this.model.owners.ownerAt(cell);
-		if (!o) return 0;
-		return Math.max(0, this.claimCeiling() - this.model.owners.owedAt(cell));
-	}
-
-	// A facility buyer that took deliveries beyond its cash books the shortfall as a claim in favour of the
-	// payee owner; the owner waterfall settles it FIFO from revenue like wage claims.
-	bookInputDebt(cell, payeeOwner, amount) {
-		const o = this.model.owners.ownerAt(cell);
-		if (!o || amount <= 0 || payeeOwner === o) return 0;
-		this.model.owners.owed[o] += amount;
-		this.addClaim(o, -payeeOwner, amount);
-		return amount;
 	}
 
 	addClaim(o, creditorRef, amount) {

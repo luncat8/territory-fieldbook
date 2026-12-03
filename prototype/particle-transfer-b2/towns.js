@@ -26,6 +26,8 @@ const VACANT_SECONDS = 25;
 const NEED_FLOOR = 0.25;
 const WOOD_BID_VALUE = 0.14;
 const WOOD_USE = 0.002;
+// Wood drawn from the town store per room built above the constructed peak (plan T.3).
+const WOOD_PER_ROOM = 0.5;
 const YOUNG_PULL = 0.05;
 
 class TownRules {
@@ -35,6 +37,8 @@ class TownRules {
 		this.profitBlend = 1 - Math.exp(-ECONOMY_DT * PROFIT_RATE);
 		this.wealthBlend = 1 - Math.exp(-ECONOMY_DT * 0.4);
 		this.revenueTick = new Float64Array(ECONOMY_SIZE);
+		// Highest room count ever built; expanding above it draws wood from the town store (plan T.3).
+		this.builtPeak = new Float64Array(ECONOMY_SIZE);
 	}
 
 	reset() {
@@ -47,6 +51,7 @@ class TownRules {
 	initTown(i) {
 		this.model.food[i] = 0;
 		this.revenueTick[i] = 0;
+		this.builtPeak[i] = this.model.rooms[i];
 		this.model.localWealth[i] = this.model.workers ? this.model.workers.meanMoney() : 0;
 		if (this.model.currencies) this.model.currencies.stampTown(i);
 	}
@@ -54,6 +59,7 @@ class TownRules {
 	clearTown(i) {
 		this.model.food[i] = 0;
 		this.revenueTick[i] = 0;
+		this.builtPeak[i] = 0;
 		this.model.localWealth[i] = 0;
 		if (this.model.currencies) this.model.currencies.unstampTown(i);
 	}
@@ -179,6 +185,19 @@ class TownRules {
 		return Math.min(0.76, Math.max(0.42, INPUT_SHARE * (1 + 0.16 * this.drive(i))));
 	}
 
+	// Cash-backed demand (plan T.1): a town posts a commodity bid only if its treasury can pay for one minimum
+	// parcel at that price. A broke town stops calling cargo across the map and young hamlets fall back to
+	// self-gathering (settlements) instead of queuing unpayable demand. In an active credit regime a consenting
+	// town keeps its townCool(6)-cooled demand signal alive before its first note arrives — that cooled signal
+	// is what bootstraps price discovery in a 0 g note economy; admission itself stays cash-only.
+	cashBackedBid(i, item, bid) {
+		if (bid <= 0) return 0;
+		const m = this.model;
+		const minParcel = m.stocks[item][i] > 0 ? SPAWN_DUST : 1e-9;
+		if (m.money.cashAt(i) >= minParcel * bid) return bid;
+		return m.creditOn && !m.creditStop && m.money.townAcceptsNotes(i) ? bid : 0;
+	}
+
 	foodTarget(i) { return Math.max(2, this.demandPop(i) * 0.5); }
 
 	foodFee(i) {
@@ -192,10 +211,11 @@ class TownRules {
 		const m = this.model;
 		const target = this.foodTarget(i);
 		const present = m.food[i] + m.goodsPool.buyerQueue[ITEM_FOOD][i];
-		if (!m.derived) return optimalBid(BASE_RATION_FEE * 2, present, target, 1, m.suppression);
+		if (!m.derived) return this.cashBackedBid(i, ITEM_FOOD, optimalBid(BASE_RATION_FEE * 2, present, target, 1, m.suppression));
 		const tax = this.taxRate(i), sh = this.share(i) * 0.5;
 		const cool = m.money.townCool(i, sh * tax * this.demandPop(i) * PURSE_SECONDS);
-		return m.settlements.bidFactor(i) * optimalBid((FOOD_BID_VALUE / FOOD_NEED) * tax, present, target, cool, m.suppression, sh);
+		const bid = m.settlements.bidFactor(i) * optimalBid((FOOD_BID_VALUE / FOOD_NEED) * tax, present, target, cool, m.suppression, sh);
+		return this.cashBackedBid(i, ITEM_FOOD, bid);
 	}
 
 	goodsBid(i) {
@@ -203,7 +223,8 @@ class TownRules {
 		const tax = this.taxRate(i), sh = this.share(i);
 		const cool = m.money.townCool(i, sh * tax * this.demandPop(i) * PURSE_SECONDS);
 		const present = m.goods[i] + m.goodsPool.buyerQueue[ITEM_GOODS][i];
-		return m.settlements.bidFactor(i) * optimalBid((GOODS_COMFORT / TOWN_GOODS_NEED) * tax, present, this.goodsTarget(i), cool, m.suppression, sh);
+		const bid = m.settlements.bidFactor(i) * optimalBid((GOODS_COMFORT / TOWN_GOODS_NEED) * tax, present, this.goodsTarget(i), cool, m.suppression, sh);
+		return this.cashBackedBid(i, ITEM_GOODS, bid);
 	}
 
 	coalBid(i) {
@@ -211,22 +232,23 @@ class TownRules {
 		const tax = this.taxRate(i), sh = this.share(i);
 		const cool = m.money.townCool(i, sh * tax * this.demandPop(i) * PURSE_SECONDS);
 		const present = m.coal[i] + m.goodsPool.buyerQueue[ITEM_COAL][i];
-		return m.settlements.bidFactor(i) * optimalBid((COAL_COMFORT / TOWN_COAL_NEED) * tax, present, this.coalTarget(i), cool, m.suppression, sh);
+		const bid = m.settlements.bidFactor(i) * optimalBid((COAL_COMFORT / TOWN_COAL_NEED) * tax, present, this.coalTarget(i), cool, m.suppression, sh);
+		return this.cashBackedBid(i, ITEM_COAL, bid);
 	}
 
-	// Construction wood: only towns below the wood tier cap bid; the share trim keeps wood from crowding out coal/goods bids.
+	// Construction/upkeep wood: towns below their wood target bid; the share trim keeps wood from crowding out coal/goods bids.
 	woodBid(i) {
 		const m = this.model;
 		const need = m.settlements.needWood(i);
 		if (need <= 0) return 0;
-		if (!m.derived) return START_PRICE * (m.suppression ? need : 1);
+		if (!m.derived) return this.cashBackedBid(i, ITEM_WOOD, START_PRICE * (m.suppression ? need : 1));
 		const tax = this.taxRate(i), sh = this.share(i) * 0.35;
 		const cool = m.money.townCool(i, sh * tax * Math.max(1, m.pop[i]) * PURSE_SECONDS);
 		const bid = Number.isFinite(cool)
 			? m.settlements.bidFactor(i) * optimalBid((WOOD_BID_VALUE / WOOD_USE) * tax, m.wood[i] + m.goodsPool.buyerQueue[ITEM_WOOD][i], m.settlements.woodTarget(i), cool, m.suppression, sh)
 			: 0;
 		const youngFloor = this.refRestFee() * YOUNG_PULL * need;
-		return m.settlements.isYoungTown(i) ? Math.max(youngFloor, bid) : bid;
+		return this.cashBackedBid(i, ITEM_WOOD, m.settlements.isYoungTown(i) ? Math.max(youngFloor, bid) : bid);
 	}
 
 	// Funded workers refill their food bag from the town's food stock; broke workers or unsupplied towns cannot, triggering FORAGE.
@@ -279,6 +301,7 @@ class TownRules {
 	}
 
 	// Comfort inputs are consumed as services; food is bought and sold as food, never manufactured from goods.
+	// Populated towns also burn delivered wood for upkeep (plan T.3), keeping the sawmill chain alive.
 	stepTown(i) {
 		const m = this.model;
 		const usePop = Math.max(m.pop[i], m.rooms[i] * 0.35);
@@ -286,16 +309,22 @@ class TownRules {
 		const wantGoods = usePop * TOWN_GOODS_NEED * ECONOMY_DT;
 		const usedCoal = Math.min(m.coal[i] * SERVICE_SHARE, wantCoal);
 		const usedGoods = Math.min(m.goods[i] * SERVICE_SHARE, wantGoods);
+		const usedWood = Math.min(m.wood[i], usePop * WOOD_USE * ECONOMY_DT);
 		const coalCostBuf = m.goodsPool.stockCost[ITEM_COAL];
 		const goodsCostBuf = m.goodsPool.stockCost[ITEM_GOODS];
+		const woodCostBuf = m.goodsPool.stockCost[ITEM_WOOD];
 		const coalCost = m.coal[i] > 0 ? coalCostBuf[i] * Math.min(1, usedCoal / m.coal[i]) : 0;
 		const goodsCost = m.goods[i] > 0 ? goodsCostBuf[i] * Math.min(1, usedGoods / m.goods[i]) : 0;
+		const woodCost = m.wood[i] > 0 ? woodCostBuf[i] * Math.min(1, usedWood / m.wood[i]) : 0;
 		m.coal[i] = Math.max(0, m.coal[i] - usedCoal);
 		m.goods[i] = Math.max(0, m.goods[i] - usedGoods);
+		m.wood[i] = Math.max(0, m.wood[i] - usedWood);
 		coalCostBuf[i] = m.coal[i] > 1e-12 ? Math.max(0, coalCostBuf[i] - coalCost) : 0;
 		goodsCostBuf[i] = m.goods[i] > 1e-12 ? Math.max(0, goodsCostBuf[i] - goodsCost) : 0;
+		woodCostBuf[i] = m.wood[i] > 1e-12 ? Math.max(0, woodCostBuf[i] - woodCost) : 0;
 		m.burnedCoal += usedCoal;
 		m.consumedGoods += usedGoods;
+		m.consumedWood += usedWood;
 
 		m.satCoal[i] += this.satBlend * ((wantCoal > 0 ? usedCoal / wantCoal : 0) - m.satCoal[i]);
 		m.satGoods[i] += this.satBlend * ((wantGoods > 0 ? usedGoods / wantGoods : 0) - m.satGoods[i]);
@@ -352,9 +381,40 @@ class TownRules {
 			if (m.actors[i] !== ECONOMY_TOWN) continue;
 			m.profit[i] += this.profitBlend * (m.earned[i] - m.profit[i]);
 			const goalRooms = this.roomTarget(i);
-			m.rooms[i] = Math.min(POP_MAX, Math.max(POP_BASE, m.rooms[i] + ECONOMY_DT * POP_RATE * (goalRooms - m.rooms[i])));
+			let delta = ECONOMY_DT * POP_RATE * (goalRooms - m.rooms[i]);
+			if (delta > 0) delta = this.woodLimitedDelta(i, delta);
+			m.rooms[i] = Math.min(POP_MAX, Math.max(POP_BASE, m.rooms[i] + delta));
+			if (m.rooms[i] > this.builtPeak[i]) this.builtPeak[i] = m.rooms[i];
 			this.adaptTax(i);
 		}
+	}
+
+	// Expanding rooms above the built peak draws WOOD_PER_ROOM wood per room from the town store (plan T.3);
+	// without upkeep wood, room growth pauses at the peak instead of collapsing existing comfort.
+	woodLimitedDelta(i, delta) {
+		const m = this.model;
+		const expand = m.rooms[i] + delta - this.builtPeak[i];
+		if (expand <= 0) return delta;
+		const affordable = m.wood[i] / WOOD_PER_ROOM;
+		if (affordable >= expand) {
+			this.takeWood(i, expand * WOOD_PER_ROOM);
+			return delta;
+		}
+		const capped = Math.max(0, this.builtPeak[i] + affordable - m.rooms[i]);
+		this.takeWood(i, capped * WOOD_PER_ROOM);
+		return Math.min(delta, capped);
+	}
+
+	// Deducts wood from the town store with proportional cost-basis carry (same pattern as buildFromForest).
+	takeWood(i, wood) {
+		const m = this.model;
+		const take = Math.min(m.wood[i], wood);
+		if (take <= 1e-12) return;
+		const old = m.wood[i];
+		const costBuf = m.goodsPool.stockCost[ITEM_WOOD];
+		m.wood[i] = Math.max(0, old - take);
+		costBuf[i] = m.wood[i] > 1e-12 ? Math.max(0, costBuf[i] * (m.wood[i] / old)) : 0;
+		m.consumedWood += take;
 	}
 
 	adaptTax(i) {

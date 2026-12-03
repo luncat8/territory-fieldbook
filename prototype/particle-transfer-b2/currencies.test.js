@@ -132,7 +132,9 @@ test('0 g/worker closed economy with credit notes bootstraps all four commodity 
 	m.creditOn = true;
 	m.reset();
 	for (let i = 0; i < ECONOMY_SIZE; i++) if (m.actors[i] === ECONOMY_GOLD) m.setActor(i, 0);
-	for (let t = 0; t < 7200; t++) m.step();
+	// Zero-stake financed founding (plan T.4) boots more, smaller firms than the old staked world, so the
+	// note economy reaches prosperity a little later; 120 s is enough for the first splits.
+	for (let t = 0; t < 12000; t++) m.step();
 	assert.equal(m.money.total(), 0, 'zero gold exists anywhere');
 	assert.ok(m.bank.loans >= 2, 'multiple note loans originated without gold reserve');
 	assert.ok(m.bank.noteIssued > 0 && m.bank.noteRetired > 0);

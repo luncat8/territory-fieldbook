@@ -402,7 +402,7 @@ class PriceEconomy {
 	}
 
 	updatePrices() {
-		const { actors, optimizer, towns, workforce, founding, priceCoal, priceGoods, priceLabor, priceHome, priceRest, priceWood, nextPriceCoal, nextPriceGoods, nextPriceLabor, nextPriceHome, nextPriceRest, nextPriceWood } = this;
+		const { actors, optimizer, towns, workforce, founding, owners, priceCoal, priceGoods, priceLabor, priceHome, priceRest, priceWood, nextPriceCoal, nextPriceGoods, nextPriceLabor, nextPriceHome, nextPriceRest, nextPriceWood } = this;
 		const decay = this.decay ? PRICE_DECAY : 0;
 		let peakCoal = 0, peakGoods = 0, peakFood = 0, peakWood = 0, peakLabor = 0, firmLaborSum = 0, firmLaborCount = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
@@ -416,9 +416,11 @@ class PriceEconomy {
 				bRest = workforce.homeRestBid(i);
 				bWood = towns.woodBid(i);
 			} else if (a === ECONOMY_FARM) {
-				bLabor = this.farms.wageBid(i);
-				bWood = this.farms.woodBid(i);
-			} else if (a && a !== ECONOMY_GARDEN && !founding.isBuilding(i)) {
+				if (!owners.bankOwned[i]) {
+					bLabor = this.farms.wageBid(i);
+					bWood = this.farms.woodBid(i);
+				}
+			} else if (a && a !== ECONOMY_GARDEN && !founding.isBuilding(i) && !owners.bankOwned[i]) {
 				const recipe = optimizer.recipes[a];
 				optimizer.firmBids(i, recipe);
 				for (let m = 0; m < recipe.inputs.length; m++) {

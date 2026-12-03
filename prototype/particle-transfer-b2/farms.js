@@ -107,14 +107,20 @@ class FarmSystem {
 		return m.priceFood[i] * FARM_YIELD / (FARM_SEASON_SECONDS * WORK_RATE) * INPUT_SHARE * room * sellRoom / cool;
 	}
 
-	// Farms bid for construction wood only while their founding build is unfinished; cooling follows wage discipline.
+	// Farms bid for construction wood only while their founding build is unfinished; cooling follows wage discipline
+	// and the bid is cash-backed like every material bid (plan T.1) — with the same credit-regime exception that
+	// keeps a consenting buyer's cooled signal alive before its working-capital loan or note revenue arrives.
 	woodBid(i) {
 		const m = this.model;
 		const need = Math.max(0, FARM_BUILD_WOOD - this.buildWood[i]);
 		if (need <= 0 || !m.founding.isBuilding(i)) return 0;
 		const val = m.derived ? Math.max(m.priceFood[i] * FARM_YIELD, m.priceWood[i] * 1.2) : START_PRICE;
 		const cool = m.money.creditCool(i, val);
-		return optimalBid(val, m.wood[i] + m.goodsPool.buyerQueue[ITEM_WOOD][i], FARM_BUILD_WOOD, cool, m.suppression, INPUT_SHARE);
+		const bid = optimalBid(val, m.wood[i] + m.goodsPool.buyerQueue[ITEM_WOOD][i], FARM_BUILD_WOOD, cool, m.suppression, INPUT_SHARE);
+		if (bid <= 0) return 0;
+		const minParcel = m.wood[i] > 0 ? SPAWN_DUST : 1e-9;
+		if (m.money.cashAt(i) >= minParcel * bid) return bid;
+		return m.creditOn && !m.creditStop ? bid : 0;
 	}
 
 	// Mean forest cover over the sawmill's own 5×5 work radius — not the founding window.

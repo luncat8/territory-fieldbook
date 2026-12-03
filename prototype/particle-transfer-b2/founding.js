@@ -1,5 +1,5 @@
-// Owns: free-workforce idle grid, deposit mask, construction sites, O2/O1 worker-owner founding with staked financing and insolvency closure.
-// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founder stakes, build work and closure.
+// Owns: free-workforce idle grid, deposit mask, construction sites, O2/O1 worker-owner founding with financed zero-stake entry, bank foreclosure and resale.
+// Edit for: idle founder threshold, deposit distribution, mine/factory/sawmill siting margin, founding financing, build work, seizure and resale.
 'use strict';
 
 const FIRM_SCAN_TICKS = 150;
@@ -13,8 +13,10 @@ const SAWMILL_SPACING = 12;
 const FARM_SPACING = 11;
 const FACTORY_SPACING = 8;
 const MINE_SPACING = 6;
-const FOUNDER_STAKE_SHIFTS = 2;
 const FIRM_FAIL_SECONDS = 45;
+// Bank foreclosure resale (plan T.4): seized sites go at a discount of construction labor value after a cooldown.
+const BANK_RESALE_SHARE = 0.5;
+const BANK_RESALE_COOLDOWN_TICKS = 600;
 
 class FirmFounding {
 	constructor(model) {
@@ -24,9 +26,11 @@ class FirmFounding {
 		this.building = new Uint8Array(ECONOMY_SIZE);
 		this.buildProgress = new Float64Array(ECONOMY_SIZE);
 		this.failTicks = new Uint16Array(ECONOMY_SIZE);
+		this.seizedAt = new Float64Array(ECONOMY_SIZE);
 		this.reach = new Uint8Array(ECONOMY_SIZE);
 		this.closed = 0;
 		this.claimWriteOff = 0;
+		this.seized = this.resold = 0;
 		this.seedDeposits();
 	}
 
@@ -49,6 +53,7 @@ class FirmFounding {
 		this.buildProgress.fill(0);
 		this.failTicks.fill(0);
 		this.closed = this.claimWriteOff = 0;
+		this.seized = this.resold = 0;
 		this.ticks = this.founded = this.completed = 0;
 		this.lastFound = -FIRM_COOLDOWN_TICKS;
 		this.hadIdle = false;
@@ -98,19 +103,36 @@ class FirmFounding {
 		return best >= 0 ? best : nearest;
 	}
 
-	// Worker founding stakes real working capital: the founder pays FOUNDER_STAKE_SHIFTS prepaid shifts in from
-	// his own wallet, so a new firm never lives on wage claims no revenue can cover (log 11-29 gridlock: 515 g
-	// of unpaid claims from zero-stake firms). In a moneyless world the stake is zero and sweat equity suffices.
-	stakedFounder(cell) {
+	// Worker founding without paid initiation (draft/economy-money-bank.md): a free worker becomes the owner and
+	// the firm opens once ONE real financing path can pay the first shift after sweat-equity construction —
+	// a self-funding gold mine digs its own wage, the bank lends working capital (F1 gold or F3 notes), or the
+	// founder voluntarily invests one shift from his own wallet. No path, no founding: the site waits.
+	financedFounder(cell) {
 		const m = this.model, workers = m.workers;
-		const stake = FOUNDER_STAKE_SHIFTS * Math.max(Math.min(m.optimizer.entryWage(cell), m.priceLabor[cell]), 0);
 		const w = this.pickFounder(cell);
-		if (w < 0 || workers.gold[w] + m.money.workerNotes(w) < stake) return -1;
+		if (w < 0) return -1;
 		const id = workers.id[w];
 		const o = m.owners.mode === 'O1' ? m.owners.create(id) : (m.owners.ownerOfWorker(id) || m.owners.create(id));
-		if (stake > 0 && m.owners.invest(o, stake) <= 0) return -1;
+		const shift = Math.max(m.optimizer.entryWage(cell), 0);
+		const financed = m.actors[cell] === ECONOMY_GOLD || shift <= 0
+			|| this.bankFinances(o, shift)
+			|| m.owners.invest(o, shift) >= shift;
+		if (!financed) {
+			m.owners.detach(cell);
+			return -1;
+		}
 		m.owners.attach(cell, o);
 		return o;
+	}
+
+	// The bank lends one shift of working capital now, so entry wages are paid in real money instead of
+	// sliding into unpayable claims (log 11-29 gridlock came from zero-financing firms, not zero stakes).
+	bankFinances(o, shift) {
+		const m = this.model, bank = m.money.bankForOwner(o);
+		if (m.bankEnabled === false || bank.defaulted[o] || bank.overdue[o] > bank.eps()) return false;
+		if (m.owners.debtHeadroom(o) < shift) return false;
+		if (m.creditOn && !m.creditStop) return !bank.isSuspended() && bank.request(o, shift / LOAN_COVER_SECONDS) >= shift;
+		return bank.reserve >= shift && bank.request(o, shift / LOAN_COVER_SECONDS) >= shift;
 	}
 
 	// Worker-owner founding (plan M.1a): no paid initiation and an empty purse; a founder who already owns
@@ -179,6 +201,7 @@ class FirmFounding {
 			}
 		}
 		if (this.ticks % FIRM_SCAN_TICKS !== 0) return;
+		this.stepResale();
 		if (bestAnchor < 0 || this.ticks - this.lastFound < FIRM_COOLDOWN_TICKS) return;
 		this.scanAndFound(bestAnchor);
 	}
@@ -212,38 +235,101 @@ class FirmFounding {
 		}
 	}
 
-	// Insolvency exit: a firm with no staff that owes unpaid wages while holding no cash can neither hire nor
-	// produce — it only blocks the cell and spams the bank for loans (log 11-29: 17k refusals, 51 defaults).
-	// After a sustained window the site closes; claims of a fully closed owner are liabilities with no gold
-	// behind them and are written off with the account.
+	// Insolvency exit (plan T.4): a firm that owes unpaid wages while holding no cash and no remaining credit
+	// headroom can neither hire nor produce — it only blocks the cell. After a sustained window the facility
+	// transfers to bank custody: the building and every unpaid worker claim survive, the site goes dormant,
+	// and the resale scan offers it to funded buyers instead of erasing it.
 	stepFailure() {
 		const m = this.model, eps = m.money.eps();
 		const failTicks = Math.round(FIRM_FAIL_SECONDS / ECONOMY_DT);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = m.actors[i];
 			if (!a || a === ECONOMY_TOWN || a === ECONOMY_GARDEN || a === ECONOMY_FARM) continue;
-			if (this.building[i]) { this.failTicks[i] = 0; continue; }
+			if (this.building[i] || m.owners.bankOwned[i]) { this.failTicks[i] = 0; continue; }
 			const o = m.owners.ownerAt(i);
-			const dead = o && m.shiftCount[i] + m.poolCount[i] <= 0
-				&& m.owners.cash[o] + m.owners.notesOf(o) <= eps && m.owners.owed[o] > eps;
+			const bank = m.money.bankForOwner(o);
+			// The bank has had the whole fail window to rescue a dead owner with a loan (settleOwner requests
+			// one every tick); a firm still broke here has no financing path left, so it transfers to the bank.
+			const dead = o && (m.shiftCount[i] + m.poolCount[i] <= 0 || this.starvedRecipe(m, i, a))
+				&& m.owners.cash[o] + m.owners.notesOf(o) <= eps
+				&& (m.owners.owed[o] > eps || bank.overdue[o] > eps);
 			if (!dead) { this.failTicks[i] = 0; continue; }
 			if (++this.failTicks[i] < failTicks) continue;
-			this.closeFirm(i, o);
+			this.seizeFirm(i, o);
 		}
 	}
 
-	closeFirm(i, o) {
-		const m = this.model;
+	// Staff presence only saves a firm that can still produce: cash-input recipes (factory coal, gold-mine
+	// timber) with no admissible input parcel and an empty purse convert the picket's labor into unpayable
+	// claims and block the cell forever, so they count as dead. Labor-only firms (mine, sawmill) mine and
+	// sell to recover. The threshold is the admission parcel granularity, not raw stock, so sub-dust take
+	// leftovers never decide a seizure.
+	starvedRecipe(m, i, a) {
+		const recipe = m.optimizer.recipes[a];
+		if (!recipe) return true;
+		const inputs = recipe.inputs;
+		for (let k = 0; k < inputs.length; k++) {
+			const item = inputs[k].item;
+			if (item === ITEM_LABOR) continue;
+			if (m.stocks[item][i] > SPAWN_DUST) return false;
+		}
+		return true;
+	}
+
+	seizeFirm(i, o) {
 		this.failTicks[i] = 0;
 		this.closed++;
-		if (m.owners.facilities[o] === 1) {
-			this.claimWriteOff += m.owners.owed[o];
-			for (let k = 0; k < m.money.claimCount;) {
-				if (m.money.claimOwner[k] === o) m.money.dropClaim(k); else k++;
+		this.seized++;
+		this.seizedAt[i] = this.ticks;
+		this.model.owners.seizeToBank(i);
+	}
+
+	// Bank resale (plan T.4): on founding scans a profitable owner or funded worker buys a foreclosed site at
+	// BANK_RESALE_SHARE of its construction labor value; proceeds recover unpaid claims first (owners.js).
+	stepResale() {
+		const m = this.model;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			if (!m.owners.bankOwned[i]) continue;
+			if (this.ticks - this.seizedAt[i] < BANK_RESALE_COOLDOWN_TICKS) continue;
+			if (!this.resaleViable(i)) continue;
+			const price = Math.max(m.priceLabor[i], 1e-9) * FIRM_BUILD_WORK * BANK_RESALE_SHARE;
+			const buyer = this.pickResaleBuyer(i, price);
+			if (buyer < 0) continue;
+			if (m.owners.sellFromBank(i, buyer, price)) {
+				m.scale[i] = 0.7;
+				m.workLoad[i] = m.profit[i] = 0;
+				this.resold++;
 			}
-			m.owners.owed[o] = 0;
 		}
-		m.setActor(i, 0);
+	}
+
+	// A dormant site only resells where its business case is alive again: output price clears the item gate.
+	resaleViable(i) {
+		const m = this.model, a = m.actors[i];
+		if (a === ECONOMY_FARM) return m.priceFood[i] > m.optimizer.itemGate(ITEM_FOOD, i);
+		const recipe = m.optimizer.recipes[a];
+		if (!recipe) return false;
+		if (recipe.outItem < 0) return m.priceHome[i] + m.priceRest[i] > 0.02;
+		return m.pricesAt(recipe.outItem)[i] > m.optimizer.itemGate(recipe.outItem, i);
+	}
+
+	// Prefers a solvent existing owner (reinvestment) over a funded worker; both must clear price + reserve.
+	pickResaleBuyer(i, price) {
+		const m = this.model, owners = m.owners;
+		let bestOwner = -1, bestCash = 0;
+		for (let o = 1; o < owners.count; o++) {
+			const spendable = owners.cash[o] + owners.notesOf(o) - owners.owed[o] - owners.reserve[o];
+			if (spendable >= price && spendable > bestCash) { bestCash = spendable; bestOwner = o; }
+		}
+		if (bestOwner > 0) return bestOwner;
+		let bestWorker = -1, bestWallet = 0;
+		const reserve = m.towns.refRestFee() * 4;
+		for (let w = 0; w < m.workers.count; w++) {
+			const wallet = m.workers.gold[w] + m.money.workerNotes(w);
+			if (wallet >= price + reserve && wallet > bestWallet) { bestWallet = wallet; bestWorker = w; }
+		}
+		if (bestWorker < 0) return -1;
+		return owners.mode === 'O1' ? owners.create(m.workers.id[bestWorker]) : owners.ensureForWorker(m.workers.id[bestWorker]);
 	}
 
 	hasNear(cell, kind, radius) {
@@ -332,7 +418,7 @@ class FirmFounding {
 		}
 		if (bestCell < 0) return;
 		actors[bestCell] = bestKind;
-		const o = this.stakedFounder(bestCell);
+		const o = this.financedFounder(bestCell);
 		if (o < 0) { actors[bestCell] = 0; return; }
 		m.scale[bestCell] = 0.7;
 		m.workLoad[bestCell] = m.profit[bestCell] = 0;

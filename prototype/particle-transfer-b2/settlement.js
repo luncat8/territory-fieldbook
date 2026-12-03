@@ -19,6 +19,10 @@ const TIER_REST_FLOOR = 0.35;
 const TIER_TAX_FLOOR = 0.4;
 const TIER_BID_FLOOR = 0.35;
 const TIER_POP_FLOOR = 0.35;
+// Hamlet self-gathering (plan T.3): broke or unsupplied young towns fell nearby forest at a pace well below a sawmill.
+const HAMLET_FELL_RATE = 0.03;
+const HAMLET_RADIUS = 2;
+const HAMLET_SAWMILL_RADIUS = 8;
 
 class Settlements {
 	constructor(model) {
@@ -66,12 +70,74 @@ class Settlements {
 		return this.model.actors[i] === ECONOMY_TOWN && this.tier[i] < WOOD_TIER_CAP;
 	}
 
-	// Only towns still building their first half-tier demand wood; mature towns are built.
-	woodTarget(i) { return this.isYoungTown(i) ? 1 : 0; }
+	// Young towns still building their first half-tier demand 1 wood; mature towns keep consuming wood for
+	// upkeep and pending room expansion, so the forestry → sawmill → town chain never dies (plan T.3).
+	woodTarget(i) {
+		const m = this.model;
+		if (m.actors[i] !== ECONOMY_TOWN) return 0;
+		if (this.tier[i] < WOOD_TIER_CAP) return 1;
+		const upkeep = m.towns.demandPop(i) * WOOD_USE * BUFFER_SECONDS;
+		const pendingRooms = Math.max(0, m.towns.roomTarget(i) - m.rooms[i]);
+		return Math.min(2.5, upkeep + pendingRooms * WOOD_PER_ROOM);
+	}
 
 	needWood(i) {
 		const target = this.woodTarget(i);
 		return target > 0 ? Math.max(0, 1 - this.model.wood[i] / target) : 0;
+	}
+
+	// Resting occupants of a young town fell small amounts of forest in radius 2 straight into the town store
+	// at 0 gold when it cannot buy wood (broke treasury) or no sawmill is in reach (draft/town-settlement.md).
+	// Funded young towns near a sawmill still post woodBid so deliveries speed construction up.
+	stepHamletFell(i) {
+		const m = this.model;
+		if (this.needWood(i) <= 0) return;
+		// Broke = cannot pay for one minimum delivery at the local wood price; a zero field price means no
+		// reachable seller at all, so the 0 threshold keeps the decision scale-exact.
+		const broke = m.money.townSpendable(i) < (m.wood[i] > 0 ? SPAWN_DUST : 1e-9) * m.priceWood[i];
+		if (!broke && this.hasSawmillNear(i, HAMLET_SAWMILL_RADIUS)) return;
+		const builders = m.roomCount[i] * 0.45 + m.stillFresh[i];
+		if (builders <= 1e-6) return;
+		const cover = this.sumAround(this.forest, i, HAMLET_RADIUS);
+		if (cover <= 1e-9) return;
+		const felled = Math.min(cover, HAMLET_FELL_RATE * builders * ECONOMY_DT);
+		const made = this.fellAround(i, felled, cover) * WOOD_PER_FOREST;
+		m.wood[i] += made;
+		m.producedWood += made;
+	}
+
+	// Deducts a total felling amount proportionally from forest cells in radius, skipping tilled plots.
+	fellAround(i, felled, cover) {
+		const m = this.model;
+		const cx = i % ECONOMY_WIDTH, cy = Math.floor(i / ECONOMY_WIDTH);
+		let taken = 0;
+		for (let y = cy - HAMLET_RADIUS, yEnd = cy + HAMLET_RADIUS; y <= yEnd && taken < felled - 1e-12; y++) {
+			const wy = MAP_WRAP ? wrapY(y) : y;
+			if (wy < 0 || wy >= ECONOMY_HEIGHT) continue;
+			for (let x = cx - HAMLET_RADIUS, xEnd = cx + HAMLET_RADIUS; x <= xEnd && taken < felled - 1e-12; x++) {
+				const wx = MAP_WRAP ? wrapX(x) : x;
+				if (wx < 0 || wx >= ECONOMY_WIDTH) continue;
+				const c = economyIndex(wx, wy);
+				if (this.forest[c] <= 0 || m.farms.plotOwner[c] || m.forage.plotOwner[c]) continue;
+				const take = Math.min(this.forest[c], felled * (this.forest[c] / cover));
+				this.forest[c] -= take;
+				this.felled += take;
+				taken += take;
+			}
+		}
+		return taken;
+	}
+
+	hasSawmillNear(i, radius) {
+		const { actors } = this.model;
+		const cx = i % ECONOMY_WIDTH, cy = Math.floor(i / ECONOMY_WIDTH);
+		for (let dy = -radius; dy <= radius; dy++) {
+			for (let dx = -radius; dx <= radius; dx++) {
+				const c = wrapCell(cx + dx, cy + dy);
+				if (c >= 0 && actors[c] === ECONOMY_SAWMILL) return true;
+			}
+		}
+		return false;
 	}
 
 	tierLerp(i, floor) { return floor + (1 - floor) * this.tier[i]; }
@@ -97,6 +163,7 @@ class Settlements {
 			if (!forage.plotOwner[i] && !m.farms.plotOwner[i]) this.forest[i] += this.regrowShare * (this.forestCap[i] - this.forest[i]);
 			if (m.actors[i] === ECONOMY_TOWN) {
 				if (this.tier[i] < 1) this.growTier(i);
+				this.stepHamletFell(i);
 				const reach = m.priceHome[i] + m.priceRest[i];
 				if (reach > fieldPeak) fieldPeak = reach;
 			}

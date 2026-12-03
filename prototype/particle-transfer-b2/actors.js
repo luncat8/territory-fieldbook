@@ -118,10 +118,10 @@ class ActorOptimizer {
 		return pool > 0 ? (m.shiftCount[i] + m.poolCount[i]) / pool : 0;
 	}
 
-	isHiringFirm(i) {
-		const m = this.model, actor = m.actors[i], recipe = this.recipes[actor];
-		if (actor === ECONOMY_FARM) return m.farms.wageBid(i) > 0 && m.shiftCount[i] + m.poolCount[i] < m.farms.crewTarget(i) + 1;
-		if (!recipe || m.founding.isBuilding(i)) return false;
+		isHiringFirm(i) {
+			const m = this.model, actor = m.actors[i], recipe = this.recipes[actor];
+			if (actor === ECONOMY_FARM) return m.farms.wageBid(i) > 0 && m.shiftCount[i] + m.poolCount[i] < m.farms.crewTarget(i) + 1;
+			if (!recipe || m.founding.isBuilding(i) || m.owners.bankOwned[i]) return false;
 		const fallback = recipe.outItem === ITEM_COAL ? START_PRICE * 0.5 : START_PRICE;
 		const outPrice = recipe.outItem < 0 ? 1 : (m.derived ? m.pricesAt(recipe.outItem)[i] : fallback);
 		const gate = recipe.outItem >= 0 ? this.itemGate(recipe.outItem, i) : 0;
@@ -179,14 +179,23 @@ class ActorOptimizer {
 		}
 		const budgetCap = Math.min(0.85, Math.max(0.42, (inputs.length > 1 ? JOINT_BUDGET_SHARE : 0.82) * (1 + 0.14 * drive))) * outValue * sellRoom;
 		const fit = m.derived && rawSum > budgetCap && rawSum > 0 ? budgetCap / rawSum : 1;
-		// Material bids need cash or input trade credit behind them: a firm with neither cannot settle a
-		// delivery, so its bid would only strand cargo in the pool (log 11-29). Labor bids stay allowed —
-		// unpaid entry wages accrue as claims bounded by the admission ceiling.
-		const payable = m.money.cashAt(i) > m.money.eps() || m.money.inputClaimRoom(i) > m.money.eps();
+		// Material bids need cash behind them (plan T.1): a bid the buyer cannot pay for one minimum parcel would
+		// only invite cargo it must reject at the gate. Labor bids stay allowed — unpaid entry wages accrue as
+		// claims bounded by the admission ceiling. In an active credit regime the creditCool-cooled signal stays
+		// alive before the firm's working-capital loan lands; admission itself stays cash-only.
+		const cash = m.money.cashAt(i);
+		const creditSignal = m.creditOn && !m.creditStop;
 		for (let k = 0; k < inputs.length; k++) {
-			const skipMaterial = !payable && inputs[k].item !== ITEM_LABOR;
-			this.bidOut[k] = skipMaterial ? 0 : (this.rawOut[k] * fit) / (inputs[k].need * cool);
-			if (this.bidOut[k] > this.maxOut[k]) this.bidOut[k] = this.maxOut[k];
+			const item = inputs[k].item;
+			if (item === ITEM_LABOR) {
+				this.bidOut[k] = (this.rawOut[k] * fit) / (inputs[k].need * cool);
+				if (this.bidOut[k] > this.maxOut[k]) this.bidOut[k] = this.maxOut[k];
+				continue;
+			}
+			let bid = (this.rawOut[k] * fit) / (inputs[k].need * cool);
+			if (bid > this.maxOut[k]) bid = this.maxOut[k];
+			const minParcel = m.stocks[item][i] > 0 ? SPAWN_DUST : 1e-9;
+			this.bidOut[k] = cash >= minParcel * bid || creditSignal ? bid : 0;
 		}
 	}
 
@@ -241,11 +250,11 @@ class ActorOptimizer {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = m.actors[i];
 			// Sawmill output must deplete standing forest first, so it bypasses the generic stock-converting stepFirm.
-			if (a === ECONOMY_SAWMILL && !m.founding.isBuilding(i)) {
+			if (a === ECONOMY_SAWMILL && !m.founding.isBuilding(i) && !m.owners.bankOwned[i]) {
 				m.farms.stepSawmill(i, this.recipes[a]);
 				continue;
 			}
-			if (!this.recipes[a] || m.founding.isBuilding(i)) continue;
+			if (!this.recipes[a] || m.founding.isBuilding(i) || m.owners.bankOwned[i]) continue;
 			this.stepFirm(i, this.recipes[a]);
 		}
 	}

@@ -41,13 +41,13 @@ function checkLedgers(model) {
 		assert.ok(workers.food[w] >= 0 && workers.food[w] <= FOOD_BAG + 1e-12);
 		assert.notEqual(model.land.terrain[workers.cell[w]], TERRAIN_WATER);
 	}
-	const coalHeld = sum(model.coal) + goodsPool.spawnBufferTotal(ITEM_COAL) + goodsPool.inTransitTotal(ITEM_COAL);
+	const coalHeld = sum(model.coal) + goodsPool.spawnBufferTotal(ITEM_COAL) + goodsPool.inTransitTotal(ITEM_COAL) + goodsPool.groundTotal(ITEM_COAL);
 	const goodsHeld = sum(model.goods) + goodsPool.spawnBufferTotal(ITEM_GOODS) + goodsPool.inTransitTotal(ITEM_GOODS);
 	closeTo(model.producedCoal - model.burnedCoal - goodsPool.spoiled[ITEM_COAL], coalHeld);
 	closeTo(model.producedGoods - model.consumedGoods - goodsPool.spoiled[ITEM_GOODS], goodsHeld);
 	const foodHeld = sum(model.food) + goodsPool.spawnBufferTotal(ITEM_FOOD) + goodsPool.inTransitTotal(ITEM_FOOD);
 	closeTo(model.producedFood - model.consumedFood - goodsPool.spoiled[ITEM_FOOD], foodHeld);
-	const woodHeld = sum(model.wood) + goodsPool.spawnBufferTotal(ITEM_WOOD) + goodsPool.inTransitTotal(ITEM_WOOD);
+	const woodHeld = sum(model.wood) + goodsPool.spawnBufferTotal(ITEM_WOOD) + goodsPool.inTransitTotal(ITEM_WOOD) + goodsPool.groundTotal(ITEM_WOOD);
 	closeTo(model.seededWood + model.producedWood - model.consumedWood - goodsPool.spoiled[ITEM_WOOD], woodHeld);
 	closeTo(workers.seededWorkers + workers.births - model.workerLife.deaths, workers.totalAmount(), 1e-9);
 	closeTo(workers.seededTired + model.workedLabor - model.restedDepleted - model.workerLife.removedTired, workers.totalTired());
@@ -146,7 +146,7 @@ test('over-hauled goods particle consigns into a hungry town after CONSIGN_WAIT_
 	assert.ok(model.goods[town] > 0 || model.consumedGoods > 0);
 });
 
-test('non-perishable cargo stranded on a road with zero buyer gradient writes down and clears without leaking pool slots', () => {
+test('non-perishable cargo stranded on a road with zero buyer gradient parks forever without spoiling or leaking slots', () => {
 	const model = new PriceEconomy();
 	for (let i = 0; i < ECONOMY_SIZE; i++) if (model.actors[i]) model.setActor(i, 0);
 	model.workers.reset();
@@ -156,9 +156,12 @@ test('non-perishable cargo stranded on a road with zero buyer gradient writes do
 	model.producedCoal += 0.15;
 	run(model, 22);
 	checkLedgers(model);
-	assert.equal(model.goodsPool.count, 0, 'stranded road coal particle must write down and free its pool slot');
-	assert.ok(Math.abs(model.goodsPool.spoiled[ITEM_COAL] - 0.15) < 1e-12);
-	assert.ok(model.goodsPool.writtenDown[ITEM_COAL] >= 0.04 - 1e-12);
+	// Way past the old 12 s write-down deadline: coal keeps its mass on the cell, and its sunk haul cost
+	// relaxes toward zero so a returning buyer can clear it at cost (plan T.2, no timer deletion).
+	assert.equal(model.goodsPool.count, 1, 'parked road coal must stay as one stationary pile');
+	assert.ok(Math.abs(model.goodsPool.amount[0] - 0.15) < 1e-12);
+	assert.equal(model.goodsPool.spoiled[ITEM_COAL], 0, 'non-perishable mass never expires');
+	assert.ok(model.goodsPool.transportCost[0] < 1e-9, 'sunk haul cost relaxed toward zero while parked');
 });
 
 test('uncrowded town with treasury surplus cools rest and ration fees scale-invariantly', () => {
