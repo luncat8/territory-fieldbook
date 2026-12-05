@@ -3,7 +3,7 @@
 // Edit for: saved preference schema, v1-to-v2 migration, validation bounds and the reset-on-change rule.
 'use strict';
 
-const LAB_SETTINGS_KEY = 'fluxfield.price-model-b2.settings';
+const LAB_SETTINGS_KEY = 'fluxfield.cell-diffusion-B2.settings';
 
 class LabSettings {
 	static defaults() {

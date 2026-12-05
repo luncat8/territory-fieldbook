@@ -226,7 +226,7 @@ class EconomyDiagnostics {
 		const f = (v, d = 3) => v.toFixed(d);
 		const sec = Math.floor(s.seconds);
 		const lines = [
-			`# price-model B2 stats · t=${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} (${m.ticks} ticks) · decay=${m.decay} derived=${m.derived} suppression=${m.suppression} wrap=${typeof MAP_WRAP !== 'undefined' ? MAP_WRAP : '?'}`,
+			`# cell-diffusion B2 stats · t=${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} (${m.ticks} ticks) · decay=${m.decay} derived=${m.derived} suppression=${m.suppression} wrap=${typeof MAP_WRAP !== 'undefined' ? MAP_WRAP : '?'}`,
 			'## flags',
 			...(s.flags.length ? s.flags.map(t => `- ${t}`) : ['- none']),
 			'## actors & towns',

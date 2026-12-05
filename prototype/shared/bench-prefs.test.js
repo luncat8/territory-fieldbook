@@ -27,7 +27,7 @@ const portable = (s) => ({
 });
 
 test('Copy prefs imports both directions with 0/0.5/1/10 gold, bank off/on, O1/O2 and view settings intact', () => {
-	const cell = engine('price-model-b2'), particle = engine('particle-transfer-b2');
+	const cell = engine('cell-diffusion-B2'), particle = engine('particle-transfer-b2');
 	for (const source of [cell, particle]) {
 		const target = source === cell ? particle : cell;
 		for (const goldPerWorker of [0, 0.5, 1, 10]) {
@@ -81,7 +81,7 @@ test('custom starting-gold options survive real select value semantics without d
 
 
 test('both labs remain usable when file-origin storage access itself throws', () => {
-	for (const lab of ['price-model-b2', 'particle-transfer-b2']) {
+	for (const lab of ['cell-diffusion-B2', 'particle-transfer-b2']) {
 		const { model, settings, context } = engine(lab);
 		vm.runInContext("Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('Storage denied'); } });", context);
 		assert.equal(settings.load(), null);
@@ -92,7 +92,7 @@ test('both labs remain usable when file-origin storage access itself throws', ()
 
 
 test('both field renderers skip zero-size canvases during layout and resize transitions', () => {
-	for (const lab of ['price-model-b2', 'particle-transfer-b2']) {
+	for (const lab of ['cell-diffusion-B2', 'particle-transfer-b2']) {
 		const { context } = engine(lab);
 		const draw = vm.runInContext('FieldPlot.prototype.draw', context);
 		for (const [w, h] of [[0, 0], [0, 200], [200, 0]]) assert.doesNotThrow(() => draw.call({ w, h }, null, -1, true));

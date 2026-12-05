@@ -417,14 +417,14 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 			getEl(id).checked = false;
 			getEl(id).trigger('change');
 		}
-		let stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		let stored = JSON.parse(prefsStore.get('fluxfield.cell-diffusion-B2.settings'));
 		assert.equal(stored.decay, false, 'prefs save after the model change, not one click behind');
 		assert.equal(stored.derived, false);
 		assert.equal(stored.suppression, false);
 		const imported = { v: 2, goldPerWorker: 0.5, ownership: 'O1', bankEnabled: false, flow: false, wrap: false };
 		getEl('import-prefs').value = JSON.stringify(imported);
 		getEl('import-settings').trigger('click');
-		stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		stored = JSON.parse(prefsStore.get('fluxfield.cell-diffusion-B2.settings'));
 		assert.equal(stored.goldPerWorker, 0.5);
 		assert.equal(stored.bank, false);
 		assert.equal(stored.ownership, 'O1');
@@ -434,13 +434,13 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		getEl('import-prefs').value = JSON.stringify({ ...imported, credit: true });
 		getEl('import-settings').trigger('click');
 		assert.match(getEl('prefs-message').textContent, /imported/);
-		stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		stored = JSON.parse(prefsStore.get('fluxfield.cell-diffusion-B2.settings'));
 		assert.equal(stored.credit, true, 'cell B2 now ports credit notes (C.4)');
 		// Particle-only modes still reject with an explicit error and no settings change.
 		getEl('import-prefs').value = JSON.stringify({ ...imported, transport: 'T1' });
 		getEl('import-settings').trigger('click');
 		assert.match(getEl('prefs-message').textContent, /does not support/);
-		assert.deepEqual(JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings')), stored);
+		assert.deepEqual(JSON.parse(prefsStore.get('fluxfield.cell-diffusion-B2.settings')), stored);
 		documentListeners.keydown({ key: '?', target: { closest: () => true } });
 		assert.notEqual(getEl('field-guide').open, true, 'typing in preferences must not open help');
 		setMapWrap(true);

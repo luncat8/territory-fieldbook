@@ -1,5 +1,5 @@
 // Owns: cross-lab C.4 comparison — matched credit/consent scenarios run in BOTH B2 labs
-// (price-model-b2 cell engine and particle-transfer-b2 particle engine) and must yield the
+// (cell-diffusion-B2 cell engine and particle-transfer-b2 particle engine) and must yield the
 // same monetary signature. Each lab is loaded into its own isolated VM context and driven
 // through the identical setting matrix and scenario steps; the assertions compare the
 // resulting invariant signature of each lab, not the raw magnitudes (the two engines legitimately
@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const CELL = 'price-model-b2';
+const CELL = 'cell-diffusion-B2';
 const PARTICLE = 'particle-transfer-b2';
 const LABS = [CELL, PARTICLE];
 
@@ -40,7 +40,7 @@ function engine(lab) {
 
 function run(eng, code) { return vm.runInContext(code, eng.context); }
 
-// Lab key -> safe object property (the literal 'price-model-b2' must be indexed with brackets,
+// Lab key -> safe object property (the literal 'cell-diffusion-B2' must be indexed with brackets,
 // never dot notation, or it parses as subtraction).
 function sig(eng, lab) { return eng[lab]; }
 

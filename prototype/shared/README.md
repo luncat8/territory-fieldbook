@@ -1,6 +1,6 @@
 # prototype/shared — shared lab GUI
 
-Code shared by the B2 labs (`particle-transfer-b2`, `price-model-b2`). The labs are
+Code shared by the B2 labs (`particle-transfer-b2`, `cell-diffusion-B2`). The labs are
 file://-friendly classic `<script>` pages with plain top-level globals, so every shared
 file mounts a global and is loaded by each lab's `index.html` **before** that lab's `app.js`.
 

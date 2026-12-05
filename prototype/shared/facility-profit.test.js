@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const LABS = ['price-model-b2', 'particle-transfer-b2'];
+const LABS = ['cell-diffusion-B2', 'particle-transfer-b2'];
 
 function engine(lab) {
 	const context = vm.createContext({ console });

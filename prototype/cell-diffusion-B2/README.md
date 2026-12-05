@@ -1,4 +1,4 @@
-# Fluxfield · Price Model B2 (carried worker money)
+# Fluxfield · Cell Diffusion B2 (carried worker money)
 
 Open `index.html` directly in a browser. The simulation and controls are local; no install, server or build is required.
 

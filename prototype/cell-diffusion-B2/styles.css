@@ -1,4 +1,4 @@
-/* Owns: the price-model-b2 lab layout, field legends, telemetry and control states. */
+/* Owns: the cell-diffusion-B2 lab layout, field legends, telemetry and control states. */
 :root{color-scheme:dark;--bg:#101115;--panel:#18191f;--line:#2d2e37;--muted:#a1a2af;--dim:#828492;--text:#f1f0f5;--accent:#b8a4f3;--amber:#f3b765;--violet:#b491ef;--mint:#87c7ac;--blue:#87b7d9;--gold:#f0cf52;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
 .section-bar{justify-content:space-between;gap:14px;margin-bottom:12px}
 .field-options{gap:16px;font-size:12px;color:#bebfca}
