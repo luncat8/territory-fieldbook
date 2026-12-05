@@ -442,6 +442,38 @@ Influence selects membership/issuer preference, not wallet ownership or forced c
 faction preserves existing savings and contracted debts; only future published obligations change after notice.
 Do not lock penniless workers out of basic foraging/shelter to manufacture note demand.
 
+### Note launch and interbank settlement (two issuers, no central issuer)
+
+Each bank prints its own notes; nothing forces a holder to take them. Under the adaptive nominal scale (M.1)
+a closed gold economy never runs out of money in real terms: owners can always lower gold prices instead. So notes
+earn their place only where gold fails in time or place: working capital before the first sale, gold
+hoarded in wallets and town purses, a growing workforce that outruns the gold turnover, and zero-gold starts.
+The rules below make credit notes a cheaper, available alternative there. They never make notes compulsory.
+
+- **Launch at zero interest.** A bank's first note loans in a scene carry `0 %` interest for a bounded launch
+  window (`NOTE_LAUNCH_SECONDS`, or the first loan per owner if earlier). Gold loans keep the normal rate. The
+  principal is still due, and repayment retires the notes. That sink keeps a zero-rate launch from turning into
+  permanent printing. After the window, note loans take the normal fixed rate (adaptive rates come later, M.4
+  pricing).
+- **Why a borrower picks notes:** gold loans are bounded by the reserve, and note loans only by debt headroom.
+  Note loans are cheaper during launch. They can be repaid with the same notes the borrower's sales bring back.
+  A borrower whose buyers refuse the issuer's notes keeps borrowing gold.
+- **Who accepts and at what rate.** Acceptance stays per issuer and per town (M.5). A seller takes notes at the
+  issuer's executable value: par while redemption fills and the issuer is unsuspended, a discount once its queue
+  grows. Acceptance follows reuse (wages, inputs, loan service payable in those notes). Gold scarcity alone is
+  never a reason to accept.
+- **Bank-held foreign notes are spent first.** A bank that receives another issuer's notes (debt service, sale
+  proceeds) holds them as a face-value asset. It spends them before its own notes or gold: as F2 loan
+  disbursements to borrowers who accept that issuer, and in creditor/sale settlements. Spending moves the notes
+  back into public wallets. It never retires or reprices them.
+- **Net clearing as the rescue path.** When a bank is suspended (its redemption queue cannot fill), mutual
+  holdings are cancelled at par: A's holding of B notes against B's holding of A notes. Each cancelled pair
+  retires the notes at its own issuer. The remainder is presented to the issuer's normal FIFO redemption queue
+  for gold, so the stronger issuer pays gold into the weaker one's reserve. No gold is created. A presented
+  remainder can suspend the issuer in turn. That run risk is intended (M.4).
+- **Debt service in foreign notes.** A bank accepts the notes of an issuer it consents to as debt service at par.
+  Its own notes retire liabilities. Foreign notes become bank-held assets and are spent first, as above.
+
 ## M.5 Acceptance and exchange prices
 
 Keep `g` as the common computational reference initially. This is a unit of account, not a promise that every
