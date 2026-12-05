@@ -71,3 +71,18 @@
   from `plan-cell-b2-parity.md`; previous entry trimmed to 15 lines (fix).
 - Validation: `node --check` on touched JS; cell 108/108 after rename; shared suite rerun after loader dedup.
 - Decision: no migration of the old prefs key (AGENTS: no legacy support); old saved prefs reset to defaults once.
+
+## 2026-12-05 — C.5 two note issuers on cells
+- Changed: `prototype/cell-diffusion-B2/` `currencies.js`, `gold.js`, `banks.js`, `owners.js`, `simulation.js`,
+  `workforce.js`, `towns.js`, `actors.js` (feature): per-issuer note columns on every holder, value-advected streams
+  (coin + notes), `CellBank(model, slot)`, Bank B, odd owners → Bank B, west/east selective consent.
+- Changed: `settings.js`, `app.js`, `index.html`, `diagnostics.js` (feature): Issuers preset (resets map), even charter
+  split, per-issuer redeem/credit gate, Issuers panel row; `shared/bench-prefs.js` accepts `issuers` for the cell.
+- Fixed: wage-dust orphaning re-zeroed the column it had just refilled (`simulation.js` worker-flow drain), leaking
+  ~1e-8 gold per 20 s once streams carried coin; `gold.reset` now resets Bank B too (stale reserve after 2 → 1).
+- Added: `issuers.test.js` (6); `shared/credit-parity.test.js` two-issuer signature (both labs agree).
+- Decision: owner-funded charter, `T1` and `D0` not ported — cell owners hold no scenario gold, cell transport has
+  no carrier fee, cell output already is stock. Bench import keeps rejecting them explicitly.
+- Validation: `node --check` clean; cell **114/114**, particle **104/104**, shared **15/15**; no threshold weakened.
+- Finding: in the 15 s reference run the cell has both banks lending; the particle lab only one so far (timing).
+- Open: bank-held foreign notes, 0 % launch window and net clearing (plan-gold-and-paper-money) are not coded.
