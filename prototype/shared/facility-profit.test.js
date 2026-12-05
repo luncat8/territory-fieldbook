@@ -4,21 +4,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { loadLab } = require('./lab-vm.js');
 
 const LABS = ['cell-diffusion-B2', 'particle-transfer-b2'];
 
 function engine(lab) {
-	const context = vm.createContext({ console });
-	const root = path.join(__dirname, '..', lab);
-	const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-	for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-		if (file === 'app.js') continue;
-		vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
-	}
-	const run = code => vm.runInContext(code, context);
+	const { run } = loadLab(lab);
 	const model = run('globalThis.model = new PriceEconomy(); model.reset(); model');
 	const profit = run('new FacilityProfit(model, { names: ACTOR_NAMES, tags: ACTOR_TAGS }, { active: () => -1, select() {} })');
 	return { model, profit, run };

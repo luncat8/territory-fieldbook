@@ -7,16 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { BenchPrefs } = require('./bench-prefs.js');
+const { loadLab } = require('./lab-vm.js');
 
 function engine(lab) {
-	const context = vm.createContext({ console });
-	const root = path.join(__dirname, '..', lab);
-	const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-	for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-		if (file === 'app.js') continue;
-		vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
-	}
-	const result = vm.runInContext('({ model: new PriceEconomy(), settings: LabSettings })', context);
+	const { context, run } = loadLab(lab);
+	const result = run('({ model: new PriceEconomy(), settings: LabSettings })');
 	result.context = context;
 	return result;
 }

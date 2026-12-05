@@ -1,51 +1,25 @@
-// Owns: cross-lab C.4 comparison — matched credit/consent scenarios run in BOTH B2 labs
-// (cell-diffusion-B2 cell engine and particle-transfer-b2 particle engine) and must yield the
-// same monetary signature. Each lab is loaded into its own isolated VM context and driven
-// through the identical setting matrix and scenario steps; the assertions compare the
-// resulting invariant signature of each lab, not the raw magnitudes (the two engines legitimately
-// differ in scale, but the credit/consent contract must agree).
-//
-// Note on runtime: the cell engine is far slower per tick in this sandbox, so the time-based
-// reference run is bounded to a short horizon (15 s) that still issues notes and conserves both
-// ledgers in each lab. The per-lab 150 s reference stress tests already live in each lab's own
-// credit.test.js; this file proves the two engines agree on the C.4 contract at matched settings.
-// Edit for: credit/consent invariants shared by both labs, or the scenario matrix below.
+// Owns: matched C.4 credit/consent scenarios run in both B2 labs; each lab must yield the same invariant signature.
+// Edit for: credit/consent invariants shared by both labs or the scenario matrix (raw magnitudes legitimately differ).
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { loadLab } = require('./lab-vm.js');
 
 const CELL = 'cell-diffusion-B2';
 const PARTICLE = 'particle-transfer-b2';
 const LABS = [CELL, PARTICLE];
 
-// Load a B2 lab into a fresh, isolated context (mirrors bench-prefs.test.js). app.js is skipped
-// so the model boots without DOM wiring; m is exposed as a context global for the scenario code.
 function engine(lab) {
-	const context = vm.createContext({ console });
-	const root = path.join(__dirname, '..', lab);
-	const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-	for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-		if (file === 'app.js') continue;
-		vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
-	}
-	const result = vm.runInContext('({ model: new PriceEconomy(), settings: LabSettings, BenchPrefs })', context);
+	const { context, run } = loadLab(lab);
+	const result = run('globalThis.m = new PriceEconomy(); ({ model: m, settings: LabSettings, BenchPrefs })');
 	result.context = context;
-	context.m = result.model;
+	result.run = run;
 	return result;
 }
 
-function run(eng, code) { return vm.runInContext(code, eng.context); }
+function run(eng, code) { return eng.run(code); }
 
-// Lab key -> safe object property (the literal 'cell-diffusion-B2' must be indexed with brackets,
-// never dot notation, or it parses as subtraction).
-function sig(eng, lab) { return eng[lab]; }
-
-// Per-lab bare-world prep (cell clears Eulerian stocks; particle resets the population pool).
-// Used before scenario construction so firm/town placement and the monetary ledgers start clean.
 function prepSnippet(lab) {
 	if (lab === CELL) {
 		return `
@@ -65,8 +39,7 @@ function prepSnippet(lab) {
 		m.rebuildCellView();`;
 }
 
-// Portable v2 prefs carrying the C.4 credit/consent knobs, fed through each lab's BenchPrefs
-// interchange so the SAME settings object reaches both engines.
+// The same portable prefs object passes through each lab's BenchPrefs import, as the Copy/Import bench does.
 function applyPrefs(eng, lab, opts = {}) {
 	const prefs = {
 		v: 2,
@@ -85,10 +58,8 @@ function applyPrefs(eng, lab, opts = {}) {
 	return applied;
 }
 
-// Drive a fresh lab to an active note loan and return the raw ledger numbers. cell pays the entry
-// wage in borrowed notes (then moves the in-flight notes into the owner wallet); particle settles
-// the owner note loan directly. The returned numbers are never compared across labs — only the
-// invariant signature derived from them is.
+// Cell pays the entry wage in borrowed notes and parks the in-flight notes in the owner wallet;
+// particle settles the owner note loan directly. Only signatures derived from the result are compared.
 function buildNoteLoan(eng, lab, fund, entry) {
 	const code = `
 		(function(){
@@ -120,9 +91,7 @@ function buildNoteLoan(eng, lab, fund, entry) {
 	return run(eng, code);
 }
 
-// Consent gating decision for a town under a given mode + wealth class, in the lab of choice.
-// The non-Rich (Cheap) control explicitly clears the town's wealth class so it does not inherit a
-// Rich classification left over from the default reference world.
+// The Cheap control clears the wealth class so it cannot inherit Rich from the default reference world.
 function consentGate(eng, lab, selective, rich) {
 	const code = `
 		(function(){
@@ -140,8 +109,6 @@ function consentGate(eng, lab, selective, rich) {
 	return run(eng, code);
 }
 
-// --- Matched-scenario signatures: identical in both labs when the contract agrees. ---
-
 function noteLoanSignature(lab) {
 	const eng = engine(lab);
 	const r = buildNoteLoan(eng, lab, 10, 1.5);
@@ -156,7 +123,7 @@ function noteLoanSignature(lab) {
 
 function redemptionSignature(lab) {
 	const eng = engine(lab);
-	const r = buildNoteLoan(eng, lab, 0.5, 1.5); // loan (1.5) exceeds the funded reserve (0.5)
+	const r = buildNoteLoan(eng, lab, 0.5, 1.5);
 	const o = r.o;
 	const red = run(eng, `m.bank.redeemOwner(${o}, 999)`);
 	const suspendedAfterRedeem = run(eng, 'm.bank.isSuspended()');
@@ -170,8 +137,6 @@ function redemptionSignature(lab) {
 	};
 }
 
-// Credit-off control: both labs start with the switch off and have minted no notes. The long
-// credit-off simulation is covered per-lab; here we assert the matched baseline state.
 function creditOffSignature(lab) {
 	const eng = engine(lab);
 	applyPrefs(eng, lab, { credit: false, consent: true });
@@ -182,30 +147,26 @@ function creditOffSignature(lab) {
 	};
 }
 
-// Credit-on reference run: the same portable prefs drive the full reference world in each lab; both
-// must issue notes, conserve gold and keep the note ledger partitioned over a short horizon.
+// 15 s keeps the slower cell engine affordable; each lab's credit.test.js holds the 150 s stress run.
 function referenceSignature(lab) {
 	const eng = engine(lab);
 	applyPrefs(eng, lab, { credit: true, consent: false });
 	const summary = run(eng, `
 		(function(){
-			const H = 15;
-			let maxGoldErr = 0, maxNoteErr = 0, engaged = false;
-			for (let n = 0; n < Math.round(H / ECONOMY_DT); n++) m.step();
+			for (let n = 0; n < Math.round(15 / ECONOMY_DT); n++) m.step();
 			const base = (m.money.seeded !== undefined ? m.money.seeded : m.money.initial) + m.money.mined;
-			maxGoldErr = Math.abs(m.money.total() - base);
-			maxNoteErr = Math.max(
-				Math.abs(m.bank.noteIssued - m.bank.noteRetired - m.bank.noteLiability),
-				Math.abs(m.money.noteTotal() - m.bank.noteLiability));
-			engaged = m.bank.noteIssued > 0;
 			return {
-				maxGoldErr: maxGoldErr, maxNoteErr: maxNoteErr, engaged: engaged,
+				goldErr: Math.abs(m.money.total() - base),
+				noteErr: Math.max(
+					Math.abs(m.bank.noteIssued - m.bank.noteRetired - m.bank.noteLiability),
+					Math.abs(m.money.noteTotal() - m.bank.noteLiability)),
+				engaged: m.bank.noteIssued > 0,
 				finite: Number.isFinite(m.money.total()) && Number.isFinite(m.money.noteTotal())
 			};
 		})()`);
 	return {
-		goldConserved: summary.maxGoldErr < 1e-6,
-		notePartition: summary.maxNoteErr < 1e-9,
+		goldConserved: summary.goldErr < 1e-6,
+		notePartition: summary.noteErr < 1e-9,
 		finite: summary.finite,
 		engaged: summary.engaged
 	};
@@ -223,7 +184,6 @@ test('matched credit/consent prefs map to the same engine state in both B2 labs'
 		assert.equal(particle.model.creditOn, credit, `particle creditOn for [${credit},${consent}]`);
 		assert.equal(cell.model.currencies.consentMode, expectMode, `cell consentMode for [${credit},${consent}]`);
 		assert.equal(particle.model.currencies.consentMode, expectMode, `particle consentMode for [${credit},${consent}]`);
-		// capture() round-trips the credit/consent flags identically in both labs
 		assert.equal(cell.settings.capture(cell.model).credit, credit);
 		assert.equal(cell.settings.capture(cell.model).consent, consent);
 		assert.equal(particle.settings.capture(particle.model).credit, credit);
@@ -253,17 +213,14 @@ test('selective consent gate: both labs reject Rich towns and accept Cheap towns
 			allCheap: consentGate(engine(lab), lab, false, false)
 		};
 	}
-	// Selective consent: Rich town rejects the issuer's notes; a non-Rich (Cheap) town accepts.
 	assert.equal(gate[CELL].selRich, false);
 	assert.equal(gate[PARTICLE].selRich, false);
 	assert.equal(gate[CELL].selCheap, true);
 	assert.equal(gate[PARTICLE].selCheap, true);
-	// All-accept mode keeps every town open regardless of wealth class.
 	assert.equal(gate[CELL].allRich, true);
 	assert.equal(gate[PARTICLE].allRich, true);
 	assert.equal(gate[CELL].allCheap, true);
 	assert.equal(gate[PARTICLE].allCheap, true);
-	// The matched comparison: identical gating decision matrix in both labs.
 	assert.deepEqual(gate[CELL], gate[PARTICLE], 'consent gating matrix must agree across both labs');
 });
 
