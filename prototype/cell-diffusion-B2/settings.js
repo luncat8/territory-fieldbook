@@ -1,4 +1,4 @@
-// Owns: versioned JSON + localStorage persistence for the cell B2 bench — start gold, bank, ownership,
+// Owns: versioned JSON + localStorage persistence for the cell B2 bench — start gold, bank, issuers, ownership,
 // credit notes and selective consent plus the view switches.
 // Edit for: saved preference schema, v1-to-v2 migration, validation bounds and the reset-on-change rule.
 'use strict';
@@ -7,7 +7,7 @@ const LAB_SETTINGS_KEY = 'fluxfield.cell-diffusion-B2.settings';
 
 class LabSettings {
 	static defaults() {
-		return { v: 2, credit: false, consent: false, goldPerWorker: 1, bank: true, ownership: 'O2', decay: true, derived: true, suppression: true, wrap: true, flow: true };
+		return { v: 2, credit: false, consent: false, goldPerWorker: 1, bank: true, issuers: 1, ownership: 'O2', decay: true, derived: true, suppression: true, wrap: true, flow: true };
 	}
 
 	static normalize(input) {
@@ -24,6 +24,7 @@ class LabSettings {
 			consent: raw.v >= 2 ? Boolean(raw.consent) : false,
 			goldPerWorker: Number.isFinite(gpw) && gpw >= 0 ? gpw : d.goldPerWorker,
 			bank: flag('bank'),
+			issuers: raw.issuers === 2 ? 2 : 1,
 			ownership: raw.ownership === 'O1' ? 'O1' : 'O2',
 			decay: flag('decay'),
 			derived: flag('derived'),
@@ -40,6 +41,7 @@ class LabSettings {
 			consent: Boolean(model.currencies && model.currencies.consentMode === CONSENT_SELECTIVE),
 			goldPerWorker: model.money.startGoldPerWorker,
 			bank: model.bank.enabled && model.bank.seedShare > 0,
+			issuers: model.issuerCount,
 			ownership: model.owners.mode === OWNERS_O1 ? 'O1' : 'O2',
 			decay: Boolean(model.decay),
 			derived: Boolean(model.derived),
@@ -49,7 +51,7 @@ class LabSettings {
 		};
 	}
 
-	// Start gold, bank charter and ownership shape the world, so changing any of them resets the map.
+	// Start gold, bank charter, issuer count and ownership shape the world, so changing any of them resets the map.
 	// Credit and consent are engine switches applied live (no world reset).
 	static apply(model, input, opts = {}) {
 		const s = LabSettings.normalize(input);
@@ -66,11 +68,14 @@ class LabSettings {
 		}
 		const mode = s.ownership === 'O1' ? OWNERS_O1 : OWNERS_O2, share = s.bank ? BANK_SEED_SHARE : 0;
 		const needReset = model.money.startGoldPerWorker !== s.goldPerWorker || model.owners.mode !== mode
-			|| model.bank.enabled !== s.bank || model.bank.seedShare !== share;
+			|| model.bank.enabled !== s.bank || model.bank.seedShare !== share || model.issuerCount !== s.issuers;
 		model.money.startGoldPerWorker = s.goldPerWorker;
 		model.owners.setMode(mode);
-		model.bank.enabled = s.bank;
-		model.bank.seedShare = share;
+		model.issuerCount = s.issuers;
+		for (const bank of model.bankPair) {
+			bank.enabled = s.bank;
+			bank.seedShare = share;
+		}
 		if (needReset && opts.reset !== false) model.reset();
 		return s;
 	}
