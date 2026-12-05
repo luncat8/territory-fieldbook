@@ -16,10 +16,11 @@ const REDEEM_OWNER = 0;
 const REDEEM_TOWN = 1;
 
 // Lends existing reserve gold (F1) or — with the credit switch on — its own bounded notes matched by a loan
-// asset (F3). Note expansion adds notes and never gold (plan M.4/M.7 P1).
+// asset (F3). Note expansion adds notes and never gold (plan M.4/M.7 P1). `slot` is the issuer's note column.
 class CellBank {
-	constructor(model) {
+	constructor(model, slot = 0) {
 		this.model = model;
+		this.slot = slot;
 		this.enabled = true;
 		// Chartered empty by default so the calibrated reference scene is unchanged; the bench preset funds BANK_SEED_SHARE.
 		this.seedShare = 0;
@@ -104,7 +105,7 @@ class CellBank {
 			const headroom = this.model.owners.debtHeadroom(o);
 			if (headroom <= 1e-12) return 0;
 			const amount = Math.min(size, headroom);
-			this.model.owners.notes[o] += amount;
+			this.model.owners.noteSlots[this.slot][o] += amount;
 			this.noteLiability += amount;
 			this.noteIssued += amount;
 			this.principal[o] = amount;
@@ -136,7 +137,7 @@ class CellBank {
 		if (this.principal[o] <= eps) return 0;
 		const owners = this.model.owners;
 		this.interestDue[o] += this.principal[o] * LOAN_RATE * ECONOMY_DT;
-		const oNotes = owners.notes;
+		const oNotes = owners.noteSlots[this.slot];
 		const noteAvail = this.noteLoan[o] ? Math.max(0, oNotes[o]) : 0;
 		if (available <= 0 && noteAvail <= 0) return 0;
 		const cashAvail = Math.max(0, available);
@@ -197,13 +198,13 @@ class CellBank {
 	}
 
 	heldNotes(kind, ref) {
-		if (kind === REDEEM_OWNER) return this.model.owners.notes[ref];
-		return this.model.money.notePurse[ref];
+		if (kind === REDEEM_OWNER) return this.model.owners.noteSlots[this.slot][ref];
+		return this.model.money.purseNotes[this.slot][ref];
 	}
 
 	takeNotes(kind, ref, amount) {
-		if (kind === REDEEM_OWNER) this.model.owners.notes[ref] -= amount;
-		else this.model.money.notePurse[ref] -= amount;
+		if (kind === REDEEM_OWNER) this.model.owners.noteSlots[this.slot][ref] -= amount;
+		else this.model.money.purseNotes[this.slot][ref] -= amount;
 	}
 
 	creditGold(kind, ref, amount) {
