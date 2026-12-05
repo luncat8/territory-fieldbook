@@ -107,7 +107,7 @@ function setMapWrap(wrap) {
 }
 
 function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0, spread = 0, carriesGold = false, blend = false, trackedPaid = false, carriesNotes = false) {
-	return {
+	const scratch = {
 		buyers, cell, rate, payStream, seller, spread, carriesGold, carriesNotes, alt: null, intent: null, deltaIntent: null,
 		hasCost: payStream >= 0 || seller > 0,
 		cap: new Float64Array(ECONOMY_SIZE).fill(cell),
@@ -118,8 +118,9 @@ function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0,
 		owner: trackedPaid ? new Int32Array(ECONOMY_SIZE).fill(-1) : null,
 		gold: carriesGold ? new Float64Array(ECONOMY_SIZE) : null,
 		deltaGold: carriesGold ? new Float64Array(ECONOMY_SIZE) : null,
-		notes: carriesNotes ? new Float64Array(ECONOMY_SIZE) : null,
-		deltaNotes: carriesNotes ? new Float64Array(ECONOMY_SIZE) : null,
+		noteSlots: carriesNotes ? Array.from({ length: CURRENCY_CAP }, () => new Float64Array(ECONOMY_SIZE)) : null,
+		deltaNoteSlots: carriesNotes ? Array.from({ length: CURRENCY_CAP }, () => new Float64Array(ECONOMY_SIZE)) : null,
+		notes: null,
 		mix: blend ? new Float64Array(ECONOMY_SIZE) : null,
 		still: new Float64Array(ECONOMY_SIZE).fill(1),
 		requests: new Float64Array(NEIGHBORS.length),
@@ -132,6 +133,9 @@ function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0,
 		flowY: new Float64Array(ECONOMY_SIZE),
 		flowRate: new Float64Array(ECONOMY_SIZE)
 	};
+	// Slot 0 (Bank A) keeps the single-issuer name.
+	if (carriesNotes) scratch.notes = scratch.noteSlots[0];
+	return scratch;
 }
 
 function clearScratch(scratch) {
@@ -147,9 +151,11 @@ function clearScratch(scratch) {
 		scratch.gold.fill(0);
 		scratch.deltaGold.fill(0);
 	}
-	if (scratch.notes) {
-		scratch.notes.fill(0);
-		scratch.deltaNotes.fill(0);
+	if (scratch.noteSlots) {
+		for (let k = 0; k < CURRENCY_CAP; k++) {
+			scratch.noteSlots[k].fill(0);
+			scratch.deltaNoteSlots[k].fill(0);
+		}
 	}
 	if (scratch.mix) scratch.mix.fill(0);
 	if (scratch.intent) scratch.intent.fill(0);
@@ -231,7 +237,12 @@ class PriceEconomy {
 		this.towns = new TownPolicy(this);
 		this.currencies = new Currencies(this);
 		this.owners = new CellOwners(this);
-		this.bank = new CellBank(this);
+		this.issuerCount = 1;
+		this.bank = new CellBank(this, 0);
+		this.bankB = new CellBank(this, 1);
+		this.bankSolo = [this.bank];
+		this.bankPair = [this.bank, this.bankB];
+		this.banks = this.bankSolo;
 		this.money = new GoldMoney(this);
 		this.workforce = new WorkerPolicy(this);
 		this.land = new Land(this);
@@ -269,7 +280,13 @@ class PriceEconomy {
 	}
 
 	workerNotesAt(i) {
-		return this.laborFlow.notes[i] + this.depletedFlow.notes[i];
+		const labor = this.laborFlow.noteSlots, dep = this.depletedFlow.noteSlots;
+		return labor[0][i] + labor[1][i] + dep[0][i] + dep[1][i];
+	}
+
+	// With two issuers, odd owners bank with Bank B (matches the particle lab's owner split).
+	bankFor(o) {
+		return this.issuerCount > 1 && (o & 1) ? this.bankB : this.bank;
 	}
 
 	totalWorkers() {
@@ -513,7 +530,7 @@ class PriceEconomy {
 	}
 
 	transport(scratch, stock, price, alt = null) {
-		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, carriesNotes, notes, deltaNotes, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
+		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, carriesNotes, noteSlots, deltaNoteSlots, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
 		const knee = this.fieldKnee(price);
 		scratch.alt = alt;
 		scratch.still.fill(1);
@@ -521,7 +538,7 @@ class PriceEconomy {
 		receiving.fill(0);
 		delta.fill(0);
 		if (carriesGold) deltaGold.fill(0);
-		if (carriesNotes) deltaNotes.fill(0);
+		if (carriesNotes) for (let k = 0; k < CURRENCY_CAP; k++) deltaNoteSlots[k].fill(0);
 		if (intent) deltaIntent.fill(0);
 		if (paid) deltaPaid.fill(0);
 		scratch.flowX.fill(0);
@@ -545,17 +562,13 @@ class PriceEconomy {
 			if (carriesGold) {
 				gold[i] = Math.max(0, gold[i] + deltaGold[i]);
 				if (after <= 1e-12 && gold[i] > 0) {
-					this.money.orphan(i, gold[i]);
+					// Cleared before orphaning: a wage stream's dust lands back in this same coin column.
+					const dust = gold[i];
 					gold[i] = 0;
+					this.money.orphan(i, dust);
 				}
 			}
-			if (carriesNotes) {
-				notes[i] = Math.max(0, notes[i] + deltaNotes[i]);
-				if (after <= 1e-12 && notes[i] > 0) {
-					this.money.orphanNotes(i, notes[i]);
-					notes[i] = 0;
-				}
-			}
+			if (carriesNotes) this.settleNotes(noteSlots, deltaNoteSlots, i, after);
 			let bought = after - before;
 			if (paid) {
 				const beforePaid = paid[i];
@@ -571,6 +584,17 @@ class PriceEconomy {
 			}
 			if (bought > 0 && after > 1e-12 && scratch.payStream >= 0 && this.isBuyer(scratch, i)) this.buyArrival(scratch, i, bought * price[i]);
 			if (after <= 1e-12 && scratch.hasCost) scratch.cost[i] = 0;
+		}
+	}
+
+	settleNotes(noteSlots, deltaNoteSlots, i, after) {
+		for (let k = 0; k < CURRENCY_CAP; k++) {
+			const notes = noteSlots[k];
+			notes[i] = Math.max(0, notes[i] + deltaNoteSlots[k][i]);
+			if (after <= 1e-12 && notes[i] > 0) {
+				this.money.orphanNotes(i, notes[i], k);
+				notes[i] = 0;
+			}
 		}
 	}
 
@@ -632,13 +656,13 @@ class PriceEconomy {
 
 	// Companion worker gold and commercial cost-basis stock advect in exact proportion on each edge.
 	acceptTransfers(scratch, stock, price, i) {
-		const { requests, receiving, delta, carriesGold, gold, deltaGold, carriesNotes, notes, deltaNotes, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
+		const { requests, receiving, delta, carriesGold, gold, deltaGold, noteSlots, deltaNoteSlots, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
 		const base = i * DEGREE;
 		const avail = stock[i];
 		const goldHere = carriesGold ? gold[i] : 0;
-		const notesHere = carriesNotes ? notes[i] : 0;
+		const notesA = noteSlots ? noteSlots[0][i] : 0, notesB = noteSlots ? noteSlots[1][i] : 0;
 		const paidHere = paid ? paid[i] : 0;
-		let amountOut = 0, goldOut = 0, notesOut = 0, paidOut = 0, revenue = 0, vx = 0, vy = 0;
+		let amountOut = 0, goldOut = 0, notesOutA = 0, notesOutB = 0, paidOut = 0, revenue = 0, vx = 0, vy = 0;
 		for (let k = 0; k < DEGREE; k++) {
 			const edge = base + k;
 			if (!requests[edge]) continue;
@@ -652,10 +676,12 @@ class PriceEconomy {
 				deltaGold[to] += movedGold;
 				goldOut += movedGold;
 			}
-			if (notesHere > 0 && amount > 0) {
-				const movedNotes = notesHere * Math.min(1, amount / avail);
-				deltaNotes[to] += movedNotes;
-				notesOut += movedNotes;
+			if (notesA + notesB > 0 && amount > 0) {
+				const share = Math.min(1, amount / avail);
+				deltaNoteSlots[0][to] += notesA * share;
+				deltaNoteSlots[1][to] += notesB * share;
+				notesOutA += notesA * share;
+				notesOutB += notesB * share;
 			}
 			if (paidHere > 0 && amount > 0) {
 				const movedPaid = paidHere * Math.min(1, amount / avail);
@@ -669,7 +695,8 @@ class PriceEconomy {
 		delta[i] -= amountOut;
 		if (intent) deltaIntent[i] -= intent[i] * amountOut;
 		if (goldOut > 0) deltaGold[i] -= Math.min(goldHere, goldOut);
-		if (notesOut > 0) deltaNotes[i] -= Math.min(notesHere, notesOut);
+		if (notesOutA > 0) deltaNoteSlots[0][i] -= Math.min(notesA, notesOutA);
+		if (notesOutB > 0) deltaNoteSlots[1][i] -= Math.min(notesB, notesOutB);
 		if (paidOut > 0) deltaPaid[i] -= Math.min(paidHere, paidOut);
 		if (scratch.hasCost && amountOut > 0) {
 			if (paid) {
