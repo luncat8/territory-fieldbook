@@ -1,5 +1,5 @@
-// Owns: flat SoA single-issuer paper-note ledger (CURRENCY_CAP = 2) and per-town note consent for the cell lab.
-// Edit for: note consent mode, town stamping, note conservation totals and M.5 Rich-town gold preference.
+// Owns: flat SoA paper-note ledger for up to two issuers (CURRENCY_CAP = 2) and per-town note consent for the cell lab.
+// Edit for: note consent mode, west/east issuer split, town stamping, note conservation totals and M.5 Rich-town gold preference.
 'use strict';
 
 const CURRENCY_CAP = 2;
@@ -65,7 +65,10 @@ class Currencies {
 	// note custody, and the town stops accepting paper until it is re-stamped.
 	releaseTown(cell) {
 		if (cell < 0 || cell >= ECONOMY_SIZE) return;
-		for (const wallet of this.townNotes) wallet[cell] = 0;
+		for (let k = 0; k < CURRENCY_CAP; k++) {
+			this.custody[k] += this.townNotes[k][cell];
+			this.townNotes[k][cell] = 0;
+		}
 		this.unstampTown(cell);
 	}
 
@@ -86,16 +89,17 @@ class Currencies {
 		this.accept[k][cell] = accepts ? 1 : 0;
 	}
 
-	// M.5 consent: Rich towns reject notes in selective mode; a suspended issuer loses acceptance everywhere.
+	// M.5 consent: Rich towns reject notes in selective mode; with two issuers, selective non-Rich towns split
+	// west (Bank A) / east (Bank B); a suspended issuer loses acceptance everywhere (matches the particle lab).
 	townAccepts(k, cell) {
 		const m = this.model;
 		if (k < 0 || k >= this.count || cell < 0 || cell >= ECONOMY_SIZE || m.actors[cell] !== ECONOMY_TOWN) return false;
 		if (!this.accept[k][cell]) return false;
-		const bank = k === 0 ? m.bank : m.bankB;
+		const bank = m.banks[k];
 		if (this.consentMode === CONSENT_SELECTIVE) {
 			if (m.wealthClass[cell] === WEALTH_RICH) return false;
 			if (bank && bank.isSuspended()) return false;
-			return true;
+			return this.count < 2 || ((cell % ECONOMY_WIDTH) >= (ECONOMY_WIDTH >> 1)) === (k === 1);
 		}
 		if (m.wealthClass[cell] === WEALTH_RICH && bank && bank.isSuspended()) return false;
 		return true;
@@ -105,41 +109,45 @@ class Currencies {
 		return this.townAccepts(0, cell) || (this.count > 1 && this.townAccepts(1, cell));
 	}
 
-	// Live bank/money books are the source of truth; these columns mirror them for diagnostics.
+	// Live bank books are the source of truth for issuance; note custody lives in `custody[k]` itself.
 	syncPrimary() {
-		const m = this.model;
-		if (!m.money || !m.bank) return;
-		this.issued[0] = m.bank.noteIssued;
-		this.retired[0] = m.bank.noteRetired;
-		this.transport[0] = m.money.noteTransport;
-		this.custody[0] = m.money.noteCustody;
+		const banks = this.model.banks;
+		if (!banks) return;
+		for (let k = 0; k < CURRENCY_CAP; k++) {
+			if (!banks[k]) continue;
+			this.issued[k] = banks[k].noteIssued;
+			this.retired[k] = banks[k].noteRetired;
+		}
 	}
 
 	townSpendableNotes(cell) {
-		return this.townAccepts(0, cell) ? this.townNotes[0][cell] : 0;
+		let sum = 0;
+		for (let k = 0; k < this.count; k++) if (this.townAccepts(k, cell)) sum += this.townNotes[k][cell];
+		return sum;
 	}
 
-	// Every outstanding note: town purses, owner wallets, resident/carried wallet fields, transport and custody.
+	// Every outstanding note of all issuers: town purses, owner wallets, resident/carried/till/stream fields and custody.
 	allPublicNotes() {
-		let sum = this.transport[0] + this.custody[0];
-		const tNotes = this.townNotes[0], oNotes = this.ownerNotes[0];
-		for (let i = 0; i < ECONOMY_SIZE; i++) sum += tNotes[i];
-		const oCount = this.model.owners ? this.model.owners.count : 0;
-		for (let o = 1; o < oCount; o++) sum += oNotes[o];
-		const money = this.model.money;
-		if (money) sum += money.residentNotesTotal() + money.carriedNotes() + money.noteTillTotal();
+		let sum = 0;
+		for (let k = 0; k < this.count; k++) sum += this.publicNotes(k);
 		return sum;
 	}
 
 	publicNotes(k) {
 		if (k < 0 || k >= this.count) return 0;
-		if (k === 0) this.syncPrimary();
-		return k === 0 ? this.allPublicNotes() : this.transport[k] + this.custody[k];
+		let sum = this.transport[k] + this.custody[k];
+		const tNotes = this.townNotes[k], oNotes = this.ownerNotes[k];
+		for (let i = 0; i < ECONOMY_SIZE; i++) sum += tNotes[i];
+		const oCount = this.model.owners ? this.model.owners.count : 0;
+		for (let o = 1; o < oCount; o++) sum += oNotes[o];
+		const money = this.model.money;
+		if (money) sum += money.walletNotes(k);
+		return sum;
 	}
 
 	outstanding(k) {
 		if (k < 0 || k >= this.count) return 0;
-		if (k === 0) this.syncPrimary();
+		this.syncPrimary();
 		return this.issued[k] - this.retired[k];
 	}
 
