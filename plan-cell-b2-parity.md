@@ -71,8 +71,29 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
   - Keep `GoldMoney.streams` unchanged for map visuals: when seller coins arrive at firm cell `i` (`settle`), they credit `owners.cash[ownerAt(i)]` rather than an isolated cell purse.
 - **Bank & credit notes (`F1` gold loans + `F3` credit notes toggle):**
   - Port the compact SoA `GoldBank` and `Currencies` (`CURRENCY_CAP = 2`, `CONSENT_ALL` / `CONSENT_SELECTIVE`) so newly founded zero-purse cell firms borrow working capital from the bank to pay `payOnEntry` wages and repay from arriving seller coin streams.
-  - Keep each lab's saved prefs local, with Copy/Import JSON interchange for shared controls: starting gold (including fractional values), O1/O2 ownership, bank on/off, credit notes, selective consent, topology and view switches. Import validates before mutation and starts one new reference map; it never transfers a saved world. Cell imports accept credit/consent (ported in C.4) and explicitly reject unsupported particle issuer, charter, transport and depot modes rather than silently changing the experiment. Shared knobs do not imply identical starting allocations or transport/worker rules.
+  - Keep each lab's saved prefs local, with Copy/Import JSON interchange for shared controls: starting gold (including fractional values), O1/O2 ownership, bank on/off, credit notes, selective consent, topology and view switches. Import validates before mutation and starts one new reference map; it never transfers a saved world. Cell imports accept credit/consent (ported in C.4) and two issuers (C.5), and explicitly reject unsupported particle charter, transport and depot modes rather than silently changing the experiment. Shared knobs do not imply identical starting allocations or transport/worker rules.
   - Expose the same experiment bench controls (`0 / 1 / 10 g/w` reset preset, `Credit notes`, `Selective consent`, `Copy/Reset prefs`) in `prototype/cell-diffusion-B2/index.html` so both B2 labs can be compared side-by-side under identical monetary settings.
+
+---
+
+## C.5 Two note issuers on cells (`currencies.js`, `banks.js`, `gold.js`, `owners.js`, `simulation.js`)
+
+- **Per-issuer note companions:** every note holder has one column per issuer slot (`CURRENCY_CAP = 2`): town
+  purses, resident purses, firm tills, owner wallets, custody, the carried `laborFlow`/`depletedFlow` wallets and
+  each payment stream. Slot 0 keeps the single-issuer names (`notePurse`, `noteResident`, `noteTill`,
+  `owners.notes`, `flow.notes`). Proportional moves (transport edges, spills, deaths, rest) move every slot by the
+  same share. Per-issuer conservation is `issued − retired = public holdings + bank-held`.
+- **Payment streams advect value:** a stream's transported stock is gold + notes. Gold (`coin`) and each issuer's
+  notes ride along as exact companions, so note payments reach the seller like coin does.
+- **Issuers preset (`1` / `2`, resets the map):** Bank B is a second `CellBank` (`slot 1`). The scenario bank
+  charter splits evenly between the two banks. Odd owners borrow from Bank B and repay in its notes (particle
+  lab rule). Payers spend notes first, slot order; firms and workers take either issuer.
+- **Consent:** under `CONSENT_ALL` towns accept both issuers while unsuspended. Under `CONSENT_SELECTIVE`, Rich
+  towns take gold only, and non-Rich towns split west (Bank A) / east (Bank B). A suspended issuer loses
+  acceptance. Towns tax, rest and pay bills only in issuers they accept.
+- **Not ported (no cell counterpart):** owner-funded charter (cell scenario gold is seeded into towns, so owners
+  hold no gold to charter from), retained transport fees `T1` (cell transport has no fee-taking carrier) and map
+  output `D0` (a cell's output already is its stock). Bench import keeps rejecting these with an explicit message.
 
 ---
 
@@ -95,6 +116,7 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
   - Cell firm founding: sustained idle fresh `labor` near forest + wood demand founds and builds a working sawmill with `0` minted gold, including through full simulation ticks. Temporary congestion, absent inputs, water barriers and reserved plots must not found unsuitable firms.
   - Construction lifecycle: delivered wood and labor gates, exact paid-stock/wallet accounting, forest conversion, cooldown, torus/bounded edges, erase/reset and finite garden label numbering.
   - Bank loop (C.4): a zero-purse founded sawmill borrows `F1` gold (and `F3` credit notes when enabled), pays `payOnEntry` wages into `laborFlow.gold`, and repays principal + interest from `PAY_WOOD` stream receipts.
+  - Two issuers (C.5): per-issuer note drift `< 1e-9` and gold conservation over a credit-on reference run; odd owners hold only Bank B notes; selective consent splits western/eastern towns; note payments reach sellers through the stream companions (no notes left at payer cells).
 - **Shared bench checks:** `node --test prototype/shared/*.test.js`; copy/import both directions with bank disabled and fractional starting gold, reject unsupported cell modes without changing the world, and verify file-origin storage denial does not break boot. Type JSON without triggering playback/help shortcuts. At narrow widths the inspector must not cover controls.
 - **L2 (manual feel & visual pass in `prototype/cell-diffusion-B2/index.html`):**
   - Flow arrows on Coal, Goods, Wood, Food, Labor, Depleted and Gold views remain smooth, continuous and immediately responsive to placing/removing actors — no pulsing freezes or dead rings.
