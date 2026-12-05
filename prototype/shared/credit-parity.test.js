@@ -49,6 +49,7 @@ function applyPrefs(eng, lab, opts = {}) {
 		ownership: opts.ownership || 'O2',
 		credit: Boolean(opts.credit),
 		consent: Boolean(opts.consent),
+		issuers: opts.issuers || 1,
 		decay: true, derived: true, suppression: true, wrap: true, flow: true
 	};
 	const result = eng.BenchPrefs.read(JSON.stringify(prefs), lab === CELL ? 'cell' : 'particle');
@@ -172,6 +173,32 @@ function referenceSignature(lab) {
 	};
 }
 
+// Two issuers (C.5): even charter split, odd owners on Bank B, and a short credit-on run in which credit engages
+// and each issuer's ledger partitions on its own. Which bank lends first is lab timing, so only `engaged` is shared.
+function twoIssuerSignature(lab) {
+	const eng = engine(lab);
+	applyPrefs(eng, lab, { credit: true, issuers: 2 });
+	const bankFor = lab === CELL ? 'o => m.bankFor(o)' : 'o => m.money.bankForOwner(o)';
+	const summary = run(eng, `
+		(function(){
+			const bankFor = ${bankFor};
+			const start = { split: Math.abs(m.bank.reserve - m.bankB.reserve) < 1e-9 && m.bank.reserve > 0,
+				odd: bankFor(3) === m.bankB && bankFor(2) === m.bank, count: m.currencies.count };
+			for (let n = 0; n < Math.round(15 / ECONOMY_DT); n++) m.step();
+			const base = (m.money.seeded !== undefined ? m.money.seeded : m.money.initial) + m.money.mined;
+			const ledger = b => Math.abs(b.noteIssued - b.noteRetired - b.noteLiability);
+			return { ...start,
+				goldErr: Math.abs(m.money.total() - base),
+				noteErr: Math.max(ledger(m.bank), ledger(m.bankB),
+					Math.abs(m.money.noteTotal() - m.bank.noteLiability - m.bankB.noteLiability)),
+				engaged: m.bank.noteIssued + m.bankB.noteIssued > 0 };
+		})()`);
+	return {
+		count: summary.count, evenSplit: summary.split, oddOwnersOnB: summary.odd,
+		goldConserved: summary.goldErr < 1e-6, notePartition: summary.noteErr < 1e-9, engaged: summary.engaged
+	};
+}
+
 test('matched credit/consent prefs map to the same engine state in both B2 labs', () => {
 	const matrix = [[false, false], [false, true], [true, false], [true, true]];
 	for (const [credit, consent] of matrix) {
@@ -234,4 +261,11 @@ test('credit-on reference run: both labs conserve gold and partition notes and a
 	const cell = referenceSignature(CELL);
 	const particle = referenceSignature(PARTICLE);
 	assert.deepEqual(cell, particle, 'credit-on reference signature must agree across both labs');
+});
+
+test('two issuers: even charter split, odd owners on Bank B, credit engages and each ledger partitions — both labs agree', { timeout: 180000 }, () => {
+	const cell = twoIssuerSignature(CELL);
+	const particle = twoIssuerSignature(PARTICLE);
+	assert.deepEqual(cell, particle, 'two-issuer signature must agree across both labs');
+	assert.deepEqual(cell, { count: 2, evenSplit: true, oddOwnersOnB: true, goldConserved: true, notePartition: true, engaged: true });
 });
