@@ -390,11 +390,6 @@ factories, mines - cant be in town cell, no settlements in their cells.
 ##### waste view map
 
 
-#### GUI
-
-above canvas caption like 'Amount · workforce depleted' with info
-
-
 ### 4.2 Layers
 
 - **Resources:** easy, concentrated deposits are extracted first. Later, recovery of dispersed material needs investigation and processing knowledge.
