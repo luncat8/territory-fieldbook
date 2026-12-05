@@ -182,8 +182,7 @@ class TownPolicy {
 		const dep = m.depleted[i];
 		if (dep <= 1e-12 || hasBetterNeighbor(m.depletedFlow, m.priceHome, i)) return 0;
 		const carried = m.depletedFlow.gold[i];
-		const notesHeld = m.depletedFlow.notes[i];
-		const acceptedNotes = m.money.townAcceptsNotes(i) ? notesHeld : 0;
+		const acceptedNotes = m.money.acceptedNotes(m.depletedFlow.noteSlots, i);
 		const size = Math.max(m.pop[i], m.rooms[i]);
 		const roomCap = m.settlements.popCap(i) * WORKER_PER_POP;
 		const freeRoom = Math.max(0, roomCap - (m.fresh[i] + m.labor[i]));
@@ -203,19 +202,15 @@ class TownPolicy {
 		const restTaxGold = restTax - taxNotes;
 		m.depleted[i] = Math.max(0, dep - restedWork);
 		m.depletedFlow.gold[i] = Math.max(0, carried - arrivedGold);
-		m.depletedFlow.notes[i] = Math.max(0, notesHeld - leaveNotes);
+		m.money.restNotes(i, share, taxNotes);
 		if (m.depleted[i] <= 1e-12) {
 			if (m.depletedFlow.gold[i] > 0) {
 				m.money.workerPurse[i] += m.depletedFlow.gold[i];
 				m.depletedFlow.gold[i] = 0;
 			}
-			if (m.depletedFlow.notes[i] > 0) {
-				m.money.noteResident[i] += m.depletedFlow.notes[i];
-				m.depletedFlow.notes[i] = 0;
-			}
+			m.money.shiftNotes(m.depletedFlow.noteSlots, i, m.money.residentNotes, i, 1);
 		}
 		m.money.payRestTax(i, restTaxGold, arrivedGold - restTaxGold, taxNotes);
-		m.money.noteResident[i] += leaveNotes - taxNotes;
 		m.restedDepleted += restedWork;
 		const toLabor = Math.min(1 - m.labor[i], restedWork);
 		m.labor[i] += toLabor;
