@@ -3,7 +3,7 @@
 Design for the particle economy engine of `draft/particle_transfer_model.md` (with `draft/town-settlement.md`,
 `draft/workers-food.md`, `draft/company/`). Fields carry **prices, appeal and wild-food reach** only; every moving
 or stored good and **every person** is a particle object with an owner, a cost basis and (for workers) a wallet and
-personal food bag. The pricing, pool, tax, land and settlement rules are the ones `prototype/price-model-b2`
+personal food bag. The pricing, pool, tax, land and settlement rules are the ones `prototype/cell-diffusion-B2`
 already runs on a cell field; this engine swaps the transport substrate (Eulerian cell flow → Lagrangian SoA
 particles) under them. All numbers live in the owning source file; numbers below are starting values.
 

@@ -2,7 +2,7 @@
 
 This document explains in plain game terms:
 1. How item movement and trade currently work in `prototype/particle-transfer-b2/` — and what strange terms like **slots**, **attempted admission**, and **cash-rejection** actually mean.
-2. Which features in `prototype/particle-transfer-b2/` (particle model) correspond to `prototype/price-model-b2/` (cell money model), where the cell model fell behind, and what is particle-only by nature.
+2. Which features in `prototype/particle-transfer-b2/` (particle model) correspond to `prototype/cell-diffusion-B2/` (cell money model), where the cell model fell behind, and what is particle-only by nature.
 3. Where previous agents misunderstood or drifted away from `draft/` in either engine.
 
 For the concrete step-by-step fix roadmaps, see [`plan-particle-trade-natural.md`](../plan-particle-trade-natural.md) and [`plan-cell-b2-parity.md`](../plan-cell-b2-parity.md).
@@ -64,12 +64,12 @@ Every resource price (`priceCoal`, `priceGoods`, `priceFood`, `priceWood`) is a 
 
 There are currently **three** economy implementations in the repo:
 - **`prototype/particle-transfer-b2/`** — Lagrangian particle lab (goods & workers are SoA particles over diffused price fields).
-- **`prototype/price-model-b2/`** — Eulerian cell-field money lab (goods, workers & worker wallets flow smoothly cell-to-cell over the exact same kind of diffused price fields).
+- **`prototype/cell-diffusion-B2/`** — Eulerian cell-field money lab (goods, workers & worker wallets flow smoothly cell-to-cell over the exact same kind of diffused price fields).
 - **`map-money-gold.js` (main game)** — Older B1 port (`price-model-b`): goods move via game diffusion/catchment, workers don't carry wallets in transit (`PAY_WAGE` coin stream instead), no wealth classes or B2 worker pools yet.
 
-### Side-by-side comparison (`particle-transfer-b2` vs `price-model-b2`)
+### Side-by-side comparison (`particle-transfer-b2` vs `cell-diffusion-B2`)
 
-| Mechanic | `particle-transfer-b2` (Particles) | `price-model-b2` (Cells) | Status |
+| Mechanic | `particle-transfer-b2` (Particles) | `cell-diffusion-B2` (Cells) | Status |
 |---|---|---|---|
 | **Price & appeal fields** (`coal`, `goods`, `wood`, `food`, `labor`, `home`, `rest`) | 1-pass diffusion + fade + `stepBid` rival pass-through | **Identical** 1-pass diffusion + fade + `stepBid` | **In sync** |
 | **Firm input bidding & cost-basis sell floor** (`ActorOptimizer`) | Joint-budget input split, `SELL_MARGIN = 4%` floor, **plus** neighbor wage-halo cap | Joint-budget input split, `SELL_MARGIN = 4%` floor *(missing 1-line wage-halo cap)* | **95% in sync** |
@@ -88,7 +88,7 @@ There are currently **three** economy implementations in the repo:
 | **Individual worker life log, wealth dot-plot & house owners** | Persistent `workers.id[w]`, `WorkerTracker`, `WorkerWealth`, future house-buying | Cannot track one person's identity across fluid cells | **Particle-only by nature** (per `draft/workers-food.md`) |
 
 ### Why the cell engine still feels so good visually
-In `prototype/price-model-b2/`, every cell transfers a smooth fraction of its stock every tick (`outflow = stock * rate * dt * slope / (slope + knee)`). There is no waiting for a `0.36` batch to fill before anything moves, no discrete queue stalling on `0.006` dust thresholds, and payment `coin` streams paint continuous counter-flowing gold currents against goods currents. Updating `price-model-b2` to parity should **keep 100% of this continuous cell transport** and only upgrade the economic rules on top of it (`plan-cell-b2-parity.md`).
+In `prototype/cell-diffusion-B2/`, every cell transfers a smooth fraction of its stock every tick (`outflow = stock * rate * dt * slope / (slope + knee)`). There is no waiting for a `0.36` batch to fill before anything moves, no discrete queue stalling on `0.006` dust thresholds, and payment `coin` streams paint continuous counter-flowing gold currents against goods currents. Updating `cell-diffusion-B2` to parity should **keep 100% of this continuous cell transport** and only upgrade the economic rules on top of it (`plan-cell-b2-parity.md`).
 
 ---
 
@@ -98,7 +98,7 @@ Reviewing both labs directly against `draft/` turned up **6 concrete mismatches*
 
 1. **Young towns ("hamlets") lost self-harvesting & mature towns lost wood demand in `particle-transfer-b2`**
    - **`draft/town-settlement.md`:** Young towns in construction can gather nearby forest themselves without buying; towns also need wood continuously (`x` per person/s) and a big amount to grow rooms (driving sawmill demand).
-   - **What happened:** `price-model-b2` (`harvest.js`) implemented this properly, but in `particle-transfer-b2` an agent deleted `fellAround` and set `woodTarget = 0` once `tier >= 0.5` — so frontier hamlets without a nearby sawmill freeze at `tier 0`, and once every town reaches `tier 0.5` the entire wood/sawmill market dies except for gold mines!
+   - **What happened:** `cell-diffusion-B2` (`harvest.js`) implemented this properly, but in `particle-transfer-b2` an agent deleted `fellAround` and set `woodTarget = 0` once `tier >= 0.5` — so frontier hamlets without a nearby sawmill freeze at `tier 0`, and once every town reaches `tier 0.5` the entire wood/sawmill market dies except for gold mines!
 2. **Paid initiation stake added to firm founding in `particle-transfer-b2`**
    - **`draft/economy-money-bank.md`:** *"spawned firms like sawmill just by select random free worker from that free workforce around... without some paid initiation... sawmill owner get money from bank to be able pay workers."*
    - **What happened:** `founding.js` (`stakedFounder`) requires the founder to pay `FOUNDER_STAKE_SHIFTS = 2` shifts upfront out of pocket, blocking penniless free workers from founding firms even when the bank has lendable funds.
@@ -110,6 +110,6 @@ Reviewing both labs directly against `draft/` turned up **6 concrete mismatches*
    - **What happened:** `founding.js` (`closeFirm()`) calls `setActor(i, 0)` (erasing the facility from the map) and deletes unpaid worker claims (`dropClaim`).
 5. **Forced unconsented supplier trade credit (`bookInputDebt`) in `particle-transfer-b2`**
    - **What happened:** `goods.js` lets zero-cash factories keep bidding for and consuming coal while booking forced IOUs onto the supplying mine owner, instead of requiring cash or bank credit.
-6. **Town placement minting & cash rebates remain in `price-model-b2` (and `map-money-gold.js`)**
+6. **Town placement minting & cash rebates remain in `cell-diffusion-B2` (and `map-money-gold.js`)**
    - **`draft/economy-money-bank.md`:** Gold mines (plus one-time scenario starting gold) are the only source of gold.
-   - **What happened:** Placing a town in `price-model-b2` still calls `money.seed(i)` and `harvest.placed(i)`, minting fresh gold and free food/wood out of thin air, and `collectTax` still rebates municipal gold directly into `workerPurse`.
+   - **What happened:** Placing a town in `cell-diffusion-B2` still calls `money.seed(i)` and `harvest.placed(i)`, minting fresh gold and free food/wood out of thin air, and `collectTax` still rebates municipal gold directly into `workerPurse`.

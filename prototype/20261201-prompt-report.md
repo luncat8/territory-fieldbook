@@ -5,7 +5,7 @@ Following `prototype/20261201-prompt.md`, I started with **#3** (extracting impl
 ### 1. Done first (#3): Separated rules (`AGENTS.md`) from current implementation (`code-index.md`)
 
 - **`AGENTS.md` (216 → 98 lines):** Removed all worklog summaries, test-count diaries, phase status notes and per-file implementation catalogs. Added an explicit **`## authority`** section stating that `draft/` is the human design truth, `plan-*.md` are roadmaps, and current code/`code-index.md` are **not** approved design law.
-- **`code-index.md` (new):** Complete ownership index of files, classes, and globals in `index.html` load order across the **main game**, **`prototype/shared/`**, **`prototype/particle-transfer-b2/`**, **`prototype/price-model-b2/`**, and **`experiments/`**, with a top banner marking it strictly as a factual implementation map.
+- **`code-index.md` (new):** Complete ownership index of files, classes, and globals in `index.html` load order across the **main game**, **`prototype/shared/`**, **`prototype/particle-transfer-b2/`**, **`prototype/cell-diffusion-B2/`**, and **`experiments/`**, with a top banner marking it strictly as a factual implementation map.
 
 ---
 
@@ -30,15 +30,15 @@ Full plain-English breakdown is in **`prototype/economy-engines-guide.md` (§1 &
 
 ---
 
-### 3. Investigation & Plan for #2: Particle (`particle-transfer-b2`) vs Cell Money (`price-model-b2`)
+### 3. Investigation & Plan for #2: Particle (`particle-transfer-b2`) vs Cell Money (`cell-diffusion-B2`)
 
 Side-by-side table is in **`prototype/economy-engines-guide.md` (§2)**:
-- **Already matching:** Diffused price/appeal fields, rival bid pass-through, `ActorOptimizer` joint input bids & 4% cost-basis floor, Cheap/Med/Rich town classes, Pareto wallet home choice (`priceHome`/`priceRest`), roadside shelter rest, young-town founding gather grid, 5×5 sawmills, and 7s moisture farms. *(And `price-model-b2` actually kept young-town wood gathering + mature-town wood use right!)*
-- **Where `price-model-b2` fell behind:** Still mints gold & free stores when placing towns; still rebates municipal cash (`civic`); still anchored to `START_PRICE = 4` / fixed `0.006` knees; gold mine doesn't use wood yet; no free-workforce firm founding; no shared owners / bank / credit notes; no Monastery garden.
+- **Already matching:** Diffused price/appeal fields, rival bid pass-through, `ActorOptimizer` joint input bids & 4% cost-basis floor, Cheap/Med/Rich town classes, Pareto wallet home choice (`priceHome`/`priceRest`), roadside shelter rest, young-town founding gather grid, 5×5 sawmills, and 7s moisture farms. *(And `cell-diffusion-B2` actually kept young-town wood gathering + mature-town wood use right!)*
+- **Where `cell-diffusion-B2` fell behind:** Still mints gold & free stores when placing towns; still rebates municipal cash (`civic`); still anchored to `START_PRICE = 4` / fixed `0.006` knees; gold mine doesn't use wood yet; no free-workforce firm founding; no shared owners / bank / credit notes; no Monastery garden.
 - **Particle-only by nature (keep out of cells):** Individual worker `#id` history/watch, personal wealth dot plot, and future house owners (`draft/workers-food.md`).
 
 **Plan created — `plan-cell-b2-parity.md`:**
-Updates `prototype/price-model-b2/` in 4 clean stages (**C.1** scenario-only gold + `unitScale()` invariance + `surplusCool`, **C.2** gold-mine wood input + Monastery gardens, **C.3** cell-based idle-worker firm founding, **C.4** shared owners + bank/credit notes) **without touching** continuous `transport()` cell advection, `flowX/flowY` arrows, or counter-flowing `coin` payment streams.
+Updates `prototype/cell-diffusion-B2/` in 4 clean stages (**C.1** scenario-only gold + `unitScale()` invariance + `surplusCool`, **C.2** gold-mine wood input + Monastery gardens, **C.3** cell-based idle-worker firm founding, **C.4** shared owners + bank/credit notes) **without touching** continuous `transport()` cell advection, `flowX/flowY` arrows, or counter-flowing `coin` payment streams.
 
 ---
 

@@ -14,7 +14,7 @@ The lift-only (`Math.max(relaxed, ambient)` / `ambient > here && ambient > relax
 - **On a torus the reflecting-edge echo is muted, but the interior halo drain still happens.** This is proven empirically: removing the clamp in the prototype dropped the suite from 26/26 to 19/26 (7 failures). So this is **not only a hard-border artifact** — it is load-bearing for interior price dynamics. That is why a blind removal is rejected.
 
 ## Why the naive smoothing failed before
-Toggle c (low-pass the bid) was attempted in `price-model-b2` and reverted: smoothing the bid kept the town paying *above* its raw need, draining the resident purse and dropping the historical gold-mine goods-price regression below `START_PRICE`. That absolute threshold
+Toggle c (low-pass the bid) was attempted in `cell-diffusion-B2` and reverted: smoothing the bid kept the town paying *above* its raw need, draining the resident purse and dropping the historical gold-mine goods-price regression below `START_PRICE`. That absolute threshold
 was a nominal calibration, not an economic invariant; use the same-gold controls below instead. Root issue: the smoothed bid was applied to **both** field steering **and** seller payment.
 
 ## Principled fix candidates (clamp the signal, not the result)

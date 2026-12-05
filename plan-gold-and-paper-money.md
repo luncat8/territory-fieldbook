@@ -26,7 +26,7 @@ Confirmed defaults:
 ## M.0 Scope and design boundaries
 
 Primary lab: `prototype/particle-transfer-b2/`. Secondary comparison substrate:
-`prototype/price-model-b2/`. Stabilize the monetary rules in the particle lab before porting them to the
+`prototype/cell-diffusion-B2/`. Stabilize the monetary rules in the particle lab before porting them to the
 cell lab or the main game. Keep the transport substrate independent of issuer policy.
 
 The gold-only economy must work without banks. Credit notes are optional and gated; they are the only
@@ -46,7 +46,7 @@ also follow `draft/company/`.
 | Area | Current implementation | Design implication |
 |------|------------------------|--------------------|
 | Particle gold output | `actors.js`, `ActorOptimizer.stepFirm`: gold recipe has `outItem: -1`; calls `money.dig(i, made)` | Already no gold goods particle; preserve this distinction. |
-| Cell gold output | `price-model-b2/actors.js` also calls `money.dig` | Same monetary principle applies to both labs. |
+| Cell gold output | `cell-diffusion-B2/actors.js` also calls `money.dig` | Same monetary principle applies to both labs. |
 | Gold overlay | Particle `fields.js`, `fieldFor`: purses plus worker wallets; the other pane blends home/wage signals | This is holdings, not saleable gold. Keep it and label the second pane as a signal, not a gold price. |
 | Initial money | Particle `gold.js` seeds town/firm purses on reset; `workers.js` seeds wallets | Starting gold is a scenario parameter from a reasonable daily amount (1 g per worker), recorded once as initial owner/bank capital; placement must not mint. |
 | Placement | Particle `simulation.js`, `setActor`: placing a town calls `seedTown` | Placement is an extra gold source today. Remove that source in the baseline; editing must not silently subsidize towns. |

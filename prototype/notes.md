@@ -1,7 +1,7 @@
 # particle-transfer → particle-transfer-b2 port — verification inventory
 
 Port of the `d198120` reference lab into `prototype/particle-transfer-b2`, then the
-cell-lab adapter in `prototype/price-model-b2`, with a shared GUI extracted to
+cell-lab adapter in `prototype/cell-diffusion-B2`, with a shared GUI extracted to
 `prototype/shared/` and the old B1 labs archived under `prototype/archive/`.
 
 ## Stage ledger
@@ -12,13 +12,13 @@ cell-lab adapter in `prototype/price-model-b2`, with a shared GUI extracted to
 | 2 | Wage-claims (SoA `claims`) + cost relaxation `COST_RELAX=0.06` | `gold.test` 5/5 (adds claim-overflow + FIFO regression) |
 | 3 | Rendering: triangle/points/large shapes + gold value-flux vectors | `render.test` 3/3 → 35/35 |
 | 4 | `diagnostics.js` + `track.js`/`tracked.js` Watched Workers audit + shared `EconomyPanel` | particle suite 41/41 (adds food in-flight diagnostics) |
-| 4f | Cell-lab diagnostics adapter (`price-model-b2/diagnostics.js`) + wiring | cell suite 72/72 |
+| 4f | Cell-lab diagnostics adapter (`cell-diffusion-B2/diagnostics.js`) + wiring | cell suite 72/72 |
 | 5 | Shared GUI extraction (`lab.css`, `lab-ui.js`, `economy-panel.js`) | both suites green |
 | 6 | Archive old B1 labs; docs; this L0/L1/L2 inventory | see below |
 
 ## L0 — syntax (every edit batch, `node --check`)
 
-All shipped JS in `particle-transfer-b2/*.js`, `price-model-b2/*.js`, `shared/*.js`
+All shipped JS in `particle-transfer-b2/*.js`, `cell-diffusion-B2/*.js`, `shared/*.js`
 pass `node --check`. (Run: `for f in $(ls prototype/*/*.js prototype/shared/*.js); do node --check "$f"; done`.)
 
 ## L1 — targeted smoke (after behavior change / code move)
@@ -37,7 +37,7 @@ pass `node --check`. (Run: `for f in $(ls prototype/*/*.js prototype/shared/*.js
 
 - `node --test` in `particle-transfer-b2/` → **41/41** (10 files: conservation, diagnostics,
   food-life, forage, founding, gold, render, ui, workers, wrap).
-- `node --test` in `price-model-b2/` → **72/72** (farms + harvest + settlement +
+- `node --test` in `cell-diffusion-B2/` → **72/72** (farms + harvest + settlement +
   simulation + worker-money + new `diagnostics.test.js`).
 - Boot/UI gates run under stub DOM (particle `ui.test.js` boots all 22 script tags, head
   shows `Watched worker #1`; cell `farms.test.js` boots 14 script tags incl. the shared
@@ -79,6 +79,11 @@ Validation rerun: particle suite 41/41, cell suite 72/72.
 - `prototype/economy-demand-product-diffusion/` → `prototype/archive/economy-demand-product-diffusion/`
 - `prototype/price-model-b/` → `prototype/archive/price-model-b/`
 - `prototype/water-humidity/` → `prototype/archive/water-humidity/`
+
+## Renames
+
+- `prototype/price-model-b2/` → `prototype/cell-diffusion-B2/` (saved prefs key is now
+  `fluxfield.cell-diffusion-B2.settings`; old saved prefs are not migrated).
 
 The reference `d198120` was a git object only (no on-disk B1 `particle-transfer`); only the
 B2 ports and `shared/` remain at the `prototype/` top level.

@@ -418,7 +418,7 @@ slot the HUD reads is non-zero after a few ticks.
 
 ## companion worker-gold fields, appeal scaling and dominated-town hold release
 
-Three traps surfaced when giving cell-based workforce real carried money in `prototype/price-model-b2/`:
+Three traps surfaced when giving cell-based workforce real carried money in `prototype/cell-diffusion-B2/`:
 
 - **Never attach resident savings to idle commuting `labor` leaving a town.** Fresh `labor` fills a
   standing neighborhood buffer even when no firm pulls it; bleeding a per-tick share of
@@ -440,7 +440,7 @@ Three traps surfaced when giving cell-based workforce real carried money in `pro
 
 ## occupancy-balanced worker pools, proportional shift settlement and town rent pressure
 
-Three traps surfaced when adding fresh-worker and living wait pools in `prototype/price-model-b2/`:
+Three traps surfaced when adding fresh-worker and living wait pools in `prototype/cell-diffusion-B2/`:
 
 - **A profit-proportional wage floor (`0.35 · drive`) blocks overflow wage cooling.** Keeping a
   non-zero labor floor on profitable firms keeps `priceLabor > 0` even when fresh workers fill the
@@ -460,7 +460,7 @@ Three traps surfaced when adding fresh-worker and living wait pools in `prototyp
 
 ## still workers, pareto home choice and hamlet founding in B2
 
-Traps from moving the particle draft's worker rules into `prototype/price-model-b2/` (`workforce.js`, `settlement.js`):
+Traps from moving the particle draft's worker rules into `prototype/cell-diffusion-B2/` (`workforce.js`, `settlement.js`):
 
 - **Tiring still fresh labor drains towns.** Turning queued fresh labor into depleted makes it pay
   rest tax again; resident purses empty, the town raises `taxMult`, the goods bid collapses and a
@@ -478,7 +478,7 @@ Traps from moving the particle draft's worker rules into `prototype/price-model-
 ## per-worker state on a cell field, write-time founding and land factors in B2
 
 General cell-engine lessons carried over from the old particle-transfer drafts (still apply to
-`prototype/price-model-b2/` `land.js`, `settlement.js`):
+`prototype/cell-diffusion-B2/` `land.js`, `settlement.js`):
 
 - **Carry per-worker state as a mass-weighted mean, not as mass.** Store `intent[i]` in `[0,1]`, move
   `intent·amount` on each edge and re-average by stock on arrival. Rest, founding and town intake then remove
@@ -630,7 +630,7 @@ worker count fixed across all 7 comparison axes (`|goldDrift|, |noteDrift| <= 5.
 
 ## cell B2 money scale, shift bonuses and municipal hoards
 
-Traps found closing the last six cell-lab (`prototype/price-model-b2/`) economic failures and adding C.4:
+Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) economic failures and adding C.4:
 
 - **Normalize the `[g]` unit to the price frame.** `unitScale()` returned raw gold per pop (≈5.17 at the
   reference 5.165 g/w fixture), so every `X * unit` anchor was 5× off the `START_PRICE` frame. Divide by

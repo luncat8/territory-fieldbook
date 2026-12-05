@@ -2,7 +2,7 @@
 
 ## W.1 Scope and rollout
 
-Particle Transfer B2 exposes persistent individual worker ids, an owner registry and a watched-worker audit. Its worker-money panel is a read-only prototype diagnostic, not a new economic rule. Price Model B2 stores fractional workforce pools rather than individual people; it must not invent individual identities or offer a misleading Watch action. Individual-worker UI targets Particle Transfer B2 only. A future pooled comparison needs separately labelled cohort statistics.
+Particle Transfer B2 exposes persistent individual worker ids, an owner registry and a watched-worker audit. Its worker-money panel is a read-only prototype diagnostic, not a new economic rule. Cell Diffusion B2 stores fractional workforce pools rather than individual people; it must not invent individual identities or offer a misleading Watch action. Individual-worker UI targets Particle Transfer B2 only. A future pooled comparison needs separately labelled cohort statistics.
 
 Main-game integration is gated on both explicit approval of this prototype UI and completion of the prototype money end-to-end gate in plan-gold-and-paper-money.md M.10. No main-game runtime or default engine changes belong to this feature. At port time, carry the panel's read-only snapshot contract and stable-id selection into the game's money inspector, adapting to the validated individual-worker kernel.
 

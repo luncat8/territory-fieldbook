@@ -19,7 +19,7 @@ whether particles should have fixed discrete or variable amount is open question
 
 ## suggested to have common base with model-b2 engine, but for prototype feel free to experiment
 
-## picked from B2 (prototype/price-model-b2 works smooth, 51/51 tests)
+## picked from B2 (prototype/cell-diffusion-B2 works smooth, 51/51 tests)
 
 B2 already proves the rules work on a pure cell field, so the particle engine does **not** re-derive them:
 `workforce.js` (WorkerPolicy), `land.js` (Land) and `settlement.js` (Settlements) are engine-neutral so may be reused by both engines,

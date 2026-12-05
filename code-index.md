@@ -112,7 +112,7 @@ Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
 
 ---
 
-## 4. Cell money lab (`prototype/price-model-b2/`, load order)
+## 4. Cell money lab (`prototype/cell-diffusion-B2/`, load order)
 
 Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` in this folder).
 

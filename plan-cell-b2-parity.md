@@ -1,6 +1,6 @@
-# Cell money engine parity plan (`prototype/price-model-b2/`)
+# Cell money engine parity plan (`prototype/cell-diffusion-B2/`)
 
-Standalone design for updating `prototype/price-model-b2/` to parity with `prototype/particle-transfer-b2/` on shared monetary, resource-chain and founding rules **without altering the Eulerian cell engine's continuous flow dynamics or visual responsiveness**.
+Standalone design for updating `prototype/cell-diffusion-B2/` to parity with `prototype/particle-transfer-b2/` on shared monetary, resource-chain and founding rules **without altering the Eulerian cell engine's continuous flow dynamics or visual responsiveness**.
 
 Source drafts: `draft/particle_transfer_model.md`, `draft/economy-money-bank.md`, `draft/town-settlement.md`, `draft/workers-food.md`, `draft/company/`.
 
@@ -51,7 +51,7 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 ---
 
-## C.3 Free-workforce firm founding on cells (`founding.js` in `prototype/price-model-b2/`)
+## C.3 Free-workforce firm founding on cells (`founding.js` in `prototype/cell-diffusion-B2/`)
 
 - **Idle fresh-worker density:** each tick, empty walkable cells with unpulled fresh workforce `idleFresh = labor[i] * laborFlow.still[i]` splat `idleFresh` into a `5×5` gather buffer (`idleGrid`). Require at least `0.6` workforce for six consecutive seconds in a catchment before it can anchor a firm; a starting commute is not sustained unemployment. Track the highest eligible idle anchor at write time (matching `Settlements.pledge`, without a separate anchor-search pass).
 - **Siting scan (every 150 ticks, with a 360-tick founding cooldown):** around the anchor (`radius = 6`), evaluate empty walkable non-claimed cells reachable through non-water cells by net margin (`outputPrice * yield - inputCosts`) and resource gates:
@@ -72,22 +72,22 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 - **Bank & credit notes (`F1` gold loans + `F3` credit notes toggle):**
   - Port the compact SoA `GoldBank` and `Currencies` (`CURRENCY_CAP = 2`, `CONSENT_ALL` / `CONSENT_SELECTIVE`) so newly founded zero-purse cell firms borrow working capital from the bank to pay `payOnEntry` wages and repay from arriving seller coin streams.
   - Keep each lab's saved prefs local, with Copy/Import JSON interchange for shared controls: starting gold (including fractional values), O1/O2 ownership, bank on/off, credit notes, selective consent, topology and view switches. Import validates before mutation and starts one new reference map; it never transfers a saved world. Cell imports accept credit/consent (ported in C.4) and explicitly reject unsupported particle issuer, charter, transport and depot modes rather than silently changing the experiment. Shared knobs do not imply identical starting allocations or transport/worker rules.
-  - Expose the same experiment bench controls (`0 / 1 / 10 g/w` reset preset, `Credit notes`, `Selective consent`, `Copy/Reset prefs`) in `prototype/price-model-b2/index.html` so both B2 labs can be compared side-by-side under identical monetary settings.
+  - Expose the same experiment bench controls (`0 / 1 / 10 g/w` reset preset, `Credit notes`, `Selective consent`, `Copy/Reset prefs`) in `prototype/cell-diffusion-B2/index.html` so both B2 labs can be compared side-by-side under identical monetary settings.
 
 ---
 
 ## Relationship to main-game `map-money-gold.js`
 
 `map-money-gold.js` in the main game is an earlier B1 port (`price-model-b`). Do **not** maintain three diverging money implementations at once:
-1. Validate Stages `C.1–C.3` (and optional `C.4`) in `prototype/price-model-b2/` first, verifying that continuous visual dynamics stay crisp.
+1. Validate Stages `C.1–C.3` (and optional `C.4`) in `prototype/cell-diffusion-B2/` first, verifying that continuous visual dynamics stay crisp.
 2. When porting to the main game, keep `mapeMoney` (`map-money.js`) as the single game interface so both `'cell-b2'` (upgraded `map-money-gold.js`) and `'particle'` (`map-money-particle.js`) share the same owner/bank accounting kernel and differ only in transport substrate.
 
 ---
 
 ## Validation
 
-- **L0:** `node --check` on all touched files in `prototype/price-model-b2/`.
-- **L1:** `node --test` in `prototype/price-model-b2/`:
+- **L0:** `node --check` on all touched files in `prototype/cell-diffusion-B2/`.
+- **L1:** `node --test` in `prototype/cell-diffusion-B2/`:
   - Existing cell-lab behavioral and conservation checks (updated only where `setActor` placement-minting fixtures explicitly opt into scenario funding).
   - Closed-economy scale invariance: `0.5`, `1` and `10 g/worker` runs match normalized coal, goods, wood, food and labor throughput without low-gold stalls.
   - Zero placement minting: placing/erasing towns and founding firms/hamlets conserve `seeded + mined === total()` to `< 1e-11`.
@@ -96,7 +96,7 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
   - Construction lifecycle: delivered wood and labor gates, exact paid-stock/wallet accounting, forest conversion, cooldown, torus/bounded edges, erase/reset and finite garden label numbering.
   - Bank loop (C.4): a zero-purse founded sawmill borrows `F1` gold (and `F3` credit notes when enabled), pays `payOnEntry` wages into `laborFlow.gold`, and repays principal + interest from `PAY_WOOD` stream receipts.
 - **Shared bench checks:** `node --test prototype/shared/*.test.js`; copy/import both directions with bank disabled and fractional starting gold, reject unsupported cell modes without changing the world, and verify file-origin storage denial does not break boot. Type JSON without triggering playback/help shortcuts. At narrow widths the inspector must not cover controls.
-- **L2 (manual feel & visual pass in `prototype/price-model-b2/index.html`):**
+- **L2 (manual feel & visual pass in `prototype/cell-diffusion-B2/index.html`):**
   - Flow arrows on Coal, Goods, Wood, Food, Labor, Depleted and Gold views remain smooth, continuous and immediately responsive to placing/removing actors — no pulsing freezes or dead rings.
   - A sustained idle workforce near an unmet commodity bid creates a construction site; its hollow marker fills a progress arc, tooltip reports percent built, and production starts only on completion. Inspect mine/factory wood deliveries and farm/sawmill forest clearing. Erasing an unfinished site preserves stocks; resetting removes every construction marker.
   - Switching `0 / 1 / 10 g/w` on reset keeps identical smooth motion while price legends rescale naturally.
