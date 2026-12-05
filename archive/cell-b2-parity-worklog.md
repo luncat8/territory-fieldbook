@@ -51,3 +51,30 @@
 - Validation: `node --check` clean on all touched files; `price-model-b2` **108/108** (99 original + 9 credit); `particle-transfer-b2` **104/104**; `shared` **8/8**; combined **220/220**. No existing assertion or threshold weakened.
 - Open: interbank redemption of bank-held foreign notes remains a separate later decision; the full construction/flow-feel manual checklist is not claimed by the automated pass.
 - Next: compare matched credit/consent scenarios across both B2 labs.
+
+## 2026-12-05 — C.4 matched credit/consent scenarios compared across both B2 labs
+- Added: `prototype/shared/credit-parity.test.js` (6 tests) — the remaining C.4 follow-up. Each B2 lab
+  (cell `price-model-b2` and particle `particle-transfer-b2`) is loaded into its own isolated `vm` context and
+  driven through the identical credit/consent setting matrix and scenario steps; the assertion compares the
+  resulting invariant **signature** per lab, not raw magnitudes (the two engines differ in scale but must agree
+  on the C.4 contract). Mirrors the `bench-prefs.test.js` cross-lab engine helper (skip `app.js`, drive the
+  model via the context global `m`).
+- Scenarios compared (matched, both labs must agree): pref→engine-state mapping for the `[credit,consent]`
+  matrix (incl. `capture()` round-trip); credit-off baseline (switch off, zero notes); active note loan
+  (expansion adds notes, never gold — `lent`/`F1` untouched, note-ledger partition `issued − retired = liability`);
+  selective-consent gating matrix (Rich rejects, Cheap accepts under `CONSENT_SELECTIVE`; all accept under
+  `CONSENT_ALL`); redemption drain → suspension → resume; and a 15 s credit-on reference run (notes issued,
+  gold conserved, note partition held).
+- Pitfall: lab methods read a context-global `model` that `app.js` normally provides, so `engine()` exposes the
+  instance as `context.m`; scenario code must use bracket indexing for the hyphenated lab keys (`sig['price-model-b2']`,
+  never `sig.price-model-b2`, which parses as subtraction and throws `model is not defined`). The cell engine is
+  ~7× slower per tick here, so the reference run is bounded to 15 s (the per-lab 150 s stress tests remain in each
+  lab's own `credit.test.js`); the per-lab 150 s runs are the authoritative stress coverage.
+- Validation: `node --check` clean; `prototype/shared/*.test.js` **14/14** (8 existing + 6 new) — all 6 matched
+  signatures agree across both labs. No source files changed; lab counts unchanged at `price-model-b2` **108/108**,
+  `particle-transfer-b2` **104/104**, combined **226/226** (220 + 6).
+- Decision: the matched-scenario comparison is the C.4 closeout for the credit/consent contract across both B2
+  labs. Interbank redemption of bank-held foreign notes stays a separate later decision (carried over open item).
+- Next: interbank redemption of bank-held foreign notes (separate decision); then port the validated monetary
+  kernel (`owners`, `currencies`, `banks`, `gold`, owner/bank accounting) to `map-money-*` per M.10 if the
+  prototype-to-game boundary is taken up.
