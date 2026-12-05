@@ -23,10 +23,9 @@ class BenchPrefs {
 			delete settings.bank;
 			return { settings };
 		}
-		// The cell lab ports credit notes and selective consent (C.4); the remaining fields are
+		// The cell lab ports credit notes, selective consent and two issuers; the remaining fields are
 		// particle-only engine switches the cell still rejects with an explicit error.
 		const unsupported = [];
-		if (raw.issuers !== undefined && raw.issuers !== 1) unsupported.push('multiple issuers');
 		if (raw.bankCharter !== undefined && raw.bankCharter !== 'scenario') unsupported.push('owner-funded bank');
 		if (raw.transport !== undefined && raw.transport !== 'T0') unsupported.push('retained transport fees');
 		if (raw.depot !== undefined && raw.depot !== 'D1') unsupported.push('map-output depot mode');
