@@ -194,3 +194,39 @@ dialog h2{font-size:28px;margin:3px 0 16px;letter-spacing:-.045em}
 
 @media(max-width:740px){.field-options,.presets{flex-wrap:wrap}.economy-panel{position:static;width:calc(100% - 40px);max-height:66vh;margin:20px auto}}
 @media(max-width:490px){.overview{display:block}.playback{display:flex;align-items:center;justify-content:space-between;margin-top:16px}.playback-buttons{order:-1}.prefs-import{flex-direction:column;align-items:stretch}}
+/* Wealth & profit plot stays in flow below the maps so it never covers them; marks are borderless. */
+.rank-panel{margin-top:22px}
+.rank-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rank-heading h2{font-size:20px;letter-spacing:-.035em;margin:2px 0 0}
+.rank-controls{margin-left:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.rank-toggle,.rank-measure{display:flex;align-items:center;gap:6px;cursor:pointer}
+.rank-toggle input{accent-color:var(--accent);margin:0}
+.rank-measure select{max-width:230px;background:#222329;border:1px solid #45414e;border-radius:5px;padding:6px;color:var(--text);font:12px var(--sans)}
+.rank-caveat,.rank-help{color:var(--muted);font-size:11px;line-height:1.6;margin-top:10px;max-width:950px}
+.rank-summary{font:12px/1.6 var(--mono);color:#e3dbf5;margin:14px 0;white-space:pre-line}
+.rank-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}
+.rank-chart{background:#13141a;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.rank-chart svg{display:block;width:100%;height:auto;min-height:200px}
+.rank-chart text{font:11px var(--mono);fill:#b6b5c5}
+.rank-axis,.rank-zero{fill:none;stroke:#4a485b;stroke-width:1}
+.rank-zero{stroke:#6a667c;stroke-dasharray:2 3}
+.rank-mean{fill:none;stroke-width:1;stroke-dasharray:5 4}
+.rank-chart .rank-mean-label{paint-order:stroke;stroke:#13141a;stroke-width:4px;stroke-linejoin:round}
+.rank-dot{cursor:pointer}
+.rank-hit{fill:transparent}
+.rank-dot:hover path{stroke:#fff;stroke-width:1}
+.rank-active{fill:none;stroke:#ede5ff;stroke-width:1.2}
+.rank-legend{display:flex;gap:14px;flex-wrap:wrap;font:11px var(--mono);color:#ddd1f6;margin-top:10px}
+.rank-key{display:inline-flex;align-items:center;gap:5px}
+.rank-key svg{width:12px;height:12px}
+.rank-lists{display:grid;gap:18px;align-content:start}
+.rank-top h3{font-size:12px;margin:0 0 8px;color:#ddd8e7}
+.rank-top ol{list-style:decimal;padding-left:24px;margin:0;font:11px var(--mono);color:var(--muted)}
+.rank-top li{padding:5px 0;border-bottom:1px solid #2a2933}
+.rank-top li span{display:inline-block;min-width:118px;color:#b6cfe3}
+.rank-top li.is-owner span{color:#f0cf52}
+.rank-top strong{display:inline-block;min-width:60px;text-align:right;font-weight:500;color:#e4dfee}
+.rank-top button{display:inline-block;margin-left:10px;border:1px solid #464050;border-radius:4px;padding:4px 7px;background:#28242f;color:#e4dfee;font:10px var(--sans);min-width:57px}
+.rank-top button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rank-selected,.rank-message{font:11px/1.6 var(--mono);margin-top:12px;color:#c7c0d6;white-space:pre-line}
+@media(max-width:960px){.rank-layout{grid-template-columns:minmax(0,1fr)}.rank-lists{max-width:420px}.rank-controls{margin-left:0}.rank-legend{gap:10px}}

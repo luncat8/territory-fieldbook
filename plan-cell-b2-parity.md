@@ -19,7 +19,7 @@ Source drafts: `draft/particle_transfer_model.md`, `draft/economy-money-bank.md`
 
 Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features requiring persistent individual person identity belong only to the particle engine:
 - Single-worker life history and click-to-watch diary (`WorkerTracker` / `TrackedPanel`).
-- Ranked individual worker wealth dot plot (`WorkerWealth`).
+- Ranked individual worker wealth dot plot (`WorkerWealth`). The facility profit series of the same panel is shared by both labs (`plan-worker-wealth.md` W.6).
 - House-owning workers who commute back to a personal home (`draft/workers-food.md`).
 
 ---

@@ -10,9 +10,9 @@ const ECONOMY_MINE = 1;
 const ECONOMY_FACTORY = 2;
 const ECONOMY_TOWN = 3;
 const ECONOMY_GOLD = 4;
-const ECONOMY_GARDEN = 5;
+const ECONOMY_SAWMILL = 5;
 const ECONOMY_FARM = 6;
-const ECONOMY_SAWMILL = 7;
+const ECONOMY_GARDEN = 7;
 const ITEM_COAL = 0;
 const ITEM_GOODS = 1;
 const ITEM_LABOR = 2;
@@ -156,6 +156,9 @@ class PriceEconomy {
 		this.shiftLabor = new Float64Array(ECONOMY_SIZE);
 		this.profit = new Float64Array(ECONOMY_SIZE);
 		this.earned = new Float64Array(ECONOMY_SIZE);
+		// Per-site books, not owner cash: O2 owners pool many sites, so each facility keeps its own realized profit.
+		this.facilityProfit = new Float64Array(ECONOMY_SIZE);
+		this.facilityOpened = new Float64Array(ECONOMY_SIZE);
 		this.food = new Float64Array(ECONOMY_SIZE);
 		this.wood = new Float64Array(ECONOMY_SIZE);
 		this.priceFood = new Float64Array(ECONOMY_SIZE);
@@ -236,7 +239,7 @@ class PriceEconomy {
 		for (const [x, y] of REFERENCE_GOLD) this.actors[economyIndex(x, y)] = ECONOMY_GOLD;
 		for (const [x, y] of REFERENCE_GARDENS) this.actors[economyIndex(x, y)] = ECONOMY_GARDEN;
 		for (const [x, y] of REFERENCE_SAWMILLS) this.actors[economyIndex(x, y)] = ECONOMY_SAWMILL;
-		for (const field of [this.coal, this.goods, this.labor, this.depleted, this.pop, this.rooms, this.priceCoal, this.priceGoods, this.priceLabor, this.priceHome, this.priceRest, this.scale, this.taxMult, this.vacantTicks, this.satCoal, this.satGoods, this.workLoad, this.shiftLabor, this.profit, this.earned, this.localWealth, this.workerNotes]) field.fill(0);
+		for (const field of [this.coal, this.goods, this.labor, this.depleted, this.pop, this.rooms, this.priceCoal, this.priceGoods, this.priceLabor, this.priceHome, this.priceRest, this.scale, this.taxMult, this.vacantTicks, this.satCoal, this.satGoods, this.workLoad, this.shiftLabor, this.profit, this.earned, this.facilityProfit, this.facilityOpened, this.localWealth, this.workerNotes]) field.fill(0);
 		this.wealthClass.fill(0);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const a = this.actors[i];
@@ -313,6 +316,7 @@ class PriceEconomy {
 			this.vacantTicks[i] = 0;
 		}
 		this.actors[i] = kind;
+		this.openBooks(i);
 		this.settlements.placed(i, kind);
 		if (kind) {
 			this.scale[i] = 1;
@@ -376,6 +380,18 @@ class PriceEconomy {
 	goldLaborBid(i) { return this.optimizer.goldLaborBid(i); }
 	sawmillLaborBid(i) { return this.optimizer.sawmillLaborBid(i); }
 
+	// A new site, founding or resale opens fresh books; erase leaves the cell's books at zero.
+	openBooks(i) {
+		this.facilityProfit[i] = 0;
+		this.facilityOpened[i] = this.ticks;
+	}
+
+	// Realized per-site profit (sales − cost of goods, towns: revenue − purchases) summed after every flow posted this tick.
+	bookProfit() {
+		const { actors, earned, facilityProfit } = this;
+		for (let i = 0; i < ECONOMY_SIZE; i++) if (actors[i]) facilityProfit[i] += earned[i] * ECONOMY_DT;
+	}
+
 	step() {
 		this.earned.fill(0);
 		this.rebuildCellView();
@@ -392,6 +408,7 @@ class PriceEconomy {
 		this.settlements.step();
 		this.founding.step();
 		this.money.step();
+		this.bookProfit();
 		this.optimizer.adaptFirms();
 		this.towns.adaptTowns();
 		this.rebuildCellView();

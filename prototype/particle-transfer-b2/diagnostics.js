@@ -5,7 +5,7 @@
 const DIAG_HISTORY_SECONDS = 10;
 const DIAG_HISTORY_ROWS = 32;
 const DIAG_STOP_SPEED = 1e-6;
-const DIAG_ACTOR_LABELS = ['', 'mine', 'fact', 'town', 'gold', 'gard', 'farm', 'sawm'];
+const DIAG_ACTOR_LABELS = ['', 'mine', 'fact', 'town', 'gold', 'saw', 'farm', 'gard'];
 const DIAG_HISTORY_COLS = ['t', 'workers', 'walk', 'pool', 'shift', 'wait', 'room', 'still', 'forage', 'wallet%', 'townG', 'firmG', 'coal', 'coalFly', 'coalAsk', 'coalBid', 'wage', 'wages/s', 'taxes/s', 'pop', 'goods'];
 
 class EconomyDiagnostics {

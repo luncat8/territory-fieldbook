@@ -17,7 +17,7 @@ Main-game integration is gated on both explicit approval of this prototype UI an
 
 ## W.3 View and interaction
 
-An in-flow panel below the maps uses a linear dot plot: horizontal axis = money rank, poorest to richest; vertical axis = selected money measure. Ties resolve by ascending stable worker id. One point per living worker; blue circles are workers, amber diamonds are firm owners. A pale ring identifies the currently watched worker. The y range includes zero; an all-zero distribution uses a finite fallback range. A horizontal labelled mean line spans the plot. Statistics and plot use the same snapshot.
+An in-flow Wealth & profit panel below the maps uses a linear dot plot: horizontal axis = money rank, poorest to richest; vertical axis = selected money measure. Ties resolve by ascending stable worker id. One point per living worker; small borderless blue circles are workers, amber stars are firm owners. A pale ring identifies the currently watched worker. Checkboxes overlay the Workers and Facilities series (W.6) on one gold axis, each ranked across the full width. The y range includes zero; an all-zero distribution uses a finite fallback range. A horizontal labelled mean line spans the plot. Statistics and plot use the same snapshot.
 
 The top-ten list ranks richest first, breaking ties by ascending stable id. Show worker id, owner marker, selected money amount and a Watch/Watched action. Clicking a point or Watch resolves the current worker index from the stable id, adopts it into the existing tracker and selects it in Watched Workers. Never reuse a stale array index after swap-removal. Existing tracked workers remain selectable when the tracker is full; untracked workers receive an explicit capacity message without displacing history. A worker removed since the snapshot produces a clear stale-selection message.
 
@@ -25,12 +25,21 @@ A selected-worker readout shows wallet gold, wallet notes, business gold and bus
 
 ## W.4 Ownership and refresh
 
-- `prototype/particle-transfer-b2/wealth.js`: read-only money snapshot, stable-id watch bridge, panel rendering and copy report.
+- `prototype/particle-transfer-b2/wealth.js`: read-only money snapshot, measure control, stable-id watch bridge and copy report (the Workers source).
+- `prototype/shared/rank-plot.js` / `rank-panel.js`: plot rendering, series checkboxes, top-10 lists and combined copy, shared with Cell B2.
 - `app.js`: constructs the panel, calls refresh on the existing 4 Hz text cadence and on state-changing inputs, and repaints map selection after panel Watch.
 - `index.html`: panel host and classic-script load order.
 - `styles.css`: in-flow responsive chart/list layout with owner and watched styling.
 
 No simulation mutation except existing explicit Watch APIs. No new per-frame work. Paused animation frames neither redraw the plot nor touch panel text; input handlers refresh after changes. The panel uses an SVG with a fixed view box for responsive sizing without resize-driven text rendering.
+
+## W.6 Facility profit series (both B2 labs)
+
+- Each site keeps its own lifetime profit book (`PriceEconomy.facilityProfit`), separate from owner cash: O2 owners pool many sites, so owner cash cannot show which site earns. The book sums the per-site realized profit flow `earned`: firms book sales minus cost of goods sold (wages and inputs carried in the cost basis), towns book tax/rest revenue minus purchases, gold mines book dug gold minus inputs.
+- Placement, firm or town founding and bank resale open fresh books; erase zeroes them; reset clears all.
+- Banks plot as one row per issuer: equity minus chartered capital (interest less write-offs). Monastery gardens are non-commercial and not plotted.
+- Glyphs repeat map marker shapes: town circle, mine diamond, factory square, gold mine hexagon, sawmill triangle, farm pentagon, bank pediment. Labels match map tags (`S1`, `T2`). Clicking a facility mark or Pin pins its cell on both maps; banks have no cell.
+- Cell B2 shows the Facilities series only — pooled workforce has no individuals (W.1).
 
 ## W.5 Validation and review
 

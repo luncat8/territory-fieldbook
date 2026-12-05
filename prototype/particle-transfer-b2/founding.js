@@ -298,6 +298,7 @@ class FirmFounding {
 			if (m.owners.sellFromBank(i, buyer, price)) {
 				m.scale[i] = 0.7;
 				m.workLoad[i] = m.profit[i] = 0;
+				m.openBooks(i);
 				this.resold++;
 			}
 		}
@@ -424,6 +425,7 @@ class FirmFounding {
 		if (o < 0) { actors[bestCell] = 0; return; }
 		m.scale[bestCell] = 0.7;
 		m.workLoad[bestCell] = m.profit[bestCell] = 0;
+		m.openBooks(bestCell);
 		this.building[bestCell] = 1;
 		this.buildProgress[bestCell] = 0;
 		if (bestKind === ECONOMY_FARM) m.farms.init(bestCell);

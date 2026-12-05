@@ -127,7 +127,7 @@ function bootLab() {
 test('index.html boots its scripts, renders every resource tab, places a Garden/Farm and updates watched worker', () => {
 	const { byId, resources, tools, frame } = bootLab();
 	assert.match(byId.get('watched-worker').querySelector('[data-track-head]').textContent, /Watched worker #1/);
-	assert.match(byId.get('actor-count').textContent, /1 A/);
+	assert.match(byId.get('actor-count').textContent, /1 H/);
 	for (const btn of resources) {
 		btn.click();
 		byId.get('resource-map').dispatch('pointermove', { clientX: 205, clientY: 160 });
@@ -136,8 +136,8 @@ test('index.html boots its scripts, renders every resource tab, places a Garden/
 	const gardenTool = tools.find(b => b.dataset.tool === 'garden');
 	gardenTool.click();
 	byId.get('resource-map').dispatch('click', { clientX: 260, clientY: 150 });
-	assert.match(byId.get('actor-count').textContent, /2 A/, 'Garden tool should place a second Monastery garden');
-	const farms = () => Number((byId.get('actor-count').textContent.match(/(\d+) H/) || [0, 0])[1]);
+	assert.match(byId.get('actor-count').textContent, /2 H/, 'Garden tool should place a second Monastery garden');
+	const farms = () => Number((byId.get('actor-count').textContent.match(/(\d+) A/) || [0, 0])[1]);
 	const farmsBefore = farms();
 	tools.find(b => b.dataset.tool === 'farm').click();
 	byId.get('resource-map').dispatch('click', { clientX: 350, clientY: 150 });
@@ -167,42 +167,56 @@ test('paused frames leave panel text alone and ⧉ buttons copy inspector, watch
 });
 
 
-test('wealth plot shows owners, overall mean and a copyable top ten; Watch adopts the worker', () => {
+test('wealth & profit plot overlays workers and facilities with means and copyable top tens; picks watch or pin', () => {
 	const { byId, copiedText } = bootLab();
-	const root = byId.get('worker-wealth');
-	const chart = root.querySelector('[data-wealth-chart]');
-	assert.match(chart.innerHTML, /data-wealth-id=/);
-	assert.match(chart.innerHTML, /wealth-mean/);
-	assert.match(chart.innerHTML, /is-owner/);
+	const root = byId.get('money-plot');
+	const chart = root.querySelector('[data-rank-chart]');
+	assert.match(chart.innerHTML, /data-rank-key="workers"/);
+	assert.match(chart.innerHTML, /data-rank-key="facilities"/);
+	assert.match(chart.innerHTML, /rank-mean/);
 	assert.doesNotMatch(chart.innerHTML, /NaN|Infinity/);
-	assert.match(root.querySelector('[data-wealth-summary]').textContent, /Mean \(all workers\)/);
-	const list = root.querySelector('[data-wealth-top]');
-	assert.equal(list.children.length, 10);
-	const first = list.children[0];
+	const summary = root.querySelector('[data-rank-summary]');
+	assert.match(summary.textContent, /Mean \(all workers\)/);
+	assert.match(summary.textContent, /\d+ facilities · \d+ losing money/);
+	const lists = root.querySelector('[data-rank-lists]');
+	const workerList = lists.children[0].children[0];
+	assert.equal(workerList.children.length, 10);
+	const first = workerList.children[0];
 	const id = first.querySelector('[data-label]').textContent.match(/#(\d+)/)[1];
-	first.querySelector('[data-watch]').click();
-	assert.match(root.querySelector('[data-wealth-message]').textContent, new RegExp(`Watching worker #${id}`));
+	first.querySelector('[data-action]').click();
+	assert.match(root.querySelector('[data-rank-message]').textContent, new RegExp(`Watching worker #${id}`));
 	assert.match(byId.get('watched-worker').querySelector('[data-track-head]').textContent, new RegExp(`Watched worker #${id}`));
-	assert.equal(first.querySelector('[data-watch]').textContent, 'Watched');
+	assert.equal(first.querySelector('[data-action]').textContent, 'Watched');
 	root.querySelector('[data-copy]').click();
 	assert.match(copiedText(), /^# Worker money distribution/);
 	assert.match(copiedText(), /not net worth/);
 	assert.match(copiedText(), /## Richest workers/);
+	assert.match(copiedText(), /# Facility profit\n.*## Ranked facilities/s);
 	const measure = root.querySelector('[data-wealth-measure]');
 	measure.value = 'business'; measure.dispatch('change');
-	assert.match(root.querySelector('[data-wealth-summary]').textContent, /Wallet \+ business money/);
+	assert.match(summary.textContent, /Wallet \+ business money/);
 	root.querySelector('[data-copy]').click();
 	assert.match(copiedText(), /Measure: Wallet \+ business money/);
-	chart.dispatch('click', { target: { closest: () => ({ dataset: { wealthId: id } }) } });
-	assert.match(root.querySelector('[data-wealth-selected]').textContent, new RegExp(`Selected #${id}`));
+	chart.dispatch('click', { target: { closest: () => ({ dataset: { rankKey: 'workers', rankId: id } }) } });
+	assert.match(root.querySelector('[data-rank-selected]').textContent, new RegExp(`Selected #${id}`));
+	const cell = chart.innerHTML.match(/data-rank-key="facilities" data-rank-id="(\d+)"/)[1];
+	chart.dispatch('click', { target: { closest: () => ({ dataset: { rankKey: 'facilities', rankId: cell } }) } });
+	assert.match(root.querySelector('[data-rank-message]').textContent, /Pinned .* on both maps/);
+	assert.match(root.querySelector('[data-rank-selected]').textContent, /Pinned [A-Z]\d+ .*lifetime/);
+	const toggle = root.querySelector('[data-rank-show="workers"]');
+	toggle.checked = false; toggle.dispatch('change');
+	assert.doesNotMatch(chart.innerHTML, /data-rank-key="workers"/);
+	assert.ok(lists.children[0].hidden);
+	root.querySelector('[data-copy]').click();
+	assert.match(copiedText(), /^# Facility profit/);
 });
 
 test('paused wealth plot and text stay untouched; step, metric and reset refresh explicitly', () => {
 	const { byId, frame } = bootLab();
 	byId.get('run-button').click();
-	const root = byId.get('worker-wealth');
-	const chart = root.querySelector('[data-wealth-chart]');
-	const summary = root.querySelector('[data-wealth-summary]');
+	const root = byId.get('money-plot');
+	const chart = root.querySelector('[data-rank-chart]');
+	const summary = root.querySelector('[data-rank-summary]');
 	chart.innerHTML = 'chart sentinel'; summary.textContent = 'text sentinel';
 	frame(1600); frame(2000);
 	assert.equal(chart.innerHTML, 'chart sentinel');
@@ -213,9 +227,9 @@ test('paused wealth plot and text stay untouched; step, metric and reset refresh
 	chart.innerHTML = 'step sentinel';
 	root.querySelector('[data-wealth-measure]').dispatch('change');
 	assert.notEqual(chart.innerHTML, 'step sentinel');
-	root.querySelector('[data-wealth-message]').textContent = 'old selection';
+	root.querySelector('[data-rank-message]').textContent = 'old selection';
 	byId.get('new-map').click();
-	assert.equal(root.querySelector('[data-wealth-message]').textContent, '');
+	assert.equal(root.querySelector('[data-rank-message]').textContent, '');
 	assert.doesNotMatch(chart.innerHTML, /NaN|Infinity/);
 });
 

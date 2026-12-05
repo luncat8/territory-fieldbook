@@ -371,8 +371,8 @@ class FieldPlot {
 		const stocks = `Coal ${model.coal[i].toFixed(3)} · Goods ${model.goods[i].toFixed(3)} · Wood ${harvest.wood[i].toFixed(3)} · Food ${harvest.food[i].toFixed(3)} · Labor ${model.labor[i].toFixed(3)} · Depl ${model.depleted[i].toFixed(3)}`;
 		const prices = `Coal ${model.priceCoal[i].toFixed(2)} · Goods ${model.priceGoods[i].toFixed(2)} · Wood ${harvest.priceWood[i].toFixed(2)} · Food ${harvest.priceFood[i].toFixed(2)} · Wage ${model.priceLabor[i].toFixed(2)} · Home ${model.priceHome[i].toFixed(2)}/${model.priceRest[i].toFixed(2)}`;
 		const wallet = actor === ECONOMY_TOWN
-			? `Town ${money.purse[i].toFixed(2)}g · Residents ${money.workerPurse[i].toFixed(2)}g · Carried ${carried.toFixed(2)}g · Profit ${model.profit[i].toFixed(2)}/s`
-			: `Held ${money.held(i).toFixed(2)}g · WorkerPay ${carried.toFixed(2)}g · Owed ${money.owedAt(i).toFixed(2)}g${actor ? ` · Profit ${model.profit[i].toFixed(2)}/s` : ''}`;
+			? `Town ${money.purse[i].toFixed(2)}g · Residents ${money.workerPurse[i].toFixed(2)}g · Carried ${carried.toFixed(2)}g · Profit ${model.profit[i].toFixed(2)}/s · Lifetime ${model.facilityProfit[i].toFixed(2)}g`
+			: `Held ${money.held(i).toFixed(2)}g · WorkerPay ${carried.toFixed(2)}g · Owed ${money.owedAt(i).toFixed(2)}g${actor ? ` · Profit ${model.profit[i].toFixed(2)}/s · Lifetime ${model.facilityProfit[i].toFixed(2)}g` : ''}`;
 		const edge = land.build[i] === SHORE_BUILD ? ' shore' : land.build[i] === GLADE_BUILD ? ' glade' : land.build[i] === MARSH_EDGE_BUILD ? ' marsh edge' : '';
 		const plotNote = farms.plotOwner[i] ? ` · Plot #${farms.plotOwner[i]} (q ${farms.quality(i).toFixed(2)})` : '';
 		const ground = `${TERRAIN_NAMES[land.terrain[i]]}${edge}${plotNote} · Moist ${land.moisture[i].toFixed(2)} · Build ${land.build[i].toFixed(2)} · Rest ${land.rest[i].toFixed(2)} · Litter ${land.litter[i].toFixed(3)} · Forest ${settlements.forest[i].toFixed(2)}/${settlements.forestCap[i].toFixed(2)} · Wild ${harvest.wild[i].toFixed(2)}`;

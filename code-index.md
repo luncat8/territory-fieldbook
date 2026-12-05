@@ -71,6 +71,10 @@ Loaded by both B2 prototype labs before each lab's `app.js`.
 | `prototype/shared/bench-prefs.js` | `BenchPrefs` | Native B2 prefs interchange, explicit unsupported-mode rejection, import controls and fractional starting-gold select options |
 | `prototype/shared/bench-prefs.test.js` | — | Cross-engine settings, validation, select, blocked-storage and zero-size render regressions (`node --test prototype/shared/*.test.js`) |
 | `prototype/shared/economy-panel.js` | `EconomyPanel` | Pure inspector view (grouped stat rows, stall flags, ⧉ copy) over each lab's `diagnostics.js` |
+| `prototype/shared/rank-plot.js` | `RANK_GLYPHS`, `rankNumber`, `rankGlyphPath`, `rankLegendHtml`, `rankPlotSvg` | Ranked money dot-plot SVG: borderless typed glyphs (worker, owner, town, mine, factory, gold, sawmill, farm, bank), multi-series overlay on one gold axis, zero line, per-series means |
+| `prototype/shared/facility-profit.js` | `FacilityProfit`, `FACILITY_CAVEAT` | Read-only per-site lifetime profit snapshot (map-labelled facilities + bank equity rows), top 10, pin-on-map pick and copy report |
+| `prototype/shared/rank-panel.js` | `RankPanel` | Wealth & profit panel shell: series checkboxes, source controls, summaries, plot, per-source top-10 lists and ⧉ copy |
+| `prototype/shared/facility-profit.test.js` | — | Per-site book lifecycle, shared-owner separation, bank row and read-only snapshot regressions for both labs |
 
 ---
 
@@ -80,7 +84,7 @@ Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
 
 | File | Class / globals | Current responsibility |
 |---|---|---|
-| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cell-view rebuild and tick order |
+| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cell-view rebuild, tick order and per-site lifetime profit books (`facilityProfit`) |
 | `land.js` | `Land` | Terrain, moisture, shoreline flags, wasteland/claim cones, rest factor and site quality |
 | `steering.js` | `Steering` | Edge conductance, full-res & coarse-forage gradient sampling and bounded particle movement |
 | `forage.js` | `ForageSystem` | Half-resolution 4-tick food gradient, regenerating shore/forest wild food and Monastery gardens |
@@ -102,7 +106,7 @@ Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
 | `tracked.js` | `TrackedPanel` | Watched Workers UI panel, sparkline and spawn/fund debug controls |
 | `fields.js` | `FieldPlot`, `FieldRelief` | Dual-map canvas renderer (terrain, docked buffers, goods/worker particles, contours, tooltips) |
 | `telemetry.js` | `EconomyTelemetry` | Header sparklines, Field Guide conservation ledgers and watched-worker readout |
-| `wealth.js` | `WorkerWealth`, `WorkerWealthPanel` | Worker personal/business wealth dot plot, top-10 ranking and stable-id Watch bridge |
+| `wealth.js` | `WorkerWealth` | Worker personal/business money snapshot, top-10 ranking, measure control and stable-id Watch bridge (Workers source of `RankPanel`) |
 | `settings.js` | `LabSettings` | Versioned JSON / `localStorage` persistence for lab experiment toggles |
 | `app.js` | `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, preset controls and panel refresh |
 
@@ -114,7 +118,7 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 
 | File | Class / globals | Current responsibility |
 |---|---|---|
-| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cost-basis advection and companion worker-gold flow |
+| `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cost-basis advection, companion worker-gold flow and per-site lifetime profit books (`facilityProfit`) |
 | `actors.js` | `ActorOptimizer` | Universal firm recipes (mine, factory, gold mine, sawmill, farm), fresh-worker pools, joint bids and scale adaptation |
 | `towns.js` | `TownPolicy` | Town rooms, wait pools, crowding living tax, coal/goods/food/wood bids and Cheap/Med/Rich strategies |
 | `owners.js` | `CellOwners`, `OWNERS_O1`, `OWNERS_O2` | Firm owner accounts: O2 (reference firms per kind, later sites per kind×region) or O1 per site, pooled cash, `1 / facilities` budgets and erase estates |

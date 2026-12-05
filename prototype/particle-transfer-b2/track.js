@@ -7,7 +7,7 @@ const TRACK_EVENTS = 8;
 const TRACK_HISTORY = 180;
 const TRACK_EVENT_TICKS = 30;
 const TRACK_SAMPLE_STRIDE = 15;
-const PLACE_TAGS = ['', 'M', 'F', 'T', 'G', 'A', 'H', 'S'];
+const PLACE_TAGS = ['', 'M', 'F', 'T', 'G', 'S', 'A', 'H'];
 const placeName = i => `${String(i % ECONOMY_WIDTH).padStart(2, '0')}, ${String(Math.floor(i / ECONOMY_WIDTH)).padStart(2, '0')}`;
 const WORKER_NAMES = ['Aldo', 'Bram', 'Cato', 'Dirk', 'Egon', 'Femke', 'Gerrit', 'Hanna', 'Ivo', 'Klaas', 'Lotte', 'Maas', 'Nora', 'Okke', 'Pim', 'Roel', 'Sanne', 'Teun', 'Ulke', 'Yfke'];
 

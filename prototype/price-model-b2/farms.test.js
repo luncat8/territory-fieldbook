@@ -374,9 +374,15 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		}
 	});
 	try {
-		for (const file of ['diagnostics.js', 'settings.js', '../shared/lab-ui.js', '../shared/economy-panel.js', '../shared/bench-prefs.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
+		const plotNodes = new Map();
+		getEl('money-plot').querySelector = sel => plotNodes.get(sel) || plotNodes.set(sel, makeEl()).get(sel);
+		for (const file of ['diagnostics.js', 'settings.js', '../shared/lab-ui.js', '../shared/economy-panel.js', '../shared/rank-plot.js', '../shared/facility-profit.js', '../shared/rank-panel.js', '../shared/bench-prefs.js', 'fields.js', 'telemetry.js', 'app.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 		assert.match(getEl('actor-count').textContent, /1 S · 1 A/, 'actor badge reports starter sawmill and farm');
+		const chart = plotNodes.get('[data-rank-chart]').innerHTML;
+		assert.match(chart, /data-rank-key="facilities"/, 'facility profit plot renders on boot');
+		assert.doesNotMatch(chart, /NaN|Infinity|data-rank-key="workers"/, 'cell lab plots no invented individual workers');
+		assert.match(plotNodes.get('[data-rank-summary]').textContent, /\d+ facilities · \d+ losing money/);
 		assert.match(getEl('grid-size').textContent, /wrap/, 'grid badge shows the torus default');
 		edgeButtons.find((b) => b.dataset.mapEdge === 'bounded').trigger('click');
 		assert.match(getEl('grid-size').textContent, /bounded/, 'grid badge follows the topology switch');

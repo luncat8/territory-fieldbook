@@ -11,17 +11,17 @@ const ISO_EDGES = [[],[3,0],[0,1],[3,1],[1,2],[3,0,1,2],[0,2],[3,2],[2,3],[0,2],
 const STOCK_EXPOSURE = 800;
 const STOCK_LOG = Math.log1p(STOCK_EXPOSURE);
 const SCALE_FLOOR = { price: 0.5, gold: 1 };
-const ACTOR_NAMES = ['Cell', 'Mine', 'Factory', 'Town', 'Gold mine', 'Monastery garden', 'Food farm', 'Sawmill'];
-const ACTOR_TAGS = ['', 'M', 'F', 'T', 'G', 'A', 'H', 'S'];
+const ACTOR_NAMES = ['Cell', 'Mine', 'Factory', 'Town', 'Gold mine', 'Sawmill', 'Farm', 'Monastery garden'];
+const ACTOR_TAGS = ['', 'M', 'F', 'T', 'G', 'S', 'A', 'H'];
 const ACTOR_INK = [
 	[],
 	['#77512c', '#ffdb9f', '#ffd69b'],
 	['#2f4a3f', '#9fe0c0', '#a9e8c8'],
 	['#514065', '#e6d3ff', '#e2cff4'],
 	['#5c4a12', '#f7d65a', '#f7dc78'],
-	['#2f4a2c', '#b9f09b', '#ccf5b5'],
-	['#544821', '#f1dc83', '#f4e9a7'],
-	['#8a4a32', '#ffb59a', '#ffc7b2']
+	['#5e4024', '#f2ba7a', '#f4c58f'],
+	['#354d26', '#b6e37b', '#c4eb92'],
+	['#2f4a2c', '#b9f09b', '#ccf5b5']
 ];
 const cellName = i => `${String(i % ECONOMY_WIDTH).padStart(2, '0')}, ${String(Math.floor(i / ECONOMY_WIDTH)).padStart(2, '0')}`;
 
@@ -446,6 +446,7 @@ class FieldPlot {
 		else if (marker.kind === ECONOMY_GOLD) this.polygon(x, y, r, 6, Math.PI / 6);
 		else if (marker.kind === ECONOMY_GARDEN) this.polygon(x, y, r * 0.95, 8, Math.PI / 8);
 		else if (marker.kind === ECONOMY_SAWMILL) this.polygon(x, y, r, 3, -Math.PI / 2);
+		else if (marker.kind === ECONOMY_FARM) this.polygon(x, y, r * 0.98, 5, -Math.PI / 2);
 		else g.arc(x, y, r * 0.88, 0, Math.PI * 2);
 		g.fill(); g.stroke();
 		g.fillStyle = g.strokeStyle;
@@ -497,8 +498,8 @@ class FieldPlot {
 		const stocks = `Food ${model.food[i].toFixed(2)} · Coal ${model.coal[i].toFixed(2)} · Goods ${model.goods[i].toFixed(2)} · Wood ${model.wood[i].toFixed(2)} · Fresh ${model.labor[i].toFixed(2)} · Tired ${model.depleted[i].toFixed(2)} · Forage ${model.forageCount[i].toFixed(0)}`;
 		const prices = `Food ${model.priceFood[i].toFixed(2)} · Coal ${model.priceCoal[i].toFixed(2)} · Goods ${model.priceGoods[i].toFixed(2)} · Wood ${model.priceWood[i].toFixed(2)} · Wage ${model.priceLabor[i].toFixed(2)} · Home ${model.priceHome[i].toFixed(2)}/${model.priceRest[i].toFixed(2)} · FoodGrad ${forage.scoreAtCell(i).toFixed(2)}`;
 		const wallet = actor === ECONOMY_TOWN
-			? `Town ${money.purse[i].toFixed(2)}g · Rations ${model.food[i].toFixed(2)} · WorkerGold ${model.workerGold[i].toFixed(2)}g · Profit ${model.profit[i].toFixed(2)}/s`
-			: `Owner #${model.owners.ownerAt(i)} · Budget ${money.cashAt(i).toFixed(2)}g · WorkerGold ${model.workerGold[i].toFixed(2)}g · Owed ${model.owners.owedAt(i).toFixed(2)}g · Debt ${model.bank.principal[model.owners.ownerAt(i)].toFixed(2)}g`;
+			? `Town ${money.purse[i].toFixed(2)}g · Rations ${model.food[i].toFixed(2)} · WorkerGold ${model.workerGold[i].toFixed(2)}g · Profit ${model.profit[i].toFixed(2)}/s · Lifetime ${model.facilityProfit[i].toFixed(2)}g`
+			: `Owner #${model.owners.ownerAt(i)} · Budget ${money.cashAt(i).toFixed(2)}g · WorkerGold ${model.workerGold[i].toFixed(2)}g · Owed ${model.owners.owedAt(i).toFixed(2)}g · Debt ${model.bank.principal[model.owners.ownerAt(i)].toFixed(2)}g${actor ? ` · Profit ${model.profit[i].toFixed(2)}/s · Lifetime ${model.facilityProfit[i].toFixed(2)}g` : ''}`;
 		const shore = land.waterEdge[i] ? ' (Shore)' : '';
 		const ground = `${TERRAIN_NAMES[land.terrain[i]]}${shore} · WildFood ${forage.wildFood[i].toFixed(2)} · Rest ${land.rest[i].toFixed(2)} · Site ${land.site[i].toFixed(2)} · Forest ${settlements.forest[i].toFixed(2)}`;
 		const settle = `Intent ${settlements.cellIntent[i].toFixed(2)} · Gathered ${settlements.gather[i].toFixed(1)} · IdleFresh ${founding.idle[i].toFixed(1)}`;

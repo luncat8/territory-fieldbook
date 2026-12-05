@@ -19,6 +19,14 @@ file mounts a global and is loaded by each lab's `index.html` **before** that la
   `(diagnostics, rows, watched)`; `refresh()` renders the grouped stat rows + stall-flag
   list; its ⧉ button copies `diagnostics.text(watched())`. Row definitions and the snapshot come from each lab's `diagnostics.js`, so the
   panel is a pure view over the diagnostics contract.
+- `rank-plot.js` — `rankPlotSvg(series, active)` ranked dot plot with borderless typed glyphs
+  (`RANK_GLYPHS`), several series on one gold axis, and `rankNumber` formatting.
+- `facility-profit.js` — `FacilityProfit`, a read-only snapshot of each lab's per-site
+  `facilityProfit` books plus bank equity rows. Builds its kind map from the shared `ECONOMY_*` names.
+- `rank-panel.js` — `RankPanel(root, sources, onPick)`, the Wealth & profit panel. A source exposes
+  `key, title, axis, meanLabel, empty, topTitle, caveat, legend, rows, top, mean`, `refresh()`, `summary()`,
+  `topLabel(r)`, `actionLabel(r)`, `activeId()`, `pick(id)`, `selectedText()`, `text()` and optional
+  `controls` + `bindControls(root, refresh)`. Cell B2 passes facilities only; Particle B2 adds `WorkerWealth`.
 
 ## The diagnostics contract
 
@@ -40,6 +48,9 @@ fields/engine scripts …
 diagnostics.js
 ../shared/lab-ui.js
 ../shared/economy-panel.js
+../shared/rank-plot.js
+../shared/facility-profit.js
+../shared/rank-panel.js
 app.js
 ```
 

@@ -140,6 +140,7 @@ class Settlements {
 		m.rooms[c] = Math.min(this.popCap(c), Math.max(POP_BASE, settled * SETTLER_POP));
 		m.pop[c] = m.away[c] = m.fresh[c] = 0;
 		m.satCoal[c] = m.satGoods[c] = m.workLoad[c] = m.profit[c] = 0;
+		m.openBooks(c);
 		m.harvest.founded(c);
 		this.lastFound = this.ticks;
 		m.land.refresh();

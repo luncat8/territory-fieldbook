@@ -22,6 +22,8 @@ function bootEconomy() {
 	const stats = new EconomyTelemetry();
 	const diagnostics = new EconomyDiagnostics(model);
 	const panel = new EconomyPanel(diagnostics, PANEL_ROWS);
+	const facilityProfit = new FacilityProfit(model, { names:ACTOR_NAMES, tags:ACTOR_TAGS }, { active:() => pinned ? selected : -1, select:pinCell });
+	const profitPanel = new RankPanel($('money-plot'), [facilityProfit], () => { dirty = true; paint(); });
 	const guide = $('field-guide'), runButton = $('run-button'), runState = $('run-state');
 	const speedSelect = $('speed'), decay = $('price-decay'), derived = $('derived-bid'), suppression = $('stock-suppression'), flow = $('show-flow');
 	const edgeButtons = document.querySelectorAll('[data-map-edge]');
@@ -77,7 +79,7 @@ function bootEconomy() {
 
 	// Text panels refresh at 4 Hz while running; when paused only the handler that changed something calls this.
 	function texts() {
-		stats.refresh(model); panel.refresh(); readings();
+		stats.refresh(model); panel.refresh(); profitPanel.refresh(); readings();
 	}
 
 	function readings() {
@@ -94,12 +96,18 @@ function bootEconomy() {
 		pinned = false; selectCell(null,-1);
 	}
 
+	function pinCell(i) {
+		pinned = true; selectCell(plots[0],i);
+		message.textContent = `Pinned cell ${cellName(i)}.`;
+	}
+
 	function applyTool(plot, i) {
 		if (i < 0) return;
 		if (tool === 'inspect') {
 			pinned = !(pinned && owner === plot && selected === i);
 			selectCell(plot,i);
 			message.textContent = pinned ? `Pinned cell ${cellName(i)}.` : 'Both maps are linked.';
+			profitPanel.refresh();
 			return;
 		}
 		const kind = TOOL_KINDS[tool];
@@ -143,7 +151,7 @@ function bootEconomy() {
 		const s = LabSettings.capture(model,{ flow:flow.checked });
 		s.goldPerWorker = Number(goldPreset.value); s.ownership = ownerPreset.value; s.bank = bankLoans.checked;
 		LabSettings.apply(model,s,{ reset:false });
-		model.reset(); stats.reset(model); diagnostics.reset(); syncActors(); clearSelection(); savePrefs();
+		model.reset(); stats.reset(model); diagnostics.reset(); profitPanel.reset(); syncActors(); clearSelection(); savePrefs();
 		accumulator = 0; lastFrame = performance.now();
 		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · bank ${s.bank ? `F1 (${model.bank.reserve.toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · zero starting gold: trade needs gold mined on this map'}.`;
 		texts(); paint();
@@ -236,6 +244,7 @@ function bootEconomy() {
 	for (let n = 0; n < Math.round(16/ECONOMY_DT); n++) tick();
 	syncActors(); syncPlayback(); fit();
 	panel.refresh();
+	profitPanel.refresh();
 	document.fonts.ready.then(fit);
 	requestAnimationFrame(frame);
 }

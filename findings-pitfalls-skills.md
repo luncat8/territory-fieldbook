@@ -658,3 +658,10 @@ Traps found closing the last six cell-lab (`prototype/price-model-b2/`) economic
 - A multi-issuer purchase cannot carry only aggregate `notePaid` into settlement. Preserve each debit slot through creditor recovery; never credit the same sum to both issuers. Only gold enters bank reserves. Retire only the receiving bank's own paper; foreign paper stays a note asset and must appear in both issuer conservation and bank equity, even while outside public wallets.
 - Foreclosed sites already decrement their former owner's facility count at seizure. Repeated seizure or later detach must not decrement again, and private transfer must not bypass custody. Check full buyer account + wallet funding before investing anything; partial funding must leave both ownership and balances untouched.
 - Responsive controls need an unobstructed hit target, not merely zero horizontal overflow. A fixed diagnostic panel can cover the entire import form on a phone; place it in normal flow at narrow widths and exercise the controls in a real browser. Zero-size intermediate canvases during layout/resize also need a draw guard; canvas stubs do not reject empty source images like real Chromium does.
+
+## Sentinel ids vs synthetic rows (prototype plots)
+- A "nothing selected" sentinel (`-1`) collides with synthetic negative row ids (bank rows `-1`, `-2`). Normalize the sentinel to `null` at the source boundary before comparing.
+
+## Headless browser in the egress-restricted sandbox
+- Playwright browser downloads are blocked. `npm i @sparticuz/chromium playwright-core`, brotli-decompress `bin/al2023.tar.br` (+ `fonts.tar.br`) into `/tmp/al`, then launch with `LD_LIBRARY_PATH=/tmp/al/lib:/tmp` and `executablePath: await require('@sparticuz/chromium').default.executablePath()`.
+- Element screenshots of 4 Hz panels time out on "stable"; pause the lab (Space) and use `page.screenshot({ clip })`.

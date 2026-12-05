@@ -271,6 +271,7 @@ class Settlements {
 		m.wealthClass[c] = wealthClassFor(c);
 		m.vacantTicks[c] = 0;
 		m.satCoal[c] = m.satGoods[c] = m.workLoad[c] = m.profit[c] = 0;
+		m.openBooks(c);
 		m.towns.initTown(c);
 		if (settlers > 0) m.localWealth[c] = wealthSum / settlers;
 		m.rooms[c] = Math.min(this.popCap(c), Math.max(POP_BASE, settlers + 2));

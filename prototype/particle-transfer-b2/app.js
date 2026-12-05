@@ -34,7 +34,9 @@ function bootEconomy() {
 	const diagnostics = new EconomyDiagnostics(model);
 	const tracked = new TrackedPanel(model, diagnostics);
 	const panel = new EconomyPanel(diagnostics, PANEL_ROWS, () => model.tracker.list);
-	const wealth = new WorkerWealthPanel(model, () => { tracked.refresh(); dirty = true; paint(); });
+	const workerWealth = new WorkerWealth(model);
+	const facilityProfit = new FacilityProfit(model, { names: ACTOR_NAMES, tags: ACTOR_TAGS }, { active: () => pinned ? selected : -1, select: pinCell });
+	const wealth = new RankPanel($('money-plot'), [workerWealth, facilityProfit], () => { tracked.refresh(); dirty = true; paint(); });
 	const guide = $('field-guide'), runButton = $('run-button'), runState = $('run-state');
 	const speedSelect = $('speed'), decay = $('price-decay'), derived = $('derived-bid'), suppression = $('stock-suppression'), flow = $('show-flow');
 	const creditBox = $('credit-notes'), consentBox = $('selective-consent'), redeemButton = $('redeem-notes'), creditMessage = $('credit-message');
@@ -95,10 +97,10 @@ function bootEconomy() {
 	function syncActors() {
 		const counts = [0, 0, 0, 0, 0, 0, 0, 0];
 		for (const kind of model.actors) counts[kind]++;
-		const [, mines, factories, towns, gold, gardens, farms, sawmills] = counts;
+		const [, mines, factories, towns, gold, sawmills, farms, gardens] = counts;
 		let young = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) if (model.settlements.isYoungTown(i)) young++;
-		$('actor-count').textContent = `${mines} M · ${factories} F · ${towns} T${young ? ` (${young}y)` : ''} · ${gold} G · ${gardens} A · ${farms} H · ${sawmills} S`;
+		$('actor-count').textContent = `${mines} M · ${factories} F · ${towns} T${young ? ` (${young}y)` : ''} · ${gold} G · ${sawmills} S · ${farms} A · ${gardens} H`;
 		clearButton.disabled = !towns;
 		for (const plot of plots) plot.readActors(model.actors);
 		dirty = true;
@@ -133,19 +135,23 @@ function bootEconomy() {
 		pinned = false; selectCell(null, -1);
 	}
 
+	function pinCell(i) {
+		pinned = true; selectCell(plots[0], i);
+		message.textContent = `Pinned cell ${cellName(i)}.`;
+	}
+
 	function applyTool(plot, event, i) {
 		if (i < 0) return;
 		if (tool === 'inspect') {
 			if (event) {
 				const [gx, gy] = plot.coordsAt(event);
 				const pickedWorker = model.workers.pickNear(gx, gy, 1.8);
-				if (pickedWorker > 0) {
-					wealth.watch(pickedWorker);
-				}
+				if (pickedWorker > 0) wealth.pick(workerWealth, pickedWorker);
 			}
 			pinned = !(pinned && owner === plot && selected === i);
 			selectCell(plot, i);
 			message.textContent = pinned ? `Pinned cell ${cellName(i)}.` : 'Click any worker to watch its cycle.';
+			wealth.refresh();
 			return;
 		}
 		const kind = toolKinds[tool];

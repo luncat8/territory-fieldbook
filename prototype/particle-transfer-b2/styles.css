@@ -2,46 +2,16 @@
 :root{color-scheme:dark;--bg:#101115;--panel:#18191f;--line:#2d2e37;--muted:#a1a2af;--dim:#828492;--text:#f1f0f5;--accent:#b8a4f3;--amber:#f3b765;--violet:#b491ef;--mint:#87c7ac;--sage:#a9e38c;--blue:#87b7d9;--gold:#f0cf52;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
 .section-bar{justify-content:space-between;gap:14px;margin-bottom:12px;flex-wrap:wrap}
 .field-options{gap:13px;font-size:12px;color:#bebfca;flex-wrap:wrap}
-.source-key,.consumer-key,.factory-key,.gold-key,.garden-key,.sawmill-key{display:inline-block;position:relative;flex:none;width:9px;height:9px}
+.source-key,.consumer-key,.factory-key,.gold-key,.garden-key,.sawmill-key,.farm-key{display:inline-block;position:relative;flex:none;width:9px;height:9px}
 .garden-key{border:1.5px solid #b9f09b;border-radius:3px;background:#2f4a2c}
 .sawmill-key{background:#f2ba7a;clip-path:polygon(50% 6%,100% 94%,0 94%)}
+.farm-key{background:#b6e37b;clip-path:polygon(50% 4%,98% 39%,80% 96%,20% 96%,2% 39%)}
 .presets{gap:6px;flex-wrap:wrap}
 .presets button{padding-inline:9px;min-width:56px;font:11px var(--mono);gap:7px}
 .tools [data-tool=garden] .icon{color:var(--sage)}
 .tools [data-tool=sawmill] .icon{color:#f2ba7a}
+.tools [data-tool=farm] .icon{color:#b6e37b}
 .watched-box{margin-top:12px;padding:9px 11px;border-radius:6px;border:1px solid #383546;background:#1e1d27;font:11px/1.55 var(--mono);color:#d7d4e4;white-space:pre-wrap}
 dialog{width:min(480px,calc(100% - 32px));max-height:85dvh;margin:auto;border:1px solid #4a4556;border-radius:12px;padding:22px 25px;background:#1b1b22;color:var(--text);box-shadow:0 18px 80px #0006}
 @media(min-width:1600px){.overview{padding-block:36px}.card-head{padding-block:18px}.metric{padding:18px}}
 @media(max-width:960px){.frame{width:calc(100% - 40px)}.metrics{gap:8px}.metric{padding:13px}.spark{width:27%;right:9px}.maps,.bench{gap:12px}.card-head{padding:12px}.panel{padding:14px}.map-legend{padding:10px 12px}.actor-count{font-size:9px}.tools{gap:4px}.tools button{padding-inline:7px}.ramp{width:67px}.field-options{gap:10px}}
-/* Individual money distribution stays in flow so it never covers the maps. */
-.worker-wealth{margin-top:22px}
-.wealth-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.wealth-heading h2{font-size:20px;letter-spacing:-.035em;margin:2px 0 0}
-.wealth-heading label{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
-.wealth-heading select{max-width:230px;background:#222329;border:1px solid #45414e;border-radius:5px;padding:6px;color:var(--text);font:12px var(--sans)}
-.wealth-caveat,.wealth-help{color:var(--muted);font-size:11px;line-height:1.6;margin-top:10px;max-width:950px}
-.wealth-summary{font:12px/1.6 var(--mono);color:#e3dbf5;margin:14px 0}
-.wealth-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}
-.wealth-chart{background:#13141a;border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.wealth-chart svg{display:block;width:100%;height:auto;min-height:200px}
-.wealth-chart text{font:11px var(--mono);fill:#b6b5c5}
-.wealth-axis{fill:none;stroke:#4a485b;stroke-width:1}
-.wealth-mean{fill:none;stroke:#ddd1f6;stroke-width:1;stroke-dasharray:5 4}
-.wealth-chart .wealth-mean-label{fill:#ddd1f6;paint-order:stroke;stroke:#13141a;stroke-width:4px;stroke-linejoin:round}
-.wealth-dot{fill:#87b7d9;cursor:pointer;stroke:#13141a;stroke-width:1}
-.wealth-dot.is-owner{fill:#f0cf52}
-.wealth-dot:hover{stroke:#fff;stroke-width:2}
-.wealth-dot .wealth-watched{fill:none;stroke:#ede5ff;stroke-width:1.5}
-.wealth-legend{display:flex;gap:16px;flex-wrap:wrap;font:11px var(--mono);color:#ddd1f6;margin-top:10px}
-.wealth-worker-key{color:#87b7d9}.wealth-owner-key{color:#f0cf52}
-.wealth-richest h3{font-size:12px;margin:0 0 8px;color:#ddd8e7}
-.wealth-richest ol{list-style:decimal;padding-left:24px;margin:0;font:11px var(--mono);color:var(--muted)}
-.wealth-richest li{padding:5px 0;border-bottom:1px solid #2a2933}
-.wealth-richest li span{display:inline-block;min-width:100px;color:#b6cfe3}
-.wealth-richest li.is-owner span{color:#f0cf52}
-.wealth-richest strong{display:inline-block;min-width:60px;text-align:right;font-weight:500;color:#e4dfee}
-.wealth-richest button{display:inline-block;margin-left:10px;border:1px solid #464050;border-radius:4px;padding:4px 7px;background:#28242f;color:#e4dfee;font:10px var(--sans);min-width:57px}
-.wealth-richest button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.wealth-selected,.wealth-message{font:11px/1.6 var(--mono);margin-top:12px;color:#c7c0d6}
-.wealth-message{color:#f0cf92;min-height:18px}
-@media(max-width:960px){.wealth-layout{grid-template-columns:1fr}.wealth-richest{max-width:400px}.wealth-heading label{margin-left:0}.wealth-legend{gap:10px}}

@@ -57,6 +57,8 @@
 			</div>
 		</section>
 
+		<section id="money-plot" class="panel rank-panel" aria-label="Facility profit distribution"></section>
+
 		<section class="bench" aria-label="Experiment controls">
 			<article class="panel"><div class="panel-heading"><i data-icon="sliders"></i><h2>Experiment settings</h2></div>
 				<div class="setting"><div><h3>New map &amp; funding</h3><p>Reset to the reference chain with scenario starting gold per worker and firm ownership (<tt>O2</tt> pools cash per kind and region; <tt>O1</tt> keeps one owner per site).</p></div><div class="presets"><div class="speed-box"><select id="gold-preset" aria-label="Starting gold per worker"><option value="0">0 g/w</option><option value="1" selected>1 g/w</option><option value="10">10 g/w</option></select><i data-icon="chevron"></i></div><div class="speed-box"><select id="owner-preset" aria-label="Firm ownership"><option value="O2" selected>O2 · pooled</option><option value="O1">O1 · per site</option></select><i data-icon="chevron"></i></div><button id="new-map" type="button" aria-label="New map"><i data-icon="reset"></i>Reset</button></div></div>
@@ -106,6 +108,9 @@
 	<script src="settings.js"></script>
 	<script src="../shared/lab-ui.js"></script>
 	<script src="../shared/economy-panel.js"></script>
+	<script src="../shared/rank-plot.js"></script>
+	<script src="../shared/facility-profit.js"></script>
+	<script src="../shared/rank-panel.js"></script>
 	<script src="../shared/bench-prefs.js"></script>
 	<script src="app.js"></script>
 </body>
