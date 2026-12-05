@@ -1,12 +1,13 @@
-// Owns: versioned JSON + localStorage persistence for the cell B2 bench — start gold, bank, ownership and view switches.
-// Edit for: saved preference schema, validation bounds and the reset-on-change rule for world-shaping settings.
+// Owns: versioned JSON + localStorage persistence for the cell B2 bench — start gold, bank, ownership,
+// credit notes and selective consent plus the view switches.
+// Edit for: saved preference schema, v1-to-v2 migration, validation bounds and the reset-on-change rule.
 'use strict';
 
 const LAB_SETTINGS_KEY = 'fluxfield.price-model-b2.settings';
 
 class LabSettings {
 	static defaults() {
-		return { v: 1, goldPerWorker: 1, bank: true, ownership: 'O2', decay: true, derived: true, suppression: true, wrap: true, flow: true };
+		return { v: 2, credit: false, consent: false, goldPerWorker: 1, bank: true, ownership: 'O2', decay: true, derived: true, suppression: true, wrap: true, flow: true };
 	}
 
 	static normalize(input) {
@@ -14,11 +15,13 @@ class LabSettings {
 		if (typeof raw === 'string') {
 			try { raw = JSON.parse(raw); } catch (err) { return null; }
 		}
-		if (!raw || typeof raw !== 'object' || raw.v !== 1) return null;
+		if (!raw || typeof raw !== 'object' || (raw.v !== 1 && raw.v !== 2)) return null;
 		const d = LabSettings.defaults(), gpw = Number(raw.goldPerWorker);
 		const flag = (key) => raw[key] === undefined ? d[key] : Boolean(raw[key]);
 		return {
-			v: 1,
+			v: 2,
+			credit: Boolean(raw.credit),
+			consent: raw.v >= 2 ? Boolean(raw.consent) : false,
 			goldPerWorker: Number.isFinite(gpw) && gpw >= 0 ? gpw : d.goldPerWorker,
 			bank: flag('bank'),
 			ownership: raw.ownership === 'O1' ? 'O1' : 'O2',
@@ -32,7 +35,9 @@ class LabSettings {
 
 	static capture(model, ui = {}) {
 		return {
-			v: 1,
+			v: 2,
+			credit: Boolean(model.creditOn),
+			consent: Boolean(model.currencies && model.currencies.consentMode === CONSENT_SELECTIVE),
 			goldPerWorker: model.money.startGoldPerWorker,
 			bank: model.bank.enabled && model.bank.seedShare > 0,
 			ownership: model.owners.mode === OWNERS_O1 ? 'O1' : 'O2',
@@ -45,12 +50,16 @@ class LabSettings {
 	}
 
 	// Start gold, bank charter and ownership shape the world, so changing any of them resets the map.
+	// Credit and consent are engine switches applied live (no world reset).
 	static apply(model, input, opts = {}) {
 		const s = LabSettings.normalize(input);
 		if (!s) return null;
 		model.decay = s.decay;
 		model.derived = s.derived;
 		model.suppression = s.suppression;
+		model.creditOn = s.credit;
+		if (!s.credit) model.creditStop = false;
+		if (model.currencies) model.currencies.setConsentMode(s.consent ? CONSENT_SELECTIVE : CONSENT_ALL);
 		if (MAP_WRAP !== s.wrap) {
 			setMapWrap(s.wrap);
 			model.land.refresh();

@@ -56,28 +56,29 @@ class WorkerPolicy {
 	}
 
 	// Erasing a town never deletes its residents: housed fresh workers spill out tired with their savings onto
-	// nearby land, ring by ring, never teleported across the map.
+	// nearby land, ring by ring, never teleported across the map. Gold and notes spill in the same shares.
 	evictTown(i) {
 		const m = this.model;
-		const total = m.fresh[i], purse = m.money.workerPurse[i];
+		const total = m.fresh[i], purse = m.money.workerPurse[i], notes = m.money.noteResident[i];
 		m.fresh[i] = m.away[i] = m.rooms[i] = m.pop[i] = 0;
 		this.hungerTicks[i] = 0;
 		if (total <= 1e-12) return;
 		const cx = i % ECONOMY_WIDTH, cy = Math.floor(i / ECONOMY_WIDTH);
-		const goldPer = purse / total;
+		const goldPer = purse / total, notesPer = notes / total;
 		let spill = total;
 		for (let r = 0; r <= EVICT_REACH && spill > 1e-12; r++) {
 			for (let dy = -r; dy <= r; dy++) {
 				for (let dx = -r; dx <= r; dx++) {
-					if (Math.max(Math.abs(dx), Math.abs(dy)) === r) spill -= this.spillAt(cx + dx, cy + dy, spill, goldPer);
+					if (Math.max(Math.abs(dx), Math.abs(dy)) === r) spill -= this.spillAt(cx + dx, cy + dy, spill, goldPer, notesPer);
 				}
 			}
 		}
 		if (spill > 1e-12) m.starvedWorkers += spill;
 		m.money.workerPurse[i] = Math.max(0, purse - (total - spill) * goldPer);
+		m.money.noteResident[i] = Math.max(0, notes - (total - spill) * notesPer);
 	}
 
-	spillAt(x, y, spill, goldPer) {
+	spillAt(x, y, spill, goldPer, notesPer) {
 		const m = this.model;
 		const c = wrapCell(x, y);
 		if (spill <= 1e-12 || c < 0) return 0;
@@ -87,6 +88,7 @@ class WorkerPolicy {
 		m.depleted[c] += take;
 		m.emittedDepleted += take;
 		m.depletedFlow.gold[c] += take * goldPer;
+		m.depletedFlow.notes[c] += take * notesPer;
 		return take;
 	}
 
@@ -102,7 +104,7 @@ class WorkerPolicy {
 				continue;
 			}
 			const size = Math.max(m.pop[i], m.rooms[i]);
-			const workerGold = m.money.workerPurse[i] + m.workerGoldAt(i);
+			const workerGold = m.money.siteWealth(i);
 			const afford = workerGold / (workerGold + size * 0.25 * unit);
 			const doorCap = Math.min(1, Math.max(0.22, size * LABOR_PER_POP * BUFFER_SECONDS));
 			const pace = (m.labor[i] < 0.18 && m.laborFlow.still[i] > 0.9
@@ -170,7 +172,7 @@ class WorkerPolicy {
 			if (comfort < SPLIT_COMFORT || m.harvest.satFood[i] < SPLIT_FOOD) continue;
 			const roomFree = m.rooms[i] - m.pop[i];
 			if (roomFree <= 1e-6) continue;
-			const savings = (m.money.workerPurse[i] + m.workerGoldAt(i)) / Math.max(1, m.pop[i]);
+			const savings = m.money.siteWealth(i) / Math.max(1, m.pop[i]);
 			const afford = Math.min(1, savings / (SPLIT_GOLD_FLOOR * (m.derived ? m.money.unit : 1)));
 			if (afford <= 1e-4) continue;
 			const split = roomFree * WORKER_PER_POP * SPLIT_RATE * comfort * afford * ECONOMY_DT;
@@ -191,30 +193,41 @@ class WorkerPolicy {
 		loss -= fromFresh;
 		if (loss > 1e-12 && m.depleted[i] > 0) {
 			const take = Math.min(m.depleted[i], loss);
-			const gold = m.depletedFlow.gold[i] * (take / m.depleted[i]);
+			const ratio = take / m.depleted[i];
+			const gold = m.depletedFlow.gold[i] * ratio;
+			const notes = m.depletedFlow.notes[i] * ratio;
 			m.depleted[i] -= take;
 			m.restedDepleted += take;
 			m.depletedFlow.gold[i] = Math.max(0, m.depletedFlow.gold[i] - gold);
+			m.depletedFlow.notes[i] = Math.max(0, m.depletedFlow.notes[i] - notes);
 			m.money.orphan(i, gold);
+			m.money.orphanNotes(i, notes);
 			loss -= take;
 		}
 		if (loss > 1e-12 && m.labor[i] > 0) {
 			const take = Math.min(m.labor[i], loss);
 			const ratio = take / m.labor[i];
 			const gold = m.laborFlow.gold[i] * ratio;
+			const notes = m.laborFlow.notes[i] * ratio;
 			m.labor[i] -= take;
 			m.workedLabor += take;
 			m.laborFlow.cost[i] = Math.max(0, m.laborFlow.cost[i] * (1 - ratio));
 			m.laborFlow.gold[i] = Math.max(0, m.laborFlow.gold[i] - gold);
+			m.laborFlow.notes[i] = Math.max(0, m.laborFlow.notes[i] - notes);
 			m.money.orphan(i, gold);
+			m.money.orphanNotes(i, notes);
 			loss -= take;
 		}
 		const died = onSite - this.onSiteWorkers(i);
 		if (died > 0) {
 			m.starvedWorkers += died;
-			const purseDrop = m.money.workerPurse[i] * Math.min(1, died / Math.max(died, onSite + m.away[i]));
+			const share = Math.min(1, died / Math.max(died, onSite + m.away[i]));
+			const purseDrop = m.money.workerPurse[i] * share;
+			const noteDrop = m.money.noteResident[i] * share;
 			m.money.workerPurse[i] = Math.max(0, m.money.workerPurse[i] - purseDrop);
+			m.money.noteResident[i] = Math.max(0, m.money.noteResident[i] - noteDrop);
 			m.money.orphan(i, purseDrop);
+			m.money.orphanNotes(i, noteDrop);
 		}
 	}
 
@@ -256,10 +269,10 @@ class WorkerPolicy {
 	weighWallets() {
 		const m = this.model;
 		const { depleted, depletedFlow, priceHome, priceRest } = m;
-		const { mix, gold } = depletedFlow;
+		const { mix, gold, notes } = depletedFlow;
 		const refFee = this.refFee * (m.derived ? m.money.unit : 1);
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
-			mix[i] = walletWeight(gold[i], depleted[i], refFee);
+			mix[i] = walletWeight(gold[i] + notes[i], depleted[i], refFee);
 			this.view[i] = 0.5 * (priceHome[i] + priceRest[i]);
 		}
 	}
@@ -277,9 +290,12 @@ class WorkerPolicy {
 		if (rested <= 1e-12) return;
 		const all = rested >= dep - 1e-12;
 		const gold = all ? depletedFlow.gold[i] : depletedFlow.gold[i] * (rested / dep);
+		const notes = all ? depletedFlow.notes[i] : depletedFlow.notes[i] * (rested / dep);
 		depleted[i] = all ? 0 : dep - rested;
 		depletedFlow.gold[i] = all ? 0 : depletedFlow.gold[i] - gold;
+		depletedFlow.notes[i] = all ? 0 : depletedFlow.notes[i] - notes;
 		laborFlow.gold[i] += gold;
+		laborFlow.notes[i] += notes;
 		labor[i] += rested;
 		m.restedDepleted += rested;
 		m.suppliedLabor += rested;

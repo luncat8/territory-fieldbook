@@ -106,9 +106,9 @@ function setMapWrap(wrap) {
 	NEIGHBORS = buildEconomyNeighbors();
 }
 
-function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0, spread = 0, carriesGold = false, blend = false, trackedPaid = false) {
+function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0, spread = 0, carriesGold = false, blend = false, trackedPaid = false, carriesNotes = false) {
 	return {
-		buyers, cell, rate, payStream, seller, spread, carriesGold, alt: null, intent: null, deltaIntent: null,
+		buyers, cell, rate, payStream, seller, spread, carriesGold, carriesNotes, alt: null, intent: null, deltaIntent: null,
 		hasCost: payStream >= 0 || seller > 0,
 		cap: new Float64Array(ECONOMY_SIZE).fill(cell),
 		sell: new Float64Array(ECONOMY_SIZE),
@@ -118,6 +118,8 @@ function makeScratch(buyers, cell, rate = FLOW_RATE, payStream = -1, seller = 0,
 		owner: trackedPaid ? new Int32Array(ECONOMY_SIZE).fill(-1) : null,
 		gold: carriesGold ? new Float64Array(ECONOMY_SIZE) : null,
 		deltaGold: carriesGold ? new Float64Array(ECONOMY_SIZE) : null,
+		notes: carriesNotes ? new Float64Array(ECONOMY_SIZE) : null,
+		deltaNotes: carriesNotes ? new Float64Array(ECONOMY_SIZE) : null,
 		mix: blend ? new Float64Array(ECONOMY_SIZE) : null,
 		still: new Float64Array(ECONOMY_SIZE).fill(1),
 		requests: new Float64Array(NEIGHBORS.length),
@@ -144,6 +146,10 @@ function clearScratch(scratch) {
 	if (scratch.gold) {
 		scratch.gold.fill(0);
 		scratch.deltaGold.fill(0);
+	}
+	if (scratch.notes) {
+		scratch.notes.fill(0);
+		scratch.deltaNotes.fill(0);
 	}
 	if (scratch.mix) scratch.mix.fill(0);
 	if (scratch.intent) scratch.intent.fill(0);
@@ -213,8 +219,8 @@ class PriceEconomy {
 		const firmBuyers = (1 << ECONOMY_MINE) | (1 << ECONOMY_FACTORY) | (1 << ECONOMY_GOLD) | (1 << ECONOMY_SAWMILL) | (1 << ECONOMY_FARM);
 		this.coalFlow = makeScratch((1 << ECONOMY_FACTORY) | (1 << ECONOMY_TOWN), 1, FLOW_RATE, PAY_COAL, ECONOMY_MINE);
 		this.goodsFlow = makeScratch(1 << ECONOMY_TOWN, 1, FLOW_RATE, PAY_GOODS, ECONOMY_FACTORY);
-		this.laborFlow = makeScratch(firmBuyers, 1, LABOR_FLOW_RATE, PAY_WAGE, 0, 0, true);
-		this.depletedFlow = makeScratch(1 << ECONOMY_TOWN, 1, LABOR_FLOW_RATE, -1, 0, DEPLETED_SPREAD, true, true);
+		this.laborFlow = makeScratch(firmBuyers, 1, LABOR_FLOW_RATE, PAY_WAGE, 0, 0, true, false, false, true);
+		this.depletedFlow = makeScratch(1 << ECONOMY_TOWN, 1, LABOR_FLOW_RATE, -1, 0, DEPLETED_SPREAD, true, true, true, true);
 		this.depletedFlow.intent = new Float64Array(ECONOMY_SIZE);
 		this.depletedFlow.deltaIntent = new Float64Array(ECONOMY_SIZE);
 		this.woodFlow = makeScratch((1 << ECONOMY_TOWN) | firmBuyers, 1, FLOW_RATE, PAY_WOOD, ECONOMY_SAWMILL, 0, false, false, true);
@@ -223,6 +229,7 @@ class PriceEconomy {
 		this.flows = [this.coalFlow, this.goodsFlow, this.laborFlow, this.depletedFlow, this.woodFlow, this.foodFlow];
 		this.optimizer = new ActorOptimizer(this);
 		this.towns = new TownPolicy(this);
+		this.currencies = new Currencies(this);
 		this.owners = new CellOwners(this);
 		this.bank = new CellBank(this);
 		this.money = new GoldMoney(this);
@@ -235,6 +242,8 @@ class PriceEconomy {
 		this.decay = true;
 		this.derived = true;
 		this.suppression = true;
+		this.creditOn = false;
+		this.creditStop = false;
 		this.reset();
 	}
 
@@ -257,6 +266,10 @@ class PriceEconomy {
 
 	workerGoldAt(i) {
 		return this.laborFlow.gold[i] + this.depletedFlow.gold[i];
+	}
+
+	workerNotesAt(i) {
+		return this.laborFlow.notes[i] + this.depletedFlow.notes[i];
 	}
 
 	totalWorkers() {
@@ -500,7 +513,7 @@ class PriceEconomy {
 	}
 
 	transport(scratch, stock, price, alt = null) {
-		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
+		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, carriesNotes, notes, deltaNotes, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
 		const knee = this.fieldKnee(price);
 		scratch.alt = alt;
 		scratch.still.fill(1);
@@ -508,6 +521,7 @@ class PriceEconomy {
 		receiving.fill(0);
 		delta.fill(0);
 		if (carriesGold) deltaGold.fill(0);
+		if (carriesNotes) deltaNotes.fill(0);
 		if (intent) deltaIntent.fill(0);
 		if (paid) deltaPaid.fill(0);
 		scratch.flowX.fill(0);
@@ -533,6 +547,13 @@ class PriceEconomy {
 				if (after <= 1e-12 && gold[i] > 0) {
 					this.money.orphan(i, gold[i]);
 					gold[i] = 0;
+				}
+			}
+			if (carriesNotes) {
+				notes[i] = Math.max(0, notes[i] + deltaNotes[i]);
+				if (after <= 1e-12 && notes[i] > 0) {
+					this.money.orphanNotes(i, notes[i]);
+					notes[i] = 0;
 				}
 			}
 			let bought = after - before;
@@ -611,12 +632,13 @@ class PriceEconomy {
 
 	// Companion worker gold and commercial cost-basis stock advect in exact proportion on each edge.
 	acceptTransfers(scratch, stock, price, i) {
-		const { requests, receiving, delta, carriesGold, gold, deltaGold, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
+		const { requests, receiving, delta, carriesGold, gold, deltaGold, carriesNotes, notes, deltaNotes, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
 		const base = i * DEGREE;
 		const avail = stock[i];
 		const goldHere = carriesGold ? gold[i] : 0;
+		const notesHere = carriesNotes ? notes[i] : 0;
 		const paidHere = paid ? paid[i] : 0;
-		let amountOut = 0, goldOut = 0, paidOut = 0, revenue = 0, vx = 0, vy = 0;
+		let amountOut = 0, goldOut = 0, notesOut = 0, paidOut = 0, revenue = 0, vx = 0, vy = 0;
 		for (let k = 0; k < DEGREE; k++) {
 			const edge = base + k;
 			if (!requests[edge]) continue;
@@ -630,6 +652,11 @@ class PriceEconomy {
 				deltaGold[to] += movedGold;
 				goldOut += movedGold;
 			}
+			if (notesHere > 0 && amount > 0) {
+				const movedNotes = notesHere * Math.min(1, amount / avail);
+				deltaNotes[to] += movedNotes;
+				notesOut += movedNotes;
+			}
 			if (paidHere > 0 && amount > 0) {
 				const movedPaid = paidHere * Math.min(1, amount / avail);
 				deltaPaid[to] += movedPaid;
@@ -642,6 +669,7 @@ class PriceEconomy {
 		delta[i] -= amountOut;
 		if (intent) deltaIntent[i] -= intent[i] * amountOut;
 		if (goldOut > 0) deltaGold[i] -= Math.min(goldHere, goldOut);
+		if (notesOut > 0) deltaNotes[i] -= Math.min(notesHere, notesOut);
 		if (paidOut > 0) deltaPaid[i] -= Math.min(paidHere, paidOut);
 		if (scratch.hasCost && amountOut > 0) {
 			if (paid) {

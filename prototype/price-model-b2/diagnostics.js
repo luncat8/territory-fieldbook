@@ -140,6 +140,23 @@ class EconomyDiagnostics {
 		s.wagesPaid = money.wages;
 		s.taxesPaid = money.taxes;
 		s.walletShare = s.goldTotal > 1e-9 ? s.carried / s.goldTotal : 0;
+
+		// Note ledger (F3): the bank's outstanding liability equals every public holder, exactly as gold
+		// buckets partition money.total(). creditState mirrors the credit switch / settlement gate.
+		s.noteIssued = bank.noteIssued;
+		s.noteRetired = bank.noteRetired;
+		s.noteLiability = bank.noteLiability;
+		s.noteOut = s.noteLiability;
+		s.noteHeld = money.noteTotal();
+		s.noteReserve = bank.reserve;
+		s.noteQueue = bank.queuedNotes();
+		s.noteLoans = bank.loans;
+		s.creditOn = m.creditOn;
+		s.creditStop = m.creditStop;
+		if (!m.creditOn) s.creditState = 'off';
+		else if (!m.creditStop && bank.notesSettled()) s.creditState = 'settled';
+		else if (bank.isSuspended()) s.creditState = 'suspended';
+		else s.creditState = 'active';
 	}
 
 	countPrices(s, m) {
@@ -221,6 +238,7 @@ class EconomyDiagnostics {
 			`total=${f(s.goldTotal)} seeded=${f(s.seeded)} mined=${f(s.mined)} settled=${f(s.settled)} town_purse=${f(s.townPurse)} firm_purse=${f(s.firmPurse)} resident_purse=${f(s.workerPurse)} carried=${f(s.carried)} stream_coins=${f(s.coins)}`,
 			`owners=${s.owners} mode=${s.ownerMode} owner_cash=${f(s.ownerCash)} bank=${s.bankOn ? 'F1' : 'off'} bank_reserve=${f(s.bankReserve)} custody=${f(s.custody)} start_g_per_worker=${s.goldPerWorker}`,
 			`loans=${s.loans} debt=${f(s.debt)} lent=${f(s.lent, 2)} repaid=${f(s.repaid, 2)} interest=${f(s.interest, 3)} written_off=${f(s.writtenOff, 2)} defaults=${s.defaults} refusals=${s.refusals}`,
+			`notes: credit=${s.creditState} issued=${f(s.noteIssued, 2)} retired=${f(s.noteRetired, 2)} outstanding=${f(s.noteOut, 2)} held=${f(s.noteHeld, 2)} queued=${f(s.noteQueue, 2)}`,
 			`wallet_share=${f(s.walletShare * 100, 1)}% firm_owed=${f(s.firmOwed)} wages_paid=${f(s.wagesPaid, 2)} taxes_paid=${f(s.taxesPaid, 2)} wage_rate=${f(s.wageRate, 4)} g/s tax_rate=${f(s.taxRate, 4)} g/s mine_rate=${f(s.mineRate, 4)} g/s`,
 			'## prices (field = diffused bid, best = strongest buyer cell)',
 			`coal: held=${f(s.coalHeld)} in_flight=${f(s.coalInFlight)} field_mean=${f(s.coalFieldMean, 4)} field_max=${f(s.coalFieldMax, 4)} best_buyer=${f(s.coalBestBuyer, 4)} made=${f(s.coalMade, 2)} burned=${f(s.coalBurned, 2)}`,
@@ -289,6 +307,14 @@ const PANEL_ROWS = [
 		['Wallet share', s => `${(s.walletShare * 100).toFixed(0)}%`],
 		['Owed back-pay', s => `${s.firmOwed.toFixed(2)} g`, s => s.firmOwed > 1 && s.firmPurse < 1],
 		['Seeded / mined', s => `${s.seeded.toFixed(1)} / ${s.mined.toFixed(1)} g`]
+	]],
+	['Notes', [
+		['Credit state', s => s.creditState, s => s.creditState === 'suspended'],
+		['Outstanding', s => `${s.noteOut.toFixed(2)} notes`],
+		['Held by public', s => `${s.noteHeld.toFixed(2)} notes`],
+		['Issued / retired', s => `${s.noteIssued.toFixed(2)} / ${s.noteRetired.toFixed(2)}`],
+		['Redemption queue', s => `${s.noteQueue.toFixed(2)} notes`, s => s.noteQueue > 1e-9],
+		['Note loans', s => `${s.noteLoans}`]
 	]],
 	['Wages', [
 		['Wage field mean', s => `${s.wageFieldMean.toFixed(3)} g/u`, s => s.people > 30 && s.wageFieldMax <= 0],

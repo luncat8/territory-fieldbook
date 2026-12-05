@@ -35,6 +35,7 @@ function bootEconomy() {
 	let selected = -1, owner = null, readingPlot = plots[0], pinned = false, dirty = true;
 	let lastFrame = performance.now(), lastPaint = 0, lastStats = 0, accumulator = 0;
 	const goldPreset = $('gold-preset'), ownerPreset = $('owner-preset'), bankLoans = $('bank-loans');
+	const creditBox = $('credit-notes'), consentBox = $('selective-consent'), redeemButton = $('redeem-notes'), creditMessage = $('credit-message');
 	const saved = LabSettings.load() || LabSettings.defaults();
 	LabSettings.apply(model, saved);
 	flow.checked = saved.flow;
@@ -42,6 +43,7 @@ function bootEconomy() {
 		const s = LabSettings.capture(model);
 		decay.checked = s.decay; derived.checked = s.derived; suppression.checked = s.suppression;
 		BenchPrefs.goldPreset(goldPreset,s.goldPerWorker); ownerPreset.value = s.ownership; bankLoans.checked = s.bank;
+		creditBox.checked = s.credit; consentBox.checked = s.consent;
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',(candidate.dataset.mapEdge === 'wrap') === s.wrap);
 	}
 	function savePrefs() { LabSettings.save(model,{ flow:flow.checked }); }
@@ -211,6 +213,55 @@ function bootEconomy() {
 	suppression.addEventListener('change',() => { model.suppression = suppression.checked; message.textContent = `Stock suppression ${model.suppression ? 'enabled' : 'disabled'}.`; });
 	flow.addEventListener('change',() => { dirty = true; });
 	for (const control of [decay, derived, suppression, flow]) control.addEventListener('change',savePrefs);
+	creditBox.addEventListener('change',() => {
+		if (creditBox.checked) {
+			model.creditOn = true;
+			model.creditStop = false;
+			savePrefs();
+			creditMessage.textContent = 'Credit notes on: the bank lends its own notes — expansion adds notes, never gold.';
+			return;
+		}
+		// M.3: the switch may only fall once every note is settled; until then stop new issuance and let F1 resume.
+		if (!model.bank.notesSettled()) {
+			const out = model.bank.noteLiability;
+			creditBox.checked = true;
+			model.creditStop = true;
+			creditMessage.textContent = `Credit stopping: ${out.toFixed(2)} g of notes still outstanding. New note loans stop and gold lending resumes — redeem and repay, then uncheck again.`;
+			return;
+		}
+		model.creditOn = false;
+		model.creditStop = false;
+		savePrefs();
+		creditMessage.textContent = 'Credit notes off: the bank lends gold again.';
+	});
+	consentBox.addEventListener('change',() => {
+		if (model.currencies) model.currencies.setConsentMode(consentBox.checked ? CONSENT_SELECTIVE : CONSENT_ALL);
+		savePrefs();
+		texts();
+		creditMessage.textContent = consentBox.checked
+			? 'Selective town consent on: Rich towns require gold and trigger par redemption.'
+			: 'Uniform town consent: all towns accept local bank notes while unsuspended.';
+	});
+	redeemButton.addEventListener('click',() => {
+		if (selected < 0) {
+			creditMessage.textContent = 'Select a cell first — the redeem button swaps that cell\'s notes for gold at par.';
+			return;
+		}
+		const i = selected;
+		let held = 0;
+		if (model.actors[i] === ECONOMY_TOWN) held = model.money.notePurse[i];
+		else { const o = model.owners.ownerAt(i); if (o) held = model.owners.notes[o]; }
+		if (held <= 0) {
+			creditMessage.textContent = 'The selected cell holds no notes to redeem — pick a town purse or an owner with notes.';
+			return;
+		}
+		let result = { fill: 0, queued: 0 };
+		if (model.actors[i] === ECONOMY_TOWN) result = model.bank.redeemTown(i, held);
+		else { const o = model.owners.ownerAt(i); if (o) result = model.bank.redeemOwner(o, held); }
+		texts(); paint();
+		const susp = model.bank.isSuspended() ? '; reserve empty — credit suspended, issuance refused' : '';
+		creditMessage.textContent = `Redeemed ${result.fill.toFixed(2)} g of ${held.toFixed(2)} g notes; ${result.queued.toFixed(2)} g queued${susp}.`;
+	});
 	for (const button of edgeButtons) button.addEventListener('click',() => {
 		const wrap = button.dataset.mapEdge === 'wrap';
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',candidate === button);

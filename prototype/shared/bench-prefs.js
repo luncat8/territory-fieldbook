@@ -23,15 +23,15 @@ class BenchPrefs {
 			delete settings.bank;
 			return { settings };
 		}
+		// The cell lab ports credit notes and selective consent (C.4); the remaining fields are
+		// particle-only engine switches the cell still rejects with an explicit error.
 		const unsupported = [];
-		if (raw.credit) unsupported.push('credit notes');
-		if (raw.consent) unsupported.push('selective consent');
 		if (raw.issuers !== undefined && raw.issuers !== 1) unsupported.push('multiple issuers');
 		if (raw.bankCharter !== undefined && raw.bankCharter !== 'scenario') unsupported.push('owner-funded bank');
 		if (raw.transport !== undefined && raw.transport !== 'T0') unsupported.push('retained transport fees');
 		if (raw.depot !== undefined && raw.depot !== 'D1') unsupported.push('map-output depot mode');
 		if (unsupported.length) return { error: `Cell B2 does not support: ${unsupported.join(', ')}. No settings changed.` };
-		settings.v = 1;
+		settings.v = 2;
 		settings.bank = bank;
 		return { settings };
 	}

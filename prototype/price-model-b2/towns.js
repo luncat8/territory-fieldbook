@@ -174,12 +174,16 @@ class TownPolicy {
 		return m.settlements.isYoungTown(i) ? Math.max(YOUNG_PULL * need, bid) : bid;
 	}
 
-	// Returning tired workers pay rest tax from their carried wallet to recover into fresh residents; none are clipped away.
+	// Returning tired workers pay rest tax from their carried wallet to recover into fresh residents; none are
+	// clipped away. The fee is paid notes-first (Gresham): accepted notes land in the town's note purse, the
+	// gold leg in the municipal vault, and the workers keep the remainder of both media.
 	restWorkers(i, comfort) {
 		const m = this.model;
 		const dep = m.depleted[i];
 		if (dep <= 1e-12 || hasBetterNeighbor(m.depletedFlow, m.priceHome, i)) return 0;
 		const carried = m.depletedFlow.gold[i];
+		const notesHeld = m.depletedFlow.notes[i];
+		const acceptedNotes = m.money.townAcceptsNotes(i) ? notesHeld : 0;
 		const size = Math.max(m.pop[i], m.rooms[i]);
 		const roomCap = m.settlements.popCap(i) * WORKER_PER_POP;
 		const freeRoom = Math.max(0, roomCap - (m.fresh[i] + m.labor[i]));
@@ -187,20 +191,31 @@ class TownPolicy {
 		const wantRest = Math.min(dep, freeRoom, restRate * ECONOMY_DT);
 		const feePerUnit = (this.townRestTax(i) / LABOR_PER_POP) * REST_TAX_SHARE * comfort;
 		const fullFee = wantRest * feePerUnit;
-		const afford = fullFee > 1e-12 ? Math.min(1, carried / fullFee) : 1;
+		const afford = fullFee > 1e-12 ? Math.min(1, (carried + acceptedNotes) / fullFee) : 1;
 		const restedWork = wantRest * afford;
 		if (restedWork <= 1e-12) return 0;
 
 		const share = Math.min(1, restedWork / dep);
 		const arrivedGold = carried * share;
-		const restTax = Math.min(arrivedGold, restedWork * feePerUnit);
+		const leaveNotes = acceptedNotes * share;
+		const restTax = Math.min(arrivedGold + leaveNotes, restedWork * feePerUnit);
+		const taxNotes = Math.min(restTax, leaveNotes);
+		const restTaxGold = restTax - taxNotes;
 		m.depleted[i] = Math.max(0, dep - restedWork);
 		m.depletedFlow.gold[i] = Math.max(0, carried - arrivedGold);
-		if (m.depleted[i] <= 1e-12 && m.depletedFlow.gold[i] > 0) {
-			m.money.workerPurse[i] += m.depletedFlow.gold[i];
-			m.depletedFlow.gold[i] = 0;
+		m.depletedFlow.notes[i] = Math.max(0, notesHeld - leaveNotes);
+		if (m.depleted[i] <= 1e-12) {
+			if (m.depletedFlow.gold[i] > 0) {
+				m.money.workerPurse[i] += m.depletedFlow.gold[i];
+				m.depletedFlow.gold[i] = 0;
+			}
+			if (m.depletedFlow.notes[i] > 0) {
+				m.money.noteResident[i] += m.depletedFlow.notes[i];
+				m.depletedFlow.notes[i] = 0;
+			}
 		}
-		m.money.payRestTax(i, restTax, arrivedGold - restTax);
+		m.money.payRestTax(i, restTaxGold, arrivedGold - restTaxGold, taxNotes);
+		m.money.noteResident[i] += leaveNotes - taxNotes;
 		m.restedDepleted += restedWork;
 		const toLabor = Math.min(1 - m.labor[i], restedWork);
 		m.labor[i] += toLabor;

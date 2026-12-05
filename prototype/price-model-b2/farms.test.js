@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const ENGINE_FILES = ['simulation.js', 'actors.js', 'towns.js', 'owners.js', 'banks.js', 'gold.js', 'workforce.js', 'land.js', 'farms.js', 'settlement.js', 'founding.js', 'harvest.js'];
+const ENGINE_FILES = ['simulation.js', 'actors.js', 'towns.js', 'owners.js', 'banks.js', 'gold.js', 'currencies.js', 'workforce.js', 'land.js', 'farms.js', 'settlement.js', 'founding.js', 'harvest.js'];
 for (const file of ENGINE_FILES) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -432,6 +432,12 @@ test('UI smoke check: index.html scripts, FieldPlot, EconomyTelemetry and Sawmil
 		assert.match(getEl('grid-size').textContent, /bounded/);
 		assert.match(getEl('prefs-message').textContent, /imported/);
 		getEl('import-prefs').value = JSON.stringify({ ...imported, credit: true });
+		getEl('import-settings').trigger('click');
+		assert.match(getEl('prefs-message').textContent, /imported/);
+		stored = JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings'));
+		assert.equal(stored.credit, true, 'cell B2 now ports credit notes (C.4)');
+		// Particle-only modes still reject with an explicit error and no settings change.
+		getEl('import-prefs').value = JSON.stringify({ ...imported, transport: 'T1' });
 		getEl('import-settings').trigger('click');
 		assert.match(getEl('prefs-message').textContent, /does not support/);
 		assert.deepEqual(JSON.parse(prefsStore.get('fluxfield.price-model-b2.settings')), stored);

@@ -53,10 +53,18 @@ test('interchange rejects malformed values and unsupported cell monetary modes b
 		{ ...base, bank: false }, { ...base, goldPerWorker: -1 }, { ...base, goldPerWorker: Infinity }, { ...base, ownership: 'O3' }]) {
 		assert.ok(BenchPrefs.read(input, 'cell').error, JSON.stringify(input));
 	}
-	for (const extra of [{ credit: true }, { consent: true }, { issuers: 2 }, { bankCharter: 'owners' }, { transport: 'T1' }, { depot: 'D0' }]) {
+	for (const extra of [{ issuers: 2 }, { bankCharter: 'owners' }, { transport: 'T1' }, { depot: 'D0' }]) {
 		const input = { ...base, ...extra };
 		assert.match(BenchPrefs.read(input, 'cell').error, /Cell B2 does not support/);
 		assert.equal(BenchPrefs.read(input, 'particle').error, undefined);
+	}
+	// C.4: credit notes and selective consent are ported to the cell, so both import cleanly.
+	for (const extra of [{ credit: true }, { consent: true }, { credit: true, consent: true }]) {
+		const result = BenchPrefs.read({ ...base, ...extra }, 'cell');
+		assert.equal(result.error, undefined, JSON.stringify(extra));
+		assert.equal(result.settings.v, 2);
+		assert.equal(Boolean(result.settings.credit), Boolean(extra.credit));
+		assert.equal(Boolean(result.settings.consent), Boolean(extra.consent));
 	}
 });
 

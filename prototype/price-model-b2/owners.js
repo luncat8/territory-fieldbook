@@ -8,8 +8,11 @@ const OWNER_REGION = 16;
 const OWNER_REGIONS_X = Math.ceil(ECONOMY_WIDTH / OWNER_REGION);
 const OWNER_REGIONS = OWNER_REGIONS_X * Math.ceil(ECONOMY_HEIGHT / OWNER_REGION);
 const OWNER_CAP = ECONOMY_SIZE + 1;
+// Per-owner debt cap in units of the live nominal scale.
+const OWNER_DEBT_LIMIT = 6;
 
 // Owner 0 is "none" (towns, empty cells). Cash is conserved gold; site tills stay in money.purse.
+// Notes (plan M.4 F3) are the bank's own paper held in the owner's note wallet, separate from cash.
 class CellOwners {
 	constructor(model) {
 		this.model = model;
@@ -17,6 +20,8 @@ class CellOwners {
 		this.of = new Int32Array(ECONOMY_SIZE);
 		this.byKey = new Int32Array(Math.max(ECONOMY_SIZE, (ECONOMY_GARDEN + 1) * (OWNER_REGIONS + 1)));
 		this.cash = new Float64Array(OWNER_CAP);
+		this.notes = model.currencies ? model.currencies.ownerNotes[0] : new Float64Array(OWNER_CAP);
+		this.debtLimit = new Float64Array(OWNER_CAP);
 		this.facilities = new Int32Array(OWNER_CAP);
 		this.need = new Float64Array(OWNER_CAP);
 		this.needPrev = new Float64Array(OWNER_CAP);
@@ -70,6 +75,7 @@ class CellOwners {
 		if (!o) {
 			o = this.count++;
 			this.byKey[key] = o;
+			this.debtLimit[o] = OWNER_DEBT_LIMIT;
 		}
 		this.of[i] = o;
 		this.facilities[o]++;
@@ -77,6 +83,7 @@ class CellOwners {
 	}
 
 	// An erased last site settles debt from cash; any leftover becomes a custody estate, never vanished gold.
+	// The owner's notes are stranded with the estate: they move to note custody, still a live bank liability.
 	unbind(i) {
 		const o = this.of[i];
 		if (!o) return;
@@ -87,11 +94,34 @@ class CellOwners {
 		m.bank.writeOff(o);
 		m.money.custody += this.cash[o];
 		this.cash[o] = 0;
+		if (this.notes[o] > 0) {
+			m.money.noteCustody += this.notes[o];
+			this.notes[o] = 0;
+			if (m.currencies) m.currencies.syncPrimary();
+		}
 	}
 
-	// Per-site share of pooled owner cash (1 / facilities budget).
+	// Per-site share of pooled owner funds (1 / facilities budget). Includes held notes so a note-paying
+	// owner can still size wages and admission bids; gold-only views use cash directly.
 	budget(o) {
-		return o && this.facilities[o] > 0 ? this.cash[o] / this.facilities[o] : 0;
+		return o && this.facilities[o] > 0 ? (this.cash[o] + this.notes[o]) / this.facilities[o] : 0;
+	}
+
+	// Remaining note-loan headroom: the per-owner debt cap in live units minus the open principal. A zero-gold
+	// credit scene scales the cap up from 1 so note issuance is never starved by a vanished nominal unit.
+	debtHeadroom(o) {
+		const m = this.model, money = m.money;
+		if (!o) return 0;
+		const unit = money ? money.unit : 1;
+		const goldSupply = money ? money.seeded + money.mined : 0;
+		const capScale = money && goldSupply <= 0 && m.creditOn && !m.creditStop ? Math.max(1, unit) : unit;
+		return Math.max(0, this.debtLimit[o] * capScale - m.bank.principal[o]);
+	}
+
+	totalNotes() {
+		let sum = 0;
+		for (let o = 1; o < this.count; o++) sum += this.notes[o];
+		return sum;
 	}
 
 	beginTick() {
@@ -108,4 +138,4 @@ class CellOwners {
 	}
 }
 
-if (typeof module === 'object') module.exports = { CellOwners, OWNERS_O1, OWNERS_O2 };
+if (typeof module === 'object') module.exports = { CellOwners, OWNERS_O1, OWNERS_O2, OWNER_DEBT_LIMIT };
