@@ -34,7 +34,7 @@ function bootEconomy() {
 	let speed = Number(speedSelect.value), tool = 'inspect';
 	let selected = -1, owner = null, readingPlot = plots[0], pinned = false, dirty = true;
 	let lastFrame = performance.now(), lastPaint = 0, lastStats = 0, accumulator = 0;
-	const goldPreset = $('gold-preset'), ownerPreset = $('owner-preset'), bankLoans = $('bank-loans');
+	const goldPreset = $('gold-preset'), ownerPreset = $('owner-preset'), issuerPreset = $('issuer-preset'), bankLoans = $('bank-loans');
 	const creditBox = $('credit-notes'), consentBox = $('selective-consent'), redeemButton = $('redeem-notes'), creditMessage = $('credit-message');
 	const saved = LabSettings.load() || LabSettings.defaults();
 	LabSettings.apply(model, saved);
@@ -42,7 +42,7 @@ function bootEconomy() {
 	function syncBench() {
 		const s = LabSettings.capture(model);
 		decay.checked = s.decay; derived.checked = s.derived; suppression.checked = s.suppression;
-		BenchPrefs.goldPreset(goldPreset,s.goldPerWorker); ownerPreset.value = s.ownership; bankLoans.checked = s.bank;
+		BenchPrefs.goldPreset(goldPreset,s.goldPerWorker); ownerPreset.value = s.ownership; issuerPreset.value = String(s.issuers); bankLoans.checked = s.bank;
 		creditBox.checked = s.credit; consentBox.checked = s.consent;
 		for (const candidate of edgeButtons) candidate.setAttribute('aria-pressed',(candidate.dataset.mapEdge === 'wrap') === s.wrap);
 	}
@@ -151,11 +151,11 @@ function bootEconomy() {
 
 	function reset() {
 		const s = LabSettings.capture(model,{ flow:flow.checked });
-		s.goldPerWorker = Number(goldPreset.value); s.ownership = ownerPreset.value; s.bank = bankLoans.checked;
+		s.goldPerWorker = Number(goldPreset.value); s.ownership = ownerPreset.value; s.issuers = Number(issuerPreset.value); s.bank = bankLoans.checked;
 		LabSettings.apply(model,s,{ reset:false });
 		model.reset(); stats.reset(model); diagnostics.reset(); profitPanel.reset(); syncActors(); clearSelection(); savePrefs();
 		accumulator = 0; lastFrame = performance.now();
-		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · bank ${s.bank ? `F1 (${model.bank.reserve.toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · zero starting gold: trade needs gold mined on this map'}.`;
+		message.textContent = `New map · ${s.goldPerWorker} g/w · ${s.ownership} owners · ${s.issuers} bank${s.issuers > 1 ? 's' : ''} ${s.bank ? `F1 (${model.money.bankReserve().toFixed(1)} g reserve)` : 'off'}${s.goldPerWorker ? '' : ' · zero starting gold: trade needs gold mined on this map'}.`;
 		texts(); paint();
 	}
 
@@ -222,8 +222,8 @@ function bootEconomy() {
 			return;
 		}
 		// M.3: the switch may only fall once every note is settled; until then stop new issuance and let F1 resume.
-		if (!model.bank.notesSettled()) {
-			const out = model.bank.noteLiability;
+		if (!model.banks.every(bank => bank.notesSettled())) {
+			const out = model.money.noteLiability();
 			creditBox.checked = true;
 			model.creditStop = true;
 			creditMessage.textContent = `Credit stopping: ${out.toFixed(2)} g of notes still outstanding. New note loans stop and gold lending resumes — redeem and repay, then uncheck again.`;
@@ -247,20 +247,22 @@ function bootEconomy() {
 			creditMessage.textContent = 'Select a cell first — the redeem button swaps that cell\'s notes for gold at par.';
 			return;
 		}
-		const i = selected;
-		let held = 0;
-		if (model.actors[i] === ECONOMY_TOWN) held = model.money.notePurse[i];
-		else { const o = model.owners.ownerAt(i); if (o) held = model.owners.notes[o]; }
+		const i = selected, town = model.actors[i] === ECONOMY_TOWN, o = town ? 0 : model.owners.ownerAt(i);
+		const wallets = town ? model.money.purseNotes : model.owners.noteSlots, ref = town ? i : o;
+		let held = 0, fill = 0, queued = 0;
+		for (let k = 0; k < model.banks.length && (town || o); k++) {
+			const amount = wallets[k][ref];
+			if (amount <= 0) continue;
+			const result = town ? model.banks[k].redeemTown(i, amount) : model.banks[k].redeemOwner(o, amount);
+			held += amount; fill += result.fill; queued += result.queued;
+		}
 		if (held <= 0) {
 			creditMessage.textContent = 'The selected cell holds no notes to redeem — pick a town purse or an owner with notes.';
 			return;
 		}
-		let result = { fill: 0, queued: 0 };
-		if (model.actors[i] === ECONOMY_TOWN) result = model.bank.redeemTown(i, held);
-		else { const o = model.owners.ownerAt(i); if (o) result = model.bank.redeemOwner(o, held); }
 		texts(); paint();
-		const susp = model.bank.isSuspended() ? '; reserve empty — credit suspended, issuance refused' : '';
-		creditMessage.textContent = `Redeemed ${result.fill.toFixed(2)} g of ${held.toFixed(2)} g notes; ${result.queued.toFixed(2)} g queued${susp}.`;
+		const susp = model.banks.some(bank => bank.isSuspended()) ? '; a reserve is empty — that issuer\'s credit is suspended' : '';
+		creditMessage.textContent = `Redeemed ${fill.toFixed(2)} g of ${held.toFixed(2)} g notes at each issuer's par window; ${queued.toFixed(2)} g queued${susp}.`;
 	});
 	for (const button of edgeButtons) button.addEventListener('click',() => {
 		const wrap = button.dataset.mapEdge === 'wrap';
