@@ -659,6 +659,10 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
 - Foreclosed sites already decrement their former owner's facility count at seizure. Repeated seizure or later detach must not decrement again, and private transfer must not bypass custody. Check full buyer account + wallet funding before investing anything; partial funding must leave both ownership and balances untouched.
 - Responsive controls need an unobstructed hit target, not merely zero horizontal overflow. A fixed diagnostic panel can cover the entire import form on a phone; place it in normal flow at narrow widths and exercise the controls in a real browser. Zero-size intermediate canvases during layout/resize also need a draw guard; canvas stubs do not reject empty source images like real Chromium does.
 
+## Cross-lab tests in prototype/shared
+- Load each lab through `shared/lab-vm.js` (`loadLab`): one isolated `vm` context per lab, `app.js` skipped, so both engines' identical global names never collide. Snippets run inside that context; keep raw numbers there and compare only derived boolean signatures, because the engines legitimately differ in scale.
+- The cell engine is several times slower per tick than the particle engine under node. Bound shared time-based runs to short horizons and leave long stress runs in each lab's own suite.
+
 ## Sentinel ids vs synthetic rows (prototype plots)
 - A "nothing selected" sentinel (`-1`) collides with synthetic negative row ids (bank rows `-1`, `-2`). Normalize the sentinel to `null` at the source boundary before comparing.
 

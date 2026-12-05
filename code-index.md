@@ -75,6 +75,8 @@ Loaded by both B2 prototype labs before each lab's `app.js`.
 | `prototype/shared/facility-profit.js` | `FacilityProfit`, `FACILITY_CAVEAT` | Read-only per-site lifetime profit snapshot (map-labelled facilities + bank equity rows), top 10, pin-on-map pick and copy report |
 | `prototype/shared/rank-panel.js` | `RankPanel` | Wealth & profit panel shell: series checkboxes, source controls, summaries, plot, per-source top-10 lists and ⧉ copy |
 | `prototype/shared/facility-profit.test.js` | — | Per-site book lifecycle, shared-owner separation, bank row and read-only snapshot regressions for both labs |
+| `prototype/shared/credit-parity.test.js` | — | Matched C.4 credit/consent scenarios in both labs; per-lab invariant signatures must agree |
+| `prototype/shared/lab-vm.js` | `loadLab` (node only) | Loads one lab's `index.html` scripts (minus `app.js`) into an isolated `vm` context for the shared tests |
 
 ---
 

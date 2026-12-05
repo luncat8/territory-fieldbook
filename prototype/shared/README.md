@@ -27,6 +27,8 @@ file mounts a global and is loaded by each lab's `index.html` **before** that la
   `key, title, axis, meanLabel, empty, topTitle, caveat, legend, rows, top, mean`, `refresh()`, `summary()`,
   `topLabel(r)`, `actionLabel(r)`, `activeId()`, `pick(id)`, `selectedText()`, `text()` and optional
   `controls` + `bindControls(root, refresh)`. Cell B2 passes facilities only; Particle B2 adds `WorkerWealth`.
+- `lab-vm.js` — node-only `loadLab(lab)` for `*.test.js`: loads a lab's scripts (minus `app.js`) into an
+  isolated `vm` context. Never loaded by a page.
 
 ## The diagnostics contract
 

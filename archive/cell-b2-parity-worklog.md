@@ -53,28 +53,21 @@
 - Next: compare matched credit/consent scenarios across both B2 labs.
 
 ## 2026-12-05 — C.4 matched credit/consent scenarios compared across both B2 labs
-- Added: `prototype/shared/credit-parity.test.js` (6 tests) — the remaining C.4 follow-up. Each B2 lab
-  (cell `price-model-b2` and particle `particle-transfer-b2`) is loaded into its own isolated `vm` context and
-  driven through the identical credit/consent setting matrix and scenario steps; the assertion compares the
-  resulting invariant **signature** per lab, not raw magnitudes (the two engines differ in scale but must agree
-  on the C.4 contract). Mirrors the `bench-prefs.test.js` cross-lab engine helper (skip `app.js`, drive the
-  model via the context global `m`).
-- Scenarios compared (matched, both labs must agree): pref→engine-state mapping for the `[credit,consent]`
-  matrix (incl. `capture()` round-trip); credit-off baseline (switch off, zero notes); active note loan
-  (expansion adds notes, never gold — `lent`/`F1` untouched, note-ledger partition `issued − retired = liability`);
-  selective-consent gating matrix (Rich rejects, Cheap accepts under `CONSENT_SELECTIVE`; all accept under
-  `CONSENT_ALL`); redemption drain → suspension → resume; and a 15 s credit-on reference run (notes issued,
-  gold conserved, note partition held).
-- Pitfall: lab methods read a context-global `model` that `app.js` normally provides, so `engine()` exposes the
-  instance as `context.m`; scenario code must use bracket indexing for the hyphenated lab keys (`sig['price-model-b2']`,
-  never `sig.price-model-b2`, which parses as subtraction and throws `model is not defined`). The cell engine is
-  ~7× slower per tick here, so the reference run is bounded to 15 s (the per-lab 150 s stress tests remain in each
-  lab's own `credit.test.js`); the per-lab 150 s runs are the authoritative stress coverage.
-- Validation: `node --check` clean; `prototype/shared/*.test.js` **14/14** (8 existing + 6 new) — all 6 matched
-  signatures agree across both labs. No source files changed; lab counts unchanged at `price-model-b2` **108/108**,
-  `particle-transfer-b2` **104/104**, combined **226/226** (220 + 6).
-- Decision: the matched-scenario comparison is the C.4 closeout for the credit/consent contract across both B2
-  labs. Interbank redemption of bank-held foreign notes stays a separate later decision (carried over open item).
-- Next: interbank redemption of bank-held foreign notes (separate decision); then port the validated monetary
-  kernel (`owners`, `currencies`, `banks`, `gold`, owner/bank accounting) to `map-money-*` per M.10 if the
-  prototype-to-game boundary is taken up.
+- Added: `prototype/shared/credit-parity.test.js` (6 tests): each lab in its own `vm` context, identical
+  `[credit, consent]` matrix and scenario steps; per-lab invariant signatures must agree (magnitudes differ).
+- Compared: pref→engine mapping + `capture()` round-trip; credit-off baseline; note loan adds notes, never gold
+  (`lent` untouched, `issued − retired = liability`); selective consent (Rich rejects, Cheap accepts; all accept
+  under `CONSENT_ALL`); redemption drain → suspension → resume; 15 s credit-on reference run.
+- Validation: shared **14/14**; labs unchanged (cell 108/108, particle 104/104).
+- Decision: this closes C.4 for the credit/consent contract. Interbank redemption of bank-held foreign notes stays open.
+- Pitfall: cell engine is ~7× slower per tick under node — shared run bounded to 15 s (findings: cross-lab tests).
+- Next: interbank redemption decision; then the M.10 kernel port if the prototype-to-game boundary is taken up.
+
+## 2026-12-05 — rename to `cell-diffusion-B2`, previous-task compliance
+- Changed: `prototype/price-model-b2/` → `prototype/cell-diffusion-B2/` (move); prefs key
+  `fluxfield.cell-diffusion-B2.settings`; living docs, shared tests and lab labels follow; `archive/` keeps history.
+- Changed: `prototype/shared/lab-vm.js` (new) owns the vm lab loader that three shared tests had duplicated (fix);
+  `credit-parity.test.js` header/comment budget, unused `sig()` removed (fix); plan status/test-count line removed
+  from `plan-cell-b2-parity.md`; previous entry trimmed to 15 lines (fix).
+- Validation: `node --check` on touched JS; cell 108/108 after rename; shared suite rerun after loader dedup.
+- Decision: no migration of the old prefs key (AGENTS: no legacy support); old saved prefs reset to defaults once.
