@@ -97,3 +97,13 @@ sawmill owner get money from bank to be able pay workers
 ...
 bank-loan repayment
 
+
+---- answers (paper money circulation, two issuers):
+
+bank-held notes of another bank: spend them as payments - looks interesting. "net clearing, rest in gold" - as rescue variant.
+
+the main point is that economic growth dynamics matter most at this stage, and they determine how paper money acquires value: who is willing to accept it, and at what exchange rate, in exchange for their goods instead of gold (if there is no gold). the alternative for facility owners would simply be to lower the gold price so there is enough of it. this is a complication.
+we have no central issuer, and each bank can print its own money. the question is how to get that money into circulation and how to make borrowers want to take loans in money rather than in gold.
+i propose that banks initially issue paper money at zero percent interest to launch it into circulation.
+
+next prototype step: port 2 issuers to the cell lab.
