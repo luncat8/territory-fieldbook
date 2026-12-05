@@ -12,7 +12,7 @@ const OWNER_CAP = ECONOMY_SIZE + 1;
 const OWNER_DEBT_LIMIT = 6;
 
 // Owner 0 is "none" (towns, empty cells). Cash is conserved gold; site tills stay in money.purse.
-// Notes (plan M.4 F3) are the bank's own paper held in the owner's note wallet, separate from cash.
+// Notes (plan M.4 F3) are each issuer's paper in the owner's per-issuer note wallets; `notes` aliases Bank A.
 class CellOwners {
 	constructor(model) {
 		this.model = model;
@@ -20,7 +20,8 @@ class CellOwners {
 		this.of = new Int32Array(ECONOMY_SIZE);
 		this.byKey = new Int32Array(Math.max(ECONOMY_SIZE, (ECONOMY_GARDEN + 1) * (OWNER_REGIONS + 1)));
 		this.cash = new Float64Array(OWNER_CAP);
-		this.notes = model.currencies ? model.currencies.ownerNotes[0] : new Float64Array(OWNER_CAP);
+		this.noteSlots = model.currencies.ownerNotes;
+		this.notes = this.noteSlots[0];
 		this.debtLimit = new Float64Array(OWNER_CAP);
 		this.facilities = new Int32Array(OWNER_CAP);
 		this.need = new Float64Array(OWNER_CAP);
@@ -89,22 +90,22 @@ class CellOwners {
 		if (!o) return;
 		this.of[i] = 0;
 		if (--this.facilities[o] > 0) return;
-		const m = this.model;
-		this.cash[o] -= m.bank.service(o, this.cash[o]);
-		m.bank.writeOff(o);
+		const m = this.model, bank = m.bankFor(o);
+		this.cash[o] -= bank.service(o, this.cash[o]);
+		bank.writeOff(o);
 		m.money.custody += this.cash[o];
 		this.cash[o] = 0;
-		if (this.notes[o] > 0) {
-			m.money.noteCustody += this.notes[o];
-			this.notes[o] = 0;
-			if (m.currencies) m.currencies.syncPrimary();
-		}
+		m.money.orphanNoteShare(this.noteSlots, o, 1);
 	}
 
 	// Per-site share of pooled owner funds (1 / facilities budget). Includes held notes so a note-paying
 	// owner can still size wages and admission bids; gold-only views use cash directly.
 	budget(o) {
-		return o && this.facilities[o] > 0 ? (this.cash[o] + this.notes[o]) / this.facilities[o] : 0;
+		return o && this.facilities[o] > 0 ? (this.cash[o] + this.noteTotal(o)) / this.facilities[o] : 0;
+	}
+
+	noteTotal(o) {
+		return this.noteSlots[0][o] + this.noteSlots[1][o];
 	}
 
 	// Remaining note-loan headroom: the per-owner debt cap in live units minus the open principal. A zero-gold
@@ -115,12 +116,12 @@ class CellOwners {
 		const unit = money ? money.unit : 1;
 		const goldSupply = money ? money.seeded + money.mined : 0;
 		const capScale = money && goldSupply <= 0 && m.creditOn && !m.creditStop ? Math.max(1, unit) : unit;
-		return Math.max(0, this.debtLimit[o] * capScale - m.bank.principal[o]);
+		return Math.max(0, this.debtLimit[o] * capScale - m.bankFor(o).principal[o]);
 	}
 
 	totalNotes() {
 		let sum = 0;
-		for (let o = 1; o < this.count; o++) sum += this.notes[o];
+		for (let o = 1; o < this.count; o++) sum += this.noteTotal(o);
 		return sum;
 	}
 
