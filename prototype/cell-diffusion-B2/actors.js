@@ -283,7 +283,7 @@ class ActorOptimizer {
 		const sellRoom = recipe.patch ? m.farms.sellRoom(i, m.actors[i]) : (outItem < 0 ? 1 : Math.max(0, 1 - outStock / outTarget));
 		// Solvency counts the site's till notes as payment media: a firm that has bank-verified paper in hand
 		// is as able to settle its bills as one sitting on the same value in gold.
-		const solvent = m.money.owedAt(i) <= m.money.purse[i] + m.money.noteTill[i] + Math.max(0.25, outValue * rate * 2.5);
+		const solvent = m.money.owedAt(i) <= m.money.purse[i] + m.money.tillTotal(i) + Math.max(0.25, outValue * rate * 2.5);
 		if (drive > 0.02 && solvent && sellRoom > 0.2) {
 			m.scale[i] = Math.min(SCALE_MAX, m.scale[i] + ECONOMY_DT * SCALE_UP * drive * sellRoom);
 		} else if (drive < -0.02 || !solvent || (outStock > 0.25 && sellRoom < 0.15)) {
