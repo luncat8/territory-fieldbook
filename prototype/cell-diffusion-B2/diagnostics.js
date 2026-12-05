@@ -109,19 +109,29 @@ class EconomyDiagnostics {
 		const money = m.money, bank = m.bank;
 		s.goldTotal = money.total();
 		s.ownerCash = m.owners.totalCash();
-		s.bankReserve = bank.reserve;
 		s.custody = money.custody;
 		s.owners = m.owners.count - 1;
 		s.ownerMode = m.owners.mode === OWNERS_O1 ? 'O1' : 'O2';
 		s.bankOn = bank.enabled;
-		s.debt = bank.loanAssets();
-		s.loans = bank.loans;
-		s.lent = bank.lent;
-		s.repaid = bank.repaid;
-		s.interest = bank.interest;
-		s.writtenOff = bank.writtenOff;
-		s.defaults = bank.defaults;
-		s.refusals = bank.refusals;
+		s.issuers = m.banks.length;
+		s.bankReserve = s.debt = s.loans = s.lent = s.repaid = s.interest = s.writtenOff = s.defaults = s.refusals = 0;
+		s.noteIssued = s.noteRetired = s.noteLiability = s.noteQueue = 0;
+		for (const b of m.banks) {
+			s.bankReserve += b.reserve;
+			s.debt += b.loanAssets();
+			s.loans += b.loans;
+			s.lent += b.lent;
+			s.repaid += b.repaid;
+			s.interest += b.interest;
+			s.writtenOff += b.writtenOff;
+			s.defaults += b.defaults;
+			s.refusals += b.refusals;
+			s.noteIssued += b.noteIssued;
+			s.noteRetired += b.noteRetired;
+			s.noteLiability += b.noteLiability;
+			s.noteQueue += b.queuedNotes();
+		}
+		s.issuerText = m.banks.map((b, k) => `${m.currencies.names[k]} ${b.reserve.toFixed(2)} g / ${b.noteLiability.toFixed(2)} n${b.isSuspended() ? ' suspended' : ''}`).join(' · ');
 		s.goldPerWorker = money.startGoldPerWorker;
 		s.townPurse = s.firmPurse = s.workerPurse = s.carried = s.coins = s.firmOwed = 0;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
@@ -141,21 +151,17 @@ class EconomyDiagnostics {
 		s.taxesPaid = money.taxes;
 		s.walletShare = s.goldTotal > 1e-9 ? s.carried / s.goldTotal : 0;
 
-		// Note ledger (F3): the bank's outstanding liability equals every public holder, exactly as gold
+		// Note ledger (F3): the banks' outstanding liability equals every public holder, exactly as gold
 		// buckets partition money.total(). creditState mirrors the credit switch / settlement gate.
-		s.noteIssued = bank.noteIssued;
-		s.noteRetired = bank.noteRetired;
-		s.noteLiability = bank.noteLiability;
 		s.noteOut = s.noteLiability;
 		s.noteHeld = money.noteTotal();
-		s.noteReserve = bank.reserve;
-		s.noteQueue = bank.queuedNotes();
-		s.noteLoans = bank.loans;
+		s.noteReserve = s.bankReserve;
+		s.noteLoans = s.loans;
 		s.creditOn = m.creditOn;
 		s.creditStop = m.creditStop;
 		if (!m.creditOn) s.creditState = 'off';
-		else if (!m.creditStop && bank.notesSettled()) s.creditState = 'settled';
-		else if (bank.isSuspended()) s.creditState = 'suspended';
+		else if (!m.creditStop && m.banks.every(b => b.notesSettled())) s.creditState = 'settled';
+		else if (m.banks.some(b => b.isSuspended())) s.creditState = 'suspended';
 		else s.creditState = 'active';
 	}
 
@@ -239,6 +245,7 @@ class EconomyDiagnostics {
 			`owners=${s.owners} mode=${s.ownerMode} owner_cash=${f(s.ownerCash)} bank=${s.bankOn ? 'F1' : 'off'} bank_reserve=${f(s.bankReserve)} custody=${f(s.custody)} start_g_per_worker=${s.goldPerWorker}`,
 			`loans=${s.loans} debt=${f(s.debt)} lent=${f(s.lent, 2)} repaid=${f(s.repaid, 2)} interest=${f(s.interest, 3)} written_off=${f(s.writtenOff, 2)} defaults=${s.defaults} refusals=${s.refusals}`,
 			`notes: credit=${s.creditState} issued=${f(s.noteIssued, 2)} retired=${f(s.noteRetired, 2)} outstanding=${f(s.noteOut, 2)} held=${f(s.noteHeld, 2)} queued=${f(s.noteQueue, 2)}`,
+			`issuers=${s.issuers} ${s.issuerText}`,
 			`wallet_share=${f(s.walletShare * 100, 1)}% firm_owed=${f(s.firmOwed)} wages_paid=${f(s.wagesPaid, 2)} taxes_paid=${f(s.taxesPaid, 2)} wage_rate=${f(s.wageRate, 4)} g/s tax_rate=${f(s.taxRate, 4)} g/s mine_rate=${f(s.mineRate, 4)} g/s`,
 			'## prices (field = diffused bid, best = strongest buyer cell)',
 			`coal: held=${f(s.coalHeld)} in_flight=${f(s.coalInFlight)} field_mean=${f(s.coalFieldMean, 4)} field_max=${f(s.coalFieldMax, 4)} best_buyer=${f(s.coalBestBuyer, 4)} made=${f(s.coalMade, 2)} burned=${f(s.coalBurned, 2)}`,
@@ -314,7 +321,8 @@ const PANEL_ROWS = [
 		['Held by public', s => `${s.noteHeld.toFixed(2)} notes`],
 		['Issued / retired', s => `${s.noteIssued.toFixed(2)} / ${s.noteRetired.toFixed(2)}`],
 		['Redemption queue', s => `${s.noteQueue.toFixed(2)} notes`, s => s.noteQueue > 1e-9],
-		['Note loans', s => `${s.noteLoans}`]
+		['Note loans', s => `${s.noteLoans}`],
+		['Issuers', s => s.issuerText]
 	]],
 	['Wages', [
 		['Wage field mean', s => `${s.wageFieldMean.toFixed(3)} g/u`, s => s.people > 30 && s.wageFieldMax <= 0],
