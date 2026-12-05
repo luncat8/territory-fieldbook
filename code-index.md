@@ -123,9 +123,10 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 | `simulation.js` | `PriceEconomy` | Grid, torus/bounded neighbours, diffused price/appeal fields, cost-basis advection, companion worker-gold flow and per-site lifetime profit books (`facilityProfit`) |
 | `actors.js` | `ActorOptimizer` | Universal firm recipes (mine, factory, gold mine, sawmill, farm), fresh-worker pools, joint bids and scale adaptation |
 | `towns.js` | `TownPolicy` | Town rooms, wait pools, crowding living tax, coal/goods/food/wood bids and Cheap/Med/Rich strategies |
-| `owners.js` | `CellOwners`, `OWNERS_O1`, `OWNERS_O2` | Firm owner accounts: O2 (reference firms per kind, later sites per kind×region) or O1 per site, pooled cash, `1 / facilities` budgets and erase estates |
-| `banks.js` | `CellBank`, `BANK_SEED_SHARE` | F1 gold bank: scenario-chartered reserve (bench preset), working-capital loans, simple interest, service, arrears, default and write-off |
-| `gold.js` | `GoldMoney` | Conserved municipal & resident purses, firm tills, carried worker wallets, owner/bank draws, entry wages, living taxes, seller streams and the normalized `[g]` unit |
+| `owners.js` | `CellOwners`, `OWNERS_O1`, `OWNERS_O2` | Firm owner accounts: O2 (reference firms per kind, later sites per kind×region) or O1 per site, pooled cash and per-issuer note wallets, `1 / facilities` budgets, debt headroom and erase estates |
+| `banks.js` | `CellBank`, `BANK_SEED_SHARE` | One issuer per instance (`slot` 0 = Bank A, 1 = Bank B): scenario-chartered reserve, F1 gold and F3 note loans, simple interest, service, arrears, default, write-off, FIFO redemption and suspension |
+| `gold.js` | `GoldMoney` | Conserved municipal & resident purses, firm tills, carried worker wallets with per-issuer note columns, owner/bank draws, entry wages, living taxes, value-advected seller streams (coin + notes) and the normalized `[g]` unit |
+| `currencies.js` | `Currencies`, `CURRENCY_CAP`, `CONSENT_*` | Issuer registry (≤ 2), per-town consent (uniform, or selective: Rich gold-only, west Bank A / east Bank B), town/owner note columns and per-issuer outstanding/drift |
 | `workforce.js` | `WorkerPolicy`, `walletWeight` | Self-moving resident workers, Pareto home blend, roadside shelter rest, commute tracking, splits and starvation |
 | `land.js` | `Land` | Terrain build ladder, moisture, wild-food capacity, wasteland/claim cones, litter/CO2 disposal and healing |
 | `settlement.js` | `Settlements` | Forest regrowth, cell-advected settle intent, write-time gather grid, young-town founding and tier growth |
@@ -135,8 +136,8 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 | `fields.js` | `FieldPlot`, `FieldRelief` | Cell-aligned heatmaps, contours, stock/gold flux vectors, plot/actor markers and tooltips |
 | `telemetry.js` | `EconomyTelemetry` | Header sparklines and resource/waste/people/gold conservation ledgers |
 | `diagnostics.js` | `EconomyDiagnostics` | Cell-lab adapter implementing the shared `EconomyPanel` snapshot (gold partition incl. owner cash, bank reserve, custody) and copy text |
-| `settings.js` | `LabSettings`, `LAB_SETTINGS_KEY` | Versioned JSON / `localStorage` bench prefs (start gold, bank, ownership, view toggles); world changes reset the map |
-| `app.js` | `TOOL_KINDS`, `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, funding/ownership/bank presets, saved prefs, topology/rule toggles and linked inspection |
+| `settings.js` | `LabSettings`, `LAB_SETTINGS_KEY` | Versioned JSON / `localStorage` bench prefs (start gold, bank, issuers, ownership, credit/consent, view toggles); world changes reset the map |
+| `app.js` | `TOOL_KINDS`, `RESOURCE_TITLES`, `TOOL_HINTS` | Lab composer: frame clock, map tools, funding/ownership/bank/issuer presets, saved prefs, topology/rule toggles and linked inspection |
 
 ---
 
