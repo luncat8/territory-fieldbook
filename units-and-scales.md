@@ -55,6 +55,21 @@ is g·c / (Σg + ref)), so their magnitude scale is free.
 - Facility queues bound depot room by consumption rate x intake seconds; zero seconds means unmetered. CO2, hydrology
   and leachate do not use this speed map.
 
+## parcels — particle items (`itemFlow: 'particles'`)
+
+- Depot stock (stock of an item at a cell that does not buy it) launches one parcel per cell
+  and item per tick: max(0.25 items, stock × the transport fraction above), food 0.5; a smaller
+  remainder ships after 2 s idle. Launch needs a rising demand neighbor and a free pool slot
+  (1.5 slots per cell); a full pool holds stock in its depot, never destroys it.
+- A parcel climbs at MAPE_FLOW_SPEED × haul × c × rise / (rise + MAPE_GRAD_REF) cells/s along
+  the steepest 4-neighbor edge (≤ 0.45 cells per tick, heading smoothed over 0.18 s): the same
+  speed law as the push, so a parcel moves at the mean velocity of diffused stock. Food uses
+  one quarter of the haul speed and loses 0.4%/s in transit.
+- Haul effort = amount × distance / c × MAPE_WORKFORCE_PER_UNIT worker-seconds, priced at the
+  local wage into the parcel's haul cost; all parcels take stock antidemand like cell stock.
+- A buyer admits up to its queue limit, or 8 s of its own use when unmetered, on its cell or
+  across the last edge from a neighbor.
+
 ## diffusion — one Jacobi pass per tick
 
 - The update, exactly once per field per tick:
