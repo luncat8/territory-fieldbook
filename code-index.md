@@ -33,11 +33,13 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-diffusion.js` | `mapeDiffusionTick`, `mapeStepDiffusion`, `mapeResetMarketFields` | Single mode-parametric tick, signed demand initialization/injection, diffusion haul and worker flow |
 | `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Shared factory placement scan: region need, site choice, road-mode delivered-price margins and kind selection |
 | `map-price-road.js` | `mapeRoadPrice`, `mapeRoadDemand` | Stock-based Sites price law, graph-discounted buyer bids and shared stock antidemand; no item transport |
-| `map-intake.js` | `mapeIntake*`, `mapePrepareIntake` | Per-cell facility queue duration (`mape.intakeSeconds`), shared capacity law, preallocated admission ceilings and household service |
+| `map-intake.js` | `mapeIntake*`, `mapePrepareIntake` | Per-cell facility queue duration (`mape.intakeSeconds`), shared capacity law, preallocated admission ceilings, parcel room (`mapeIntakeRoom`) and household service |
+| `map-parcels.js` | `mapeParcels`, `mapeParcelStep` | Particle items: preallocated SoA parcel pool, depot launch, gradient climb with haul effort, doorstep handover, admission, food spoilage, coalescing, parcel antidemand and switch-back drop |
 | `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
 | `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, unit-scale/price-ref helpers (`mapeMoneyUnitScale`, `mapeMoneyPriceRef`) and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |
 | `map-money-gold.js` | `mapeGold` | Conserved gold substrate: per-cell purses, terrain-synced `landCells`/`innerCells`/`coastCells`/`actorCells`, unit-relative & note-aware bids, price diffusion, wages, comfort-gated taxes and unrolled payment transport |
 | `map-money-banks.js` | `KERNEL_STRATEGIES`, `mapeKernelBank*` | Strategy banks (`bold`/`steady`/`cautious`), per-loan pinned terms (`rateOrig`, `coverOrig`, `termOrig`, `graceOrig`), live `1<->2` issuer chartering/run-off, F1/F3 lending & debt service, preallocated SoA redemption queue and multi-issuer note channel settlement |
+| `map-money-sales.js` | `mapeSales`, `mapeSalesSettle` | Parcel sale settlement: priced bids, gold-then-notes debit, shortfall billed as `owed`, haul share to the transport account (kernel custody) and its population drip |
 | `map-money-particle.js` | `mapeKernel`, `mapeParticleStep` | Shared money kernel (`mapeKernelHasOwners`, `mapeKernelHasNotes`): O2 owner/facility registry, bounded waterfall budgets, earned-surplus bonus guard, M.3 `creditStop` run-off, `localStorage` money prefs, stage-aware conservation ledgers (`mapeKernelLedger`) and `mapeParticleStep` |
 | `map-fluid.js` | `mapeFluid*` | Diffusion workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
 | `map-wallets.js` | `mapeWallet` | Companion wallets on the workforce pools: per-currency carried gold/notes advected with accepted moves, gas-mixed, tired, banked on rest, remitted from emptied cells (`mapeWalletTire`, `mapeWalletTotal`) |
@@ -48,7 +50,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `rivals.js` | `rivals` | Rival agents: target choice, travel, claims, extraction and scouting |
 | `victory.js` | `victory` | Victory conditions, declaration check and feedback |
 | `render.js` | `render`, `VIEW` | Shared canvas routing, terrain painting and survey overlays |
-| `render-economy.js` | `renderEconomy`, `RENDER_STYLE` | Display presets, palettes, cached grid, demand isolines and accepted-flow traces |
+| `render-economy.js` | `renderEconomy`, `RENDER_STYLE` | Display presets, palettes, cached grid, demand isolines, accepted-flow traces and parcel dots |
 | `render-markers.js` | `renderMarkers` | Settlement/industry markers and cached actor labels |
 | `input.js` | `input` | Canvas clicks, hover target and keyboard bindings |
 | `hud.js` | `hud` | Side panel, view/item switches, around-list, context actions and feed |
@@ -143,7 +145,7 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 ## 5. Node experiments & probes (`experiments/`, never loaded by pages)
 
 - **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`.
-- **Map-economy checks:** `mape_transfers.test.js`, `mape_wallets.test.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_spread.js`, `mape_transport.js`.
+- **Map-economy checks:** `mape_transfers.test.js`, `mape_parcels.test.js`, `mape_wallets.test.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_spread.js`, `mape_transport.js`.
 - **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison incl. the M.9 lender-character axis with per-bank repaid/circulation tables), `mape_particle_money.test.js` (game-side kernel gates: gold/note conservation, owner identity stability, strategy lending, F1/F3 lifecycle), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`, `probe_tick_profile.js` (per-subsystem exclusive tick times on the gate's live map; `argv[4]='nowallet'` also A/Bs the E.4 wallet passes).
 
 ---
