@@ -13,7 +13,7 @@ const MAPE_WORKFORCE_NOTE = [
 	'Fresh workforce travels to jobs and returns exhausted. Towns gain or lose population gradually with the balance; full towns stop accepting it.'
 ];
 
-const hudEconomy = { radios: [], workforceRadios: [], noteEl: null, workforceNoteEl: null, inspectEl: null, pressureEl: null, primary: null, secondary: null, statsEl: null, jobsiteEl: null };
+const hudEconomy = { radios: [], workforceRadios: [], noteEl: null, workforceNoteEl: null, inspectEl: null, pressureEl: null, primary: null, secondary: null, statsEl: null, jobsiteEl: null, moneyEl: null, creditEl: null };
 
 function hudEconomyInit() {
 	hudEconomy.noteEl = $('ui-engine-note');
@@ -22,6 +22,13 @@ function hudEconomyInit() {
 	hudEconomy.statsEl = $('ui-workforce-stats');
 	hudEconomy.jobsiteEl = $('ui-jobsite');
 	hudEconomy.workforceNoteEl = $('ui-workforce-note');
+	hudEconomy.moneyEl = $('ui-money-ledger');
+	hudEconomy.creditEl = $('ui-money-credit');
+	hudEconomy.creditEl.checked = mapeKernel.creditOn;
+	hudEconomy.creditEl.addEventListener('change', () => {
+		mapeKernel.creditOn = hudEconomy.creditEl.checked;
+		hudUpdateMoney();
+	});
 	hudEconomy.primary = hudLegendRefs('ui-map');
 	hudEconomy.secondary = hudLegendRefs('ui-demand');
 	hudBuildEngine();
@@ -330,6 +337,17 @@ function hudUpdateWorkforce() {
 	}
 	text += '\nMoney ' + Math.round(mapeMoneyTotal()) + ' · in transit ' + mapeMoneyTransit().toFixed(1) + ' · minting ' + mapeMoney.mintRate.toFixed(2) + '/s';
 	el.textContent = text;
+}
+
+// The money panel mirrors the active money engine: the particle kernel's stage-aware ledger (⧉ copies
+// it for chat), or the plain gold book when the particle engine is off.
+function hudUpdateMoney() {
+	const el = hudEconomy.moneyEl;
+	if (!el) return;
+	hudEconomy.creditEl.disabled = mape.moneyEngine !== 'particle';
+	hudEconomy.creditEl.checked = mapeKernel.creditOn;
+	el.textContent = mape.moneyEngine === 'particle' ? mapeKernelLedger()
+		: 'gold engine · total ' + mapeMoneyTotal().toFixed(1);
 }
 
 function hudForestReadout(idx) {
