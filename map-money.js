@@ -10,8 +10,8 @@ const MAPE_PRICE_MIN = 0.2;
 const MAPE_PRICE_MAX = 4;
 const MAPE_VIEW_MONEY_MAX = 4000;
 
-// `external` holds engine-owned gold outside per-cell books (bank reserves, owner accounts, custody)
-// so mapeMoneyTotal and mapeMoneyResidual cover every gram exactly once.
+// `external` holds engine-owned gold outside per-cell books (bank reserves, owner accounts, custody);
+// with carried worker wallets mapeMoneyTotal and mapeMoneyResidual cover every gram exactly once.
 const mapeMoney = {
 	price: null,
 	priceView: null,
@@ -111,7 +111,7 @@ function mapeMoneyTotal() {
 	const n = world.n;
 	let sum = mapeMoney.external;
 	for (let i = 0; i < n; i++) sum += money[i] + pay[i] + pay[n + i];
-	return sum;
+	return sum + mapeWalletTotal(0);
 }
 
 function mapeMoneyTransit() {
