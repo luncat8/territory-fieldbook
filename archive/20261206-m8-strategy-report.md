@@ -43,9 +43,11 @@ scene (the selective-consent 86% suspension control is a different axis).
 
 1. **Repaid-loan outcomes: `cautious` best, `bold` worst — but only relatively.** Cleared counts are
    nearly equal (all three clear ~1.7 of ~4 single-issuer loans; the horizon is 1.3 loan terms), so the
-   separating metric is failure exposure: bold defaults ~30% more often in gold-rich scenes (1.3 vs 1.0)
-   and ~2× more often inside pairs (0.7 vs 0.3, while cautious clears half its loans against bold's
-   third). High rate + short cover reproduces the plan's intent: fewer, safer loans.
+   separating metric is failure exposure: bold defaults ~30% more often in gold-rich single-issuer
+   scenes (1.3 vs 1.0). Correction (2026-12-06): the pair tables cannot separate characters at all —
+   per-bank outcomes follow the bank *slot*, not the character. Every first-listed bank shows 2.0
+   loans / 0.7 defaults and every second bank 0.3, including `steady` (0.7) in the `steady+cautious`
+   pair. Only the single-issuer scenes are a per-character read.
 2. **Circulation outcomes: `bold` > `steady` > `cautious`, monotonic in cover.** Bold keeps ~40% more
    paper circulating than cautious (1.77 vs 1.24 g) in single-issuer scenes. Low rate + long cover makes
    notes that actually move; tight cover makes notes that come home.
@@ -57,18 +59,26 @@ scene (the selective-consent 86% suspension control is a different axis).
    5–7× less goods, zero births, 3.7 firm closures and the worst inequality (Gini 0.79). Tight credit in
    a moneyless world is not "safe", it is absent credit.
 
-## Decision produced by the axis (for confirmation)
+## Decision (confirmed 2026-12-06, with the stage correction)
 
-- **Gold-rich mature economy:** `cautious` dominates on repaid-loan quality with no real-economy cost;
-  `steady` is the neutral baseline; `bold` buys circulation breadth and pays for it in defaults. There
-  is no reason to ship `bold` as the only bank in a gold economy.
-- **Bootstrap / low-gold scenes:** `bold` is the only character that bootstraps cleanly; this is the
-  plan's "credit fixes scarcity" result in character form.
-- **Two-issuer default:** keep distinct strategies (M.9). A `bold`+`cautious` pair is the informative
-  combination: the bold side drives paper circulation and early takeoff, the cautious side demonstrates
-  the high-repayment book — and their contrast is exactly what the comparison wants to observe.
-- Proposed game defaults (`map-money-particle.js`): single issuer `steady` (current), issuers = 2 →
-  `bold` + `cautious`.
+The axis conclusion is amended: **bootstrap and similar scarce-money conditions are a separate stage
+with separate bank behavior, and banks are not judged on that stage the same as in the working economy.**
+
+- **Working economy (the judging stage):** `cautious` dominates repaid-loan quality with no real-economy
+  cost; `steady` is the neutral baseline; `bold` buys circulation breadth and pays for it in defaults.
+  Characters are chosen and judged here only.
+- **Bootstrap / scarce-money stage (behavior, not judgment):** the 0 g table above does not rank
+  characters — it shows the *stage* needs expansion lending. Tight cover in a moneyless world is absent
+  credit. Under the confirmed stage rule every bank lends at expansion terms (`bold` rate and cover)
+  while outstanding notes dominate circulating gold, and pre-revenue owners borrow against their cost
+  horizon; defaults there are the stage's cost, counted separately (`bootLoans`/`bootCleared`/
+  `bootDefaults`), never held against the assigned character.
+- **Two-issuer default:** `bold` + `cautious` stands, justified by the working-economy contrast
+  (circulation breadth vs repayment quality) — no longer by "bold bootstraps".
+- **Confirmed game defaults (`map-money-particle.js`):** single issuer `steady` (current), issuers = 2 →
+  `bold` + `cautious` (applied by `mapeKernelSetIssuers`); loan-minimum gates ride the live money frame
+  per worker. The full zero-gold game-world bootstrap additionally needs the substrate's unit-relative
+  price frame (the lab's `unitScale()` fallback) — a separate port slice, not part of this decision.
 
 ## Port constants calibrated by this run
 
