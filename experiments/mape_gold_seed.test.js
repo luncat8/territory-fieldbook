@@ -1,5 +1,6 @@
 // owns: independent scenario-gold funding and adaptive main-game gold-price regressions
 // run: node --test experiments/mape_gold_seed.test.js
+// The full-boot test pins mape.moneyEngine = 'gold': it regresses the gold engine's own seeding.
 'use strict';
 
 const test = require('node:test');
@@ -66,7 +67,7 @@ test('main-game ticks conserve the independent scenario seed at half, one and tw
 	const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 	for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
 	for (const amount of [0.5, 1, 2]) {
-		vm.runInContext(`main.setup(20261117); mapeGoldFinishSetup(${amount}); for (let t = 0; t < 100; t++) main.step(SIM_STEP_SEC);`, context);
+		vm.runInContext(`mape.moneyEngine = 'gold'; main.setup(20261117); mapeGoldFinishSetup(${amount}); for (let t = 0; t < 100; t++) main.step(SIM_STEP_SEC);`, context);
 		assert.ok(Math.abs(vm.runInContext('mapeMoneyResidual()', context)) < 1e-7);
 		assert.equal(vm.runInContext('mapeGold.priceGoods.every(p => Number.isFinite(p) && p >= 0)', context), true);
 	}
