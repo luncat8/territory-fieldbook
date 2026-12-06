@@ -49,6 +49,8 @@ function runOne(cfg, seed) {
 	m.reset();
 	m.money.transportPreset = cfg.transport || 'T0';
 	m.goodsPool.depotMode = cfg.depot || 'D1';
+	// Lender characters (plan M.4/M.9): set after reset so both issuers lend at the declared rate/cover.
+	if (cfg.strats) m.setBankStrategies(cfg.strats);
 	if (cfg.closed) {
 		for (let i = 0; i < ECONOMY_SIZE; i++) if (m.actors[i] === ECONOMY_GOLD) m.setActor(i, 0);
 	}
@@ -62,6 +64,8 @@ function runOne(cfg, seed) {
 		if (m.bank.isSuspended() || (b2 && b2.isSuspended())) suspTicks++;
 	}
 	const b2 = m.bankB;
+	const banks = [m.bank];
+	if (b2) banks.push(b2);
 	const goldDrift = Math.abs(m.money.total() - (m.money.initial + m.money.mined));
 	const noteDrift = Math.max(Math.abs(m.currencies.drift(0)), m.currencies.count > 1 ? Math.abs(m.currencies.drift(1)) : 0);
 	if (goldDrift > 1e-8 || noteDrift > 1e-8) {
@@ -97,7 +101,29 @@ function runOne(cfg, seed) {
 		transportRetained: m.money.transport + m.money.noteTransport + (m.currencies.count > 1 ? m.currencies.transport[1] : 0),
 		gini: walletGini(m),
 		goldDrift,
-		noteDrift
+		noteDrift,
+		// Repaid-loan outcomes: fully cleared loans and gold principal retired (F1); circulation: notes
+		// held outside the issuing bank (M.8 strategy axis reads these per character).
+		cleared: m.bank.cleared + (b2 ? b2.cleared : 0),
+		repaid: m.bank.repaid + (b2 ? b2.repaid : 0),
+		writtenOff: m.bank.writtenOff + (b2 ? b2.writtenOff : 0),
+		circ: Array.from({ length: m.currencies.count }, (_, k) => m.currencies.publicNotes(k)).reduce((a, b) => a + b, 0),
+		perBank: banks.map(bank => ({
+			strategy: bank.strategy,
+			loans: bank.loans,
+			cleared: bank.cleared,
+			repaid: bank.repaid,
+			writtenOff: bank.writtenOff,
+			defaults: bank.defaults,
+			refusals: bank.refusals,
+			issued: bank.noteIssued,
+			retired: bank.noteRetired,
+			outstanding: bank.noteLiability,
+			circ: m.currencies.publicNotes(bank.slot),
+			interest: bank.interest,
+			reserve: bank.reserve,
+			suspShare: bank.isSuspended() ? 1 : 0
+		}))
 	};
 }
 
@@ -127,7 +153,18 @@ const CONFIGS = [
 	{ id: 'thin_1_sel', label: '1% res closed · F3 1-iss SEL', gpw: 1, closed: true, credit: true, selective: true, shares: THIN_SHARES },
 	{ id: 'thin_2_sel', label: '1% res closed · F3 2-iss SEL', gpw: 1, closed: true, credit: true, selective: true, issuers: 2, shares: THIN_SHARES },
 	{ id: '2iss_all', label: '1g open · F3 2-iss CONSENT_ALL', gpw: 1, credit: true, issuers: 2 },
-	{ id: '2iss_sel', label: '1g open · F3 2-iss CONSENT_SEL', gpw: 1, credit: true, selective: true, issuers: 2 }
+	{ id: '2iss_sel', label: '1g open · F3 2-iss CONSENT_SEL', gpw: 1, credit: true, selective: true, issuers: 2 },
+	// M.9 lender-character axis: same real economy and funding, one declared character per bank.
+	// Single-issuer scenes isolate the character; pair scenes ship the distinct-by-default rule.
+	{ id: 'strat_bold', label: '1g open · F3 bold only', gpw: 1, credit: true, strats: ['bold', 'steady'] },
+	{ id: 'strat_steady', label: '1g open · F3 steady only', gpw: 1, credit: true, strats: ['steady', 'steady'] },
+	{ id: 'strat_cautious', label: '1g open · F3 cautious only', gpw: 1, credit: true, strats: ['cautious', 'cautious'] },
+	{ id: 'strat_b_s', label: '1g open · F3 2-iss bold+steady', gpw: 1, credit: true, issuers: 2, strats: ['bold', 'steady'] },
+	{ id: 'strat_b_c', label: '1g open · F3 2-iss bold+cautious', gpw: 1, credit: true, issuers: 2, strats: ['bold', 'cautious'] },
+	{ id: 'strat_s_c', label: '1g open · F3 2-iss steady+cautious', gpw: 1, credit: true, issuers: 2, strats: ['steady', 'cautious'] },
+	{ id: '0g_bold', label: '0g closed · F3 bold bootstrap', gpw: 0, closed: true, credit: true, strats: ['bold', 'steady'] },
+	{ id: '0g_steady', label: '0g closed · F3 steady bootstrap', gpw: 0, closed: true, credit: true, strats: ['steady', 'steady'] },
+	{ id: '0g_cautious', label: '0g closed · F3 cautious bootstrap', gpw: 0, closed: true, credit: true, strats: ['cautious', 'cautious'] }
 ];
 
 const filter = process.env.M8_ONLY ? new Set(process.env.M8_ONLY.split(',')) : null;
@@ -136,18 +173,39 @@ const results = {};
 for (const cfg of activeConfigs) {
 	const runs = SEEDS.map(seed => runOne(cfg, seed));
 	const agg = {};
-	for (const k of Object.keys(runs[0])) agg[k] = meanOf(runs, k);
+	for (const k of Object.keys(runs[0])) if (k !== 'perBank') agg[k] = meanOf(runs, k);
 	agg.maxGoldDrift = Math.max(...runs.map(r => r.goldDrift));
 	agg.maxNoteDrift = Math.max(...runs.map(r => r.noteDrift));
+	// Per-character means across seeds: the strategy axis reads each bank's own ledger, not the scene sum.
+	agg.banks = cfg.strats ? cfg.strats.map((strat, slot) => {
+		const row = { strategy: strat };
+		for (const k of Object.keys(runs[0].perBank[slot])) if (k !== 'strategy') row[k] = meanOf(runs.map(r => ({ v: r.perBank[slot][k] })), 'v');
+		return row;
+	}) : null;
 	results[cfg.id] = { cfg, agg };
 }
 
 const f = (v, d = 2) => v.toFixed(d);
 console.log(`# M.8 Controlled Experiment Matrix (seeds=${SEEDS.join(',')}, ticks=${TICKS} = ${(TICKS * ECONOMY_DT).toFixed(0)}s)\n`);
-console.log('| ID | Scenario | Coal | Goods | Eaten | Food | Wood | Labor | Pop(+B/-D) | Found/Cls | Spoil | WrDown | Loans/Def | Notes(Iss/Ret/Pk) | Susp% | Gini | Drift |');
-console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+console.log('| ID | Scenario | Coal | Goods | Eaten | Food | Wood | Labor | Pop(+B/-D) | Found/Cls | Spoil | WrDown | Loans/Def | Cleared/Repaid | Notes(Iss/Ret/Pk) | Circ | Susp% | Gini | Drift |');
+console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
 for (const cfg of activeConfigs) {
 	const a = results[cfg.id].agg;
 	const drift = Math.max(a.maxGoldDrift, a.maxNoteDrift).toExponential(1);
-	console.log(`| \`${cfg.id}\` | ${cfg.label} | ${f(a.coal, 1)} | ${f(a.goods, 1)} | ${f(a.eaten, 1)} | ${f(a.food, 1)} | ${f(a.wood, 1)} | ${f(a.labor, 1)} | ${f(a.pop, 1)}(+${f(a.births, 1)}/-${f(a.deaths, 1)}) | ${f(a.founded, 1)}/${f(a.closed, 1)} | ${f(a.spoiled, 2)} | ${f(a.writtenDown, 2)} | ${f(a.loans, 1)}/${f(a.defaults, 1)} | ${f(a.issued, 1)}/${f(a.retired, 1)}/${f(a.peakNotes, 1)} | ${f(a.suspShare * 100, 1)}% | ${f(a.gini, 2)} | ${drift} |`);
+	console.log(`| \`${cfg.id}\` | ${cfg.label} | ${f(a.coal, 1)} | ${f(a.goods, 1)} | ${f(a.eaten, 1)} | ${f(a.food, 1)} | ${f(a.wood, 1)} | ${f(a.labor, 1)} | ${f(a.pop, 1)}(+${f(a.births, 1)}/-${f(a.deaths, 1)}) | ${f(a.founded, 1)}/${f(a.closed, 1)} | ${f(a.spoiled, 2)} | ${f(a.writtenDown, 2)} | ${f(a.loans, 1)}/${f(a.defaults, 1)} | ${f(a.cleared, 1)}/${f(a.repaid, 1)} | ${f(a.issued, 1)}/${f(a.retired, 1)}/${f(a.peakNotes, 1)} | ${f(a.circ, 2)} | ${f(a.suspShare * 100, 1)}% | ${f(a.gini, 2)} | ${drift} |`);
+}
+
+// Per-bank rows for the lender-character axis: each strategy's own loan book and note circulation.
+const stratConfigs = activeConfigs.filter(c => c.strats);
+if (stratConfigs.length) {
+	console.log(`\n# M.8 lender characters (per bank, mean of ${SEEDS.length} seeds)\n`);
+	console.log('| ID | Slot | Character | Loans | Cleared | Repaid | WrOff | Defaults | Refusals | Notes(Iss/Ret) | Outstanding | Circ | Interest | Reserve | Susp |');
+	console.log('|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+	for (const cfg of stratConfigs) {
+		const a = results[cfg.id].agg;
+		for (let slot = 0; slot < a.banks.length; slot++) {
+			const b = a.banks[slot];
+			console.log(`| \`${cfg.id}\` | ${slot} | ${b.strategy} | ${f(b.loans, 1)} | ${f(b.cleared, 1)} | ${f(b.repaid, 1)} | ${f(b.writtenOff, 1)} | ${f(b.defaults, 1)} | ${f(b.refusals, 1)} | ${f(b.issued, 1)}/${f(b.retired, 1)} | ${f(b.outstanding, 2)} | ${f(b.circ, 2)} | ${f(b.interest, 2)} | ${f(b.reserve, 2)} | ${f(b.suspShare * 100, 0)}% |`);
+		}
+	}
 }
