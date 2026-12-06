@@ -1,12 +1,11 @@
 // owns: money — the shared money interface the whole game reads and the active engine writes.
 // edit for: the money container, price slot layout, and the read/access helpers.
 //
-// The default money economy is map-money-gold.js (the price-model-b gold engine). This file keeps
-// only what every consumer needs: the mapeMoney container, its allocation/reset, the price-slot
-// constants, and the accessors the HUD, trade, industry and render call. The old minted-money
-// engine is separated and preserved in archive/map-money-legacy.js; its step/mint/bill/settle body
-// is no longer loaded, so it does not cost context. mapeMoneyStep is a no-op stub — select the
-// gold engine (mape.moneyEngine = 'gold', the default) to drive the economy.
+// This file keeps only what every consumer needs: the mapeMoney container, its allocation/reset,
+// the price-slot constants, and the accessors the HUD, trade, industry and render call. Engines
+// own their steps: map-money-gold.js is the cell gold substrate, map-money-particle.js the kernel
+// port riding it (mape.moneyEngine 'particle', the default). The old minted-money engine is
+// separated and preserved in archive/map-money-legacy.js; mapeMoneyStep is a no-op stub.
 
 const MAPE_PAY = { BUY: 0, WAGE: 1 };
 const MAPE_PRICE_SLOTS = 6;
@@ -17,8 +16,10 @@ const MAPE_PRICE_MIN = 0.2;
 const MAPE_PRICE_MAX = 4;
 const MAPE_VIEW_MONEY_MAX = 4000;
 
-// Shared money container. The active engine (gold) writes price/buy/hire/view/pay/money; the HUD,
-// trade and render read them. These fields are the contract between the engine and the world.
+// Shared money container. The active engine (gold, or the particle kernel riding it) writes
+// price/buy/hire/view/pay/money; the HUD, trade and render read them. These fields are the contract
+// between the engine and the world. `external` holds engine-owned gold outside the per-cell books
+// (bank reserves, owner accounts, custody) so the residual identity covers every bucket exactly once.
 const mapeMoney = {
 	price: null,
 	priceView: null,
@@ -29,6 +30,7 @@ const mapeMoney = {
 	hire: null,
 	view: null,
 	pullView: null,
+	external: 0,
 	initial: 0,
 	minted: 0,
 	worn: 0,
@@ -56,6 +58,7 @@ function mapeMoneyReset() {
 	for (const field of ['price', 'pay', 'earn', 'earnAcc', 'view', 'pullView']) mapeMoney[field].fill(0);
 	mapeMoney.buy.fill(1);
 	mapeMoney.hire.fill(1);
+	mapeMoney.external = 0;
 	mapeMoney.initial = mapeMoney.minted = mapeMoney.worn = mapeMoney.playerIn = mapeMoney.playerOut = mapeMoney.mintRate = 0;
 }
 
@@ -91,18 +94,20 @@ function mapeMoneyEarn(site, r, units) {
 	mapeMoney.earnAcc[MAPE_PAY.BUY * world.n + site] += units * mapeMoney.price[r * world.n + site];
 }
 
-// Cash crossing the map edge to the player's party: trade is the only external money flow.
+// Cash crossing the map edge to the player's party: trade is the only external money flow. The
+// active cell engine settles it against its own books; the legacy stub keeps the display delta.
 function mapeMoneyPlayer(idx, delta) {
-	mape.money[idx] += delta;
 	if (delta > 0) mapeMoney.playerIn += delta;
 	else mapeMoney.playerOut -= delta;
+	if (mape.moneyEngine === 'gold' || mape.moneyEngine === 'particle') mapeGoldPlayer(idx, delta);
+	else mape.money[idx] += delta;
 }
 
 function mapeMoneyTotal() {
 	const money = mape.money;
 	const pay = mapeMoney.pay;
 	const n = world.n;
-	let sum = 0;
+	let sum = mapeMoney.external;
 	for (let i = 0; i < n; i++) sum += money[i] + pay[i] + pay[n + i];
 	return sum;
 }
