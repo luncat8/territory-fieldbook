@@ -418,7 +418,7 @@ slot the HUD reads is non-zero after a few ticks.
 
 ## companion worker-gold fields, appeal scaling and dominated-town hold release
 
-Three traps surfaced when giving cell-based workforce real carried money in `prototype/cell-diffusion-B2/`:
+Five traps surfaced when giving cell-based workforce real carried money in `prototype/cell-diffusion-B2/` and the game's diffusion workers:
 
 - **Never attach resident savings to idle commuting `labor` leaving a town.** Fresh `labor` fills a
   standing neighborhood buffer even when no firm pulls it; bleeding a per-tick share of
@@ -437,6 +437,16 @@ Three traps surfaced when giving cell-based workforce real carried money in `pro
   town a small `BASE_SHELTER` appeal lets lonely mining towns bring workers home, but a unconditional
   buyer hold on `ECONOMY_TOWN` would trap shed migrants on a struggling town's own cell. Hold
   `depleted` only at local `priceHome` maxima (`!hasHigherNeighbor(priceHome, i)`).
+- **Wallet crossings outside the money step must update the money views at once.** In the game,
+  `mapeFluidStep` banks rested wallets into `workerPurse` and remits swept wallets into the wage
+  coin before `mapeParticleStep` refreshes `mape.money`/`mapeMoney.pay`. Unless each crossing also
+  writes the view (as `mapeGoldPlayer` does), the ledger residual drifts to ~1e-8 within minutes
+  while the substrate total stays exact. Advect wallets with the kernel's accepted per-edge moves
+  (`mapePushMoved`), not a re-derived flux, or capped moves leave money behind its workers.
+- **Carried money lowers town tax and lifts goods bids.** With companion wallets ~40-65 g rides in
+  depleted workers still walking home or queued for rest; that gold is untaxable until it banks, so town
+  taxes fall ~15% and goods price peaks rise against the purse-only baseline. Read it as float,
+  not leakage: the totals include wallets.
 
 ## occupancy-balanced worker pools, proportional shift settlement and town rent pressure
 
