@@ -168,6 +168,7 @@ const result = run(`
 	const moneyBefore = mape.money[settle];
 	const ironBefore = mape.goods[MAPE_RES.IRON * world.n + settle];
 	actionsSellAll();
+	main.step(SIM_STEP_SEC);
 	const fundsAfter = party.funds;
 	const moneyAfter = mape.money[settle];
 	const ironAfter = mape.goods[MAPE_RES.IRON * world.n + settle];
