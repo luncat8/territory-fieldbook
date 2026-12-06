@@ -234,6 +234,7 @@ function renderEconomyOverlays(ctx, view) {
 	if (view === VIEW.DEMAND && render.showContours && item <= MAPE_RES.CO2) renderDemandContours(ctx);
 	if (render.showGrid) ctx.drawImage(renderEconomy.grid, 0, 0);
 	if (view === VIEW.AMOUNT && renderHasFlowItem(mape.viewItem)) renderGoodsFlow(ctx);
+	if (view === VIEW.AMOUNT && renderHasParcels(mape.viewItem)) renderParcelDots(ctx);
 }
 
 function renderDemandContours(ctx) {
@@ -307,6 +308,28 @@ function renderFlowBand(ctx, time, min, max, bright) {
 	}
 	ctx.lineWidth = bright ? 1.75 : 1.25;
 	ctx.strokeStyle = bright ? RENDER_FLOW_BRIGHT[render.fieldStyle] : RENDER_FLOW_SOFT[render.fieldStyle];
+	ctx.stroke();
+}
+
+function renderHasParcels(item) {
+	return render.showFlow && mape.itemFlow === 'particles' && item < MAPE_RES.CO2;
+}
+
+// One dot per load in transit or resting; area follows the amount carried.
+function renderParcelDots(ctx) {
+	const P = mapeParcels, r = mape.viewItem, cell = CELL_PX;
+	ctx.beginPath();
+	for (let p = 0; p < P.count; p++) {
+		if (P.res[p] !== r) continue;
+		const radius = cell * Math.min(0.45, 0.1 + 0.12 * Math.sqrt(P.amount[p]));
+		const cx = P.x[p] * cell, cy = P.y[p] * cell;
+		ctx.moveTo(cx + radius, cy);
+		ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+	}
+	ctx.fillStyle = RENDER_FLOW_BRIGHT[render.fieldStyle];
+	ctx.fill();
+	ctx.lineWidth = 1;
+	ctx.strokeStyle = RENDER_FLOW_SOFT[render.fieldStyle];
 	ctx.stroke();
 }
 
