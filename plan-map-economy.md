@@ -1,5 +1,10 @@
 # Map-economy engine prototype plan — 4.1b
 
+> Superseded 2026-12-06: the selectable engines (Diffusion / A · Catchment / B · Queue / Sites)
+> and the Residents/Fluid workforce selector are replaced by the three transfer selectors of
+> `plan-transfer-engines.md`. The diffusion field machinery in this plan remains the default
+> substrate for price, items and workers.
+
 Scope: the cell-based engines described here use aggregate population fields. They do not define the
 particle engine's worker lifecycle. For `prototype/particle-transfer-b2/` and its game-port design,
 `plan-particle-transfer.md` is authoritative: towns never spawn/despawn/teleport workers; workers split

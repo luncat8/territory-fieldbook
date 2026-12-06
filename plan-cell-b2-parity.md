@@ -78,6 +78,11 @@ Per `draft/workers-food.md` and `draft/particle_transfer_model.md`, features req
 
 ## Relationship to main-game `map-money-gold.js`
 
+(2026-12-06: the game-side port is now owned by `plan-transfer-engines.md` — the two money
+engines become one shared kernel under the three transfer selectors, with wallet transport
+following the workers selector. The `'cell-b2'`/`'particle'` engine split below is superseded;
+the C.1–C.4 rule parity it describes is delivered.)
+
 `map-money-gold.js` in the main game is an earlier B1 port (`price-model-b`). Do **not** maintain three diverging money implementations at once:
 1. Validate Stages `C.1–C.3` (and optional `C.4`) in `prototype/cell-diffusion-B2/` first, verifying that continuous visual dynamics stay crisp.
 2. When porting to the main game, keep `mapeMoney` (`map-money.js`) as the single game interface so both `'cell-b2'` (upgraded `map-money-gold.js`) and `'particle'` (`map-money-particle.js`) share the same owner/bank accounting kernel and differ only in transport substrate.
