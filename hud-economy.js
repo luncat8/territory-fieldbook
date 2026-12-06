@@ -3,7 +3,7 @@
 
 const HUD_TRANSFER = [
 	['priceFlow', 'price transfer', 'Stock pushes down signed demand at its cell. Diffusion spreads the signal across land; Road graph discounts buyer prices by terrain travel cost (water blocks routes).'],
-	['itemFlow', 'items transfer', 'Items flow cell to cell up the price gradient.'],
+	['itemFlow', 'items transfer', 'Items climb the price gradient. Diffusion spreads stock cell to cell; Particles carry loads from depots to buyers, who pay on delivery.'],
 	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted. Density fields cannot keep individual identity.']
 ];
 const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', road: 'Road graph', particles: 'Particles' };
@@ -261,10 +261,17 @@ function hudUpdateInspect() {
 	text += hudMoneyReadout(idx);
 	const lock = mapeDepositState(x, y);
 	if (lock >= 0) text += '\nDeposit ' + hudMineText(lock, idx);
-	if (renderHasAmount() && renderHasFlowItem(mape.viewItem)) {
+	if (renderHasAmount() && renderHasParcels(mape.viewItem)) text += '\nLoads here ' + hudParcelLoad(mape.viewItem, idx).toFixed(2);
+	else if (renderHasAmount() && renderHasFlowItem(mape.viewItem)) {
 		text += '\nNet flow ' + hudFlowRate(mape.viewItem * n + idx).toFixed(2) + '/s';
 	}
 	hudEconomy.inspectEl.textContent = text;
+}
+
+function hudParcelLoad(r, idx) {
+	let sum = 0;
+	for (let p = 0; p < mapeParcels.count; p++) if (mapeParcels.res[p] === r && mapeParcelCell(p) === idx) sum += mapeParcels.amount[p];
+	return sum;
 }
 
 function hudMoneyReadout(idx) {
