@@ -8,6 +8,7 @@ const HUD_COPY_PANELS = [
 	['ui-copy-inspect', 'inspector', ['ui-inspect']],
 	['ui-copy-site', 'selected site', ['ui-jobsite']],
 	['ui-copy-workforce', 'workforce', ['ui-workforce-stats']],
+	['ui-copy-money', 'money ledger', ['ui-money-ledger']],
 	['ui-copy-party', 'party', ['ui-stats', 'ui-skills', 'ui-members', 'ui-site', 'ui-victory']],
 	['ui-copy-around', 'around', ['ui-nearby']],
 	['ui-copy-log', 'events', null]
