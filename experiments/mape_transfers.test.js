@@ -26,7 +26,7 @@ test('three independent selectors expose only implemented transfers', () => {
 	assert.equal(Object.hasOwn(mape, 'moneyEngine'), false);
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow']) {
 		assert.equal(mape[selector], 'diffusion');
-		assert.deepEqual(MAPE_TRANSFER_MODES[selector], selector === 'priceFlow' ? ['diffusion', 'road'] : ['diffusion']);
+		assert.deepEqual(MAPE_TRANSFER_MODES[selector], { priceFlow: ['diffusion', 'road'], itemFlow: ['diffusion', 'particles'], workerFlow: ['diffusion'] }[selector]);
 		assert.equal(mapeTransferAvailable(selector, 'diffusion'), true);
 	}
 });
@@ -35,7 +35,7 @@ test('unavailable, repeated and invalid picks are exact no-ops, including inheri
 	const before = snapshot();
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow', 'engine', 'moneyEngine', '__proto__', 'toString']) {
 		for (const mode of ['diffusion', 'road', 'particles', 'residents', 'catchment', 'queue', null, undefined, 0, 99]) {
-			if (selector === 'priceFlow' && mode === 'road') continue;
+			if ((selector === 'priceFlow' && mode === 'road') || (selector === 'itemFlow' && mode === 'particles')) continue;
 			assert.equal(mapeSetTransfer(selector, mode), false);
 			assert.equal(snapshot(), before);
 		}
