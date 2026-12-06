@@ -674,3 +674,24 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
   so a run measures the character and not an entangled policy bundle.
 - Size a founder's first loan from the bank's own cover (`shift / bank.terms().cover`), not a global constant —
   a tight-cover character would otherwise fail to finance one shift and block founding, confounding the test.
+
+## Economy stages: bank behavior and judgment are stage-scoped (plan M.9)
+
+- Judging banks across economy stages mixes regimes: a 0 g bootstrap measures whether credit starts the real
+  economy, a working economy measures book quality. Split each bank's loans/cleared/defaults per stage at the
+  source (`bootLoans`/`bootCleared`/`bootDefaults`), or reports conclude "bold is the only bank that works"
+  from what is really "tight credit is absent credit".
+- Two-issuer comparison scenes cannot separate lender characters: per-bank outcomes follow the bank slot (its
+  owner mix), not the character — `steady` defaulted exactly like `bold` when it sat in slot A. Only
+  single-character scenes rank characters; pair scenes test issuer interaction.
+- Pin each loan's interest rate (and stage flag) at origination. Reading the live strategy rate in service
+  turns a stage flip or a mid-run strategy swap into a retroactive contract change (plan M.8: new rates affect
+  new loans only).
+- A periodic convertibility sweep manufactures redemption demand the lab never had — the lab redeems on holder
+  demand only, so a 0 g reserve bank is never suspended by a sweep there. Cap a sweep at the reserve, or a
+  zero-gold credit bootstrap suspends permanently on its first window.
+- A money-frame-relative unit (`monetized gold / workers`, lab `unitScale()` falling back to 1 at zero) must
+  gate nominal loan minima: a fixed `KERNEL_LOAN_MIN = 1.6` is 32× the whole per-worker frame at 0.05 g/worker
+  and strands every borrower. The same frame cannot rescue absolute price fields: the game substrate starts
+  prices at 0 and derives bids from purses, so an exact-0 g scene has no cost to borrow against until the
+  substrate gains the lab's unit-relative price frame.
