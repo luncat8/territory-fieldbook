@@ -320,9 +320,11 @@ function mapeGoldUpdateFields(withAsks) {
 	}
 }
 
+// Particle items pay at admission (map-money-sales.js), so only wages are billed here then.
 function mapeGoldBill(dt) {
 	const size = world.size;
-	const settleCount = mape.settleCount, settleCells = mape.settleCells;
+	const items = mape.itemFlow === 'diffusion';
+	const settleCount = items ? mape.settleCount : 0, settleCells = mape.settleCells;
 	for (let k = 0; k < settleCount; k++) {
 		const i = settleCells[k];
 		const coal = mape.usedCoal[i] * mapeGold.priceCoal[i];
@@ -333,7 +335,7 @@ function mapeGoldBill(dt) {
 	for (let f = 0; f < mape.factoryCount; f++) {
 		if (mape.factoryState[f] === MAPE_FACTORY_STATE.GONE) continue;
 		const i = mape.factoryY[f] * size + mape.factoryX[f];
-		const coal = mape.factoryCoal[f] * dt * mapeGold.priceCoal[i];
+		const coal = items ? mape.factoryCoal[f] * dt * mapeGold.priceCoal[i] : 0;
 		if (coal > 0) mapeGold.owed[GOLD_PAY_COAL][i] += coal;
 		const wage = mapeWorkPresent(i) * mapeGold.priceLabor[i] * dt;
 		if (wage > 0) mapeGold.owed[GOLD_PAY_WAGE][i] += wage;
