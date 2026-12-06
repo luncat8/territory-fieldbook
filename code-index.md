@@ -36,8 +36,9 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-market-flow.js` | `mapeMarketFlow` | Walkable market stencil, catchment reach and joint intake admission |
 | `map-market-demand.js` | `mapeMarket*` | Bounded A/B pull, stock feedback and household uptake |
 | `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
-| `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout and read/access helpers (legacy minted engine in `archive/map-money-legacy.js`) |
+| `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, read/access helpers and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |
 | `map-money-gold.js` | `mapeGold` | Cell gold money engine (`price-model-b` port): conserved gold, bids, price diffusion, wages, taxes and payment flow |
+| `map-money-particle.js` | `mapeKernel` | Particle money engine (M.10 Phase B kernel port, the `mape.moneyEngine = 'particle'` default): owner/facility registry with shared cash and bounded budgets, strategy banks (`bold`/`steady`/`cautious`) with F1 gold and F3 credit-note lending, note settlement over the gold flow fields, redemption queues, gold/note conservation ledgers (`mapeKernelLedger`) |
 | `map-fluid.js` | `mapeFluid*` | Optional fluid workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
 | `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
 | `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
@@ -142,7 +143,7 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 
 - **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`.
 - **Map-economy checks:** `mape_compare.js`, `mape_sites.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_gold_seed.test.js`, `mape_spread.js`, `mape_transport.js`.
-- **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`.
+- **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison incl. the M.9 lender-character axis with per-bank repaid/circulation tables), `mape_particle_money.test.js` (game-side kernel gates: gold/note conservation, owner identity stability, strategy lending, F1/F3 lifecycle), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`.
 
 ---
 
