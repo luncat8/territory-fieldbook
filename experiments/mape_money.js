@@ -52,7 +52,7 @@ function moneySample() {
 	// The particle kernel sweeps site purses into owner accounts, so site wealth sits with the owners.
 	let ownerCash = 0;
 	for (let o = 1; o < mapeKernel.count; o++) ownerCash += mapeKernel.ownerCash[o];
-	return { towns, townCash, siteCash, ownerCash, broke, lo, hi, buyPay, wagePay, total: mapeMoneyTotal(), transit: mapeMoneyTransit(),
+	return { towns, townCash, siteCash, ownerCash, broke, lo, hi, buyPay, wagePay, carried: mapeWalletTotal(0), walletPaid: mapeWallet.paid, total: mapeMoneyTotal(), transit: mapeMoneyTransit(),
 		residual: mapeMoneyResidual(), pop: mape.totalPop };
 }
 `);
@@ -61,7 +61,7 @@ function line(t, s) {
 	console.log('t=' + t + ' money=' + s.total.toFixed(0) + ' town_cash=' + s.townCash.toFixed(0) +
 		' site_cash=' + (s.siteCash + s.ownerCash).toFixed(0) + ' transit=' + s.transit.toFixed(1) + ' short_purse_towns=' + s.broke + '/' + s.towns +
 		' goods_price_lo=' + s.lo.toFixed(2) + ' goods_price_hi=' + s.hi.toFixed(2) +
-		' buy_pay=' + s.buyPay.toFixed(2) + ' wage_pay=' + s.wagePay.toFixed(2) +
+		' buy_pay=' + s.buyPay.toFixed(2) + ' wage_pay=' + s.wagePay.toFixed(2) + ' carried=' + s.carried.toFixed(2) +
 		' pop=' + s.pop.toFixed(0) + ' residual=' + s.residual.toExponential(1));
 }
 
@@ -75,7 +75,8 @@ for (let t = 60; t <= 180; t += 60) {
 	line(t, last);
 	if (t === 120) residual120 = Math.abs(last.residual);
 	sawBuy = sawBuy || last.buyPay > 0;
-	sawWage = sawWage || last.wagePay > 0;
+	// Diffusion workers take pay into carried wallets on site; only crewless wages ride the coin stream.
+	sawWage = sawWage || last.wagePay > 0 || last.walletPaid > 0;
 	worstResidual = Math.max(worstResidual, Math.abs(last.residual));
 }
 check('boot_ledger_conserved', Math.abs(start.residual) <= 1e-9);
