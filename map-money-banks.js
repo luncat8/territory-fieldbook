@@ -399,6 +399,27 @@ function mapeKernelRedeemPass() {
 	}
 }
 
+function mapeKernelCreditResidentNotes(k, cell, notes) {
+	mapeKernel.workerNotes[k][cell] += notes;
+}
+
+function mapeKernelRemitNoteWage(k, cell, notes) {
+	mapeKernel.noteCoin[k][GOLD_PAY_WAGE][cell] += notes;
+	mapeKernel.noteTransit[k * 3 + GOLD_PAY_WAGE] += notes;
+}
+
+// Note wages join the crew's carried wallets before transport, mirroring mapeGoldPayCrew. The transit
+// tally is left high on purpose: it is recounted after transport, and an undercount would idle channels.
+function mapeKernelPayNoteCrews(k) {
+	if (!mapeWalletOn()) return;
+	const actors = mapeGold.actors, list = mapeGold.actorCells, count = mapeGold.actorCount;
+	const wages = mapeKernel.noteCoin[k][GOLD_PAY_WAGE];
+	for (let idx = 0; idx < count; idx++) {
+		const i = list[idx], a = actors[i];
+		if ((a === 1 || a === 2) && mapeWalletDeliver(i, 1 + k, wages[i])) wages[i] = 0;
+	}
+}
+
 function mapeKernelReceiveNotes(k) {
 	const eps = mapeKernelEps(), actors = mapeGold.actors, list = mapeGold.actorCells, count = mapeGold.actorCount;
 	const coins = mapeKernel.noteCoin[k];
@@ -468,6 +489,7 @@ function mapeKernelSettleNotes(rateScale = 1) {
 		}
 	}
 	for (let k = 0; k < slots; k++) {
+		mapeKernelPayNoteCrews(k);
 		if (rateScale > 0) {
 			for (let s = 0; s < 3; s++) {
 				if (mapeKernel.noteTransit[k * 3 + s] > eps && mapeGold.askMax[s] > 0) {
@@ -494,7 +516,7 @@ function mapeKernelNoteDrift(k = 0) {
 		held -= mapeKernel.townNotes[k][i] + mapeKernel.workerNotes[k][i];
 		held -= mapeKernel.noteCoin[k][0][i] + mapeKernel.noteCoin[k][1][i] + mapeKernel.noteCoin[k][2][i];
 	}
-	return held;
+	return held - mapeWalletTotal(1 + k);
 }
 
 if (typeof module !== 'undefined') {
@@ -510,6 +532,7 @@ if (typeof module !== 'undefined') {
 		mapeKernelTownPurseNotes, mapeKernelOwnerNotesAt, mapeKernelCollectNoteTax,
 		mapeKernelSetStrategies, mapeKernelFoldBankB, mapeKernelSetIssuers,
 		mapeKernelBankRequest, mapeKernelBankService, mapeKernelRedeem, mapeKernelDrainQueue,
-		mapeKernelRedeemPass, mapeKernelSettleNotes, mapeKernelNoteDrift
+		mapeKernelRedeemPass, mapeKernelSettleNotes, mapeKernelNoteDrift,
+		mapeKernelCreditResidentNotes, mapeKernelRemitNoteWage
 	};
 }
