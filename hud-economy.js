@@ -257,6 +257,8 @@ function hudUpdateInspect() {
 	if (mape.workerFlow === 'diffusion') {
 		text += '\nfresh ' + mape.wfFresh[idx].toFixed(1) + ' · depleted ' + mape.wfDepleted[idx].toFixed(1) + ' · carried ' + mapeWalletAt(idx).toFixed(2);
 		if (mapeIsSettlement(idx)) text += '\nSettlement room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
+	} else {
+		text += '\nwalkers ' + mape.wfFresh[idx].toFixed(0) + ' fresh · ' + mape.wfDepleted[idx].toFixed(0) + ' tired · carried ' + hudWorkersCarriedAt(idx).toFixed(2) + ' g';
 	}
 	text += hudMoneyReadout(idx);
 	const lock = mapeDepositState(x, y);
@@ -271,6 +273,15 @@ function hudUpdateInspect() {
 function hudParcelLoad(r, idx) {
 	let sum = 0;
 	for (let p = 0; p < mapeParcels.count; p++) if (mapeParcels.res[p] === r && mapeParcelCell(p) === idx) sum += mapeParcels.amount[p];
+	return sum;
+}
+
+function hudWorkersCarriedAt(idx) {
+	const P = mapeWorkers;
+	let sum = 0;
+	for (let w = 0; w < P.count; w++) {
+		if (P.cell[w] === idx) sum += P.gold[w];
+	}
 	return sum;
 }
 
@@ -387,9 +398,52 @@ function hudUpdateWorkforce() {
 	if (mape.workerFlow === 'diffusion') {
 		text += '\nfresh ' + t.fresh.toFixed(1) + ' · depleted ' + t.depleted.toFixed(1);
 		text += '\nrested ' + mape.fluidRested.toFixed(1) + ' · spawned ' + mape.fluidSpawned;
+	} else {
+		text += hudWorkerPanel();
 	}
 	text += '\nMoney ' + Math.round(mapeMoneyTotal()) + ' · in transit ' + mapeMoneyTransit().toFixed(1) + ' · minting ' + mapeMoney.mintRate.toFixed(2) + '/s';
 	el.textContent = text;
+}
+
+// Identity panels: walkers carry their own lives here — one dot per wallet bucket, the watched
+// worker's diary underneath. Density fields (diffusion mode) cannot keep individual identity.
+function hudWorkerPanel() {
+	const P = mapeWorkers;
+	let text = '\nwalkers ' + Math.round(mapeWorkersTotal()) + ' · births ' + P.births + ' · deaths ' + P.deaths +
+		' · hamlets ' + mapeFounding.founded + ' · bag ' + P.statBag.toFixed(1) + ' items';
+	let wealth = '';
+	for (let b = 0; b < WORKER_STAT_BUCKETS; b++) {
+		if (!P.statBuckets[b]) continue;
+		wealth += (wealth ? ' · ' : '') + (b * 0.25).toFixed(2) + 'u ' + '•'.repeat(Math.min(P.statBuckets[b], 24));
+	}
+	if (wealth) text += '\nwealth ' + wealth;
+	if (P.statCount) text += '\nmean wallet ' + P.statMean.toFixed(2) + ' g · richest ' + hudWorkerTop();
+	return text + hudWorkerWatch();
+}
+
+function hudWorkerTop() {
+	const P = mapeWorkers;
+	let text = '';
+	for (let k = 0; k < WORKER_STAT_TOP; k++) {
+		if (P.statTop[k * 2] <= 0) continue;
+		text += (text ? ', ' : '') + '#' + P.statTop[k * 2 + 1] + ' ' + P.statTop[k * 2].toFixed(1) + 'g';
+	}
+	return text || '—';
+}
+
+function hudWorkerWatch() {
+	const P = mapeWorkers;
+	let text = '';
+	if (P.watchedId >= 0) {
+		const w = mapeWorkersIndexOfId(P.watchedId);
+		text = w >= 0
+			? '\nwatching #' + P.id[w] + ' · ' + WORKER_STATE_NAME[P.state[w]] + ' · gold ' + P.gold[w].toFixed(2) +
+				' · bag ' + P.food[w].toFixed(1) + '/' + MAPE_WORKER_BAG + ' · needs ' + P.needs[w].toFixed(2) +
+				' · hunger ' + Math.round(P.hunger[w]) + 's · home ' + mapeWorkersPlace(P.home[w])
+			: '\nwatched worker is gone';
+	}
+	for (const line of P.diary) text += '\n  ' + line;
+	return text;
 }
 
 // Money panel shows the shared kernel's stage-aware ledger (⧉ copies it for chat).
