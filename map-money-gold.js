@@ -544,6 +544,19 @@ function mapeGoldWriteInterface() {
 	}
 }
 
+// Player trade crosses the map edge against the town purse first, then workforce wallets, so the
+// traded gold leaves the conserved books exactly once (mapeMoneyPlayer books the crossing itself).
+function mapeGoldPlayer(idx, delta) {
+	if (delta >= 0) {
+		mapeGold.purse[idx] += delta;
+		return;
+	}
+	const want = -delta;
+	const fromTown = Math.min(mapeGold.purse[idx], want);
+	mapeGold.purse[idx] -= fromTown;
+	mapeGold.workerPurse[idx] -= Math.min(mapeGold.workerPurse[idx], want - fromTown);
+}
+
 function mapeGoldTotal() {
 	let sum = 0;
 	const n = world.n;
