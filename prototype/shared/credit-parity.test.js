@@ -40,10 +40,6 @@ function engine(lab) {
 
 function run(eng, code) { return vm.runInContext(code, eng.context); }
 
-// Lab key -> safe object property (the literal 'cell-diffusion-B2' must be indexed with brackets,
-// never dot notation, or it parses as subtraction).
-function sig(eng, lab) { return eng[lab]; }
-
 // Per-lab bare-world prep (cell clears Eulerian stocks; particle resets the population pool).
 // Used before scenario construction so firm/town placement and the monetary ledgers start clean.
 function prepSnippet(lab) {
@@ -130,7 +126,6 @@ function consentGate(eng, lab, selective, rich) {
 			${prepSnippet(lab)}
 			m.creditOn = true;
 			m.currencies.setConsentMode(${selective ? 'CONSENT_SELECTIVE' : 'CONSENT_ALL'});
-			m.currencies.charter('Bank A');
 			const town = economyIndex(20, 20);
 			m.setActor(town, ECONOMY_TOWN);
 			m.currencies.stampTown(town);

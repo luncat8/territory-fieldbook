@@ -78,3 +78,18 @@
 - Next: interbank redemption of bank-held foreign notes (separate decision); then port the validated monetary
   kernel (`owners`, `currencies`, `banks`, `gold`, owner/bank accounting) to `map-money-*` per M.10 if the
   prototype-to-game boundary is taken up.
+
+## 2026-12-05 — C.4 parity test review fixes
+- Changed: `prototype/shared/credit-parity.test.js` fix — removed dead `sig()` helper (no callers anywhere);
+  removed duplicate `m.currencies.charter('Bank A')` in `consentGate` (`money.reset()` already charters one,
+  so the extra call created a second identical issuer: count 1→2, both named 'Bank A').
+- Why it mattered: with count 2, particle's `townAccepts` activates the west/east selective-consent split
+  (ECONOMY_WIDTH=48 → column 24) that cell lacks — the gate matrix matched only because town (20,20) sits
+  west of the split. Both labs now run a single-issuer gate, as the test intends.
+- Validation: `node --check` clean; `credit-parity` 6/6; `prototype/shared/*.test.js` 14/14; cell
+  `credit.test.js` 9/9 after the same charter fix. No lab source changed — cell 108, particle 104, combined 226/226.
+- Pitfall: a `charter()` after `money.reset()` is never a no-op — reset already charters 'Bank A'. Same
+  artifact found and removed in `cell-diffusion-B2/credit.test.js` selective-consent test (its `bareModel()`
+  pre-charters too); cell credit suite 9/9 after the fix.
+- Next: deliver the interbank-notes design decision (spend-as-payments / net-clearing rescue / zero-percent
+  launch issuance) per the carried-over open item; then map-money-* kernel port per M.10 if taken up.

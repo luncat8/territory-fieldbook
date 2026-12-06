@@ -263,7 +263,6 @@ test('selective consent: a Rich town rejects the issuer\u2019s notes while a Che
 	const m = bareModel();
 	m.creditOn = true;
 	m.currencies.setConsentMode(CONSENT_SELECTIVE);
-	m.currencies.charter('Bank A');
 	const cheap = economyIndex(10, 10), rich = economyIndex(20, 20);
 	m.setActor(cheap, ECONOMY_TOWN);
 	m.setActor(rich, ECONOMY_TOWN);
