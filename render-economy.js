@@ -235,6 +235,41 @@ function renderEconomyOverlays(ctx, view) {
 	if (render.showGrid) ctx.drawImage(renderEconomy.grid, 0, 0);
 	if (view === VIEW.AMOUNT && renderHasFlowItem(mape.viewItem)) renderGoodsFlow(ctx);
 	if (view === VIEW.AMOUNT && renderHasParcels(mape.viewItem)) renderParcelDots(ctx);
+	if (mape.workerFlow === 'particles') renderWalkerDots(ctx);
+}
+
+// One dot per walker in every view: fresh workers light, tired workers dark, the watched one ringed.
+function renderWalkerDots(ctx) {
+	const P = mapeWorkers, cell = CELL_PX;
+	ctx.beginPath();
+	for (let w = 0; w < P.count; w++) {
+		const st = P.state[w];
+		if (st === WORKER_WALK_HOME || st === WORKER_ROOM || st === WORKER_SHELTER) continue;
+		const r = st === WORKER_FORAGE ? 1.9 : 1.5;
+		ctx.moveTo(P.x[w] * cell + r, P.y[w] * cell);
+		ctx.arc(P.x[w] * cell, P.y[w] * cell, r, 0, Math.PI * 2);
+	}
+	ctx.fillStyle = 'rgba(235, 240, 246, 0.85)';
+	ctx.fill();
+	ctx.beginPath();
+	for (let w = 0; w < P.count; w++) {
+		const st = P.state[w];
+		if (st !== WORKER_WALK_HOME && st !== WORKER_ROOM && st !== WORKER_SHELTER) continue;
+		ctx.moveTo(P.x[w] * cell + 1.5, P.y[w] * cell);
+		ctx.arc(P.x[w] * cell, P.y[w] * cell, 1.5, 0, Math.PI * 2);
+	}
+	ctx.fillStyle = 'rgba(126, 120, 136, 0.9)';
+	ctx.fill();
+	if (P.watchedId >= 0) {
+		const w = mapeWorkersIndexOfId(P.watchedId);
+		if (w >= 0) {
+			ctx.beginPath();
+			ctx.arc(P.x[w] * cell, P.y[w] * cell, 3.4, 0, Math.PI * 2);
+			ctx.lineWidth = 1.2;
+			ctx.strokeStyle = 'rgba(252, 250, 244, 0.95)';
+			ctx.stroke();
+		}
+	}
 }
 
 function renderDemandContours(ctx) {
