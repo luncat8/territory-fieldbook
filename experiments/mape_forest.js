@@ -11,6 +11,7 @@ for (const [, file] of fs.readFileSync(path.join(root, 'index.html'), 'utf8').ma
 }
 for (const mode of MAPE_TRANSFER_MODES.itemFlow) {
 	main.setup(START_SEED);
+	mapeSetTransfer('itemFlow', mode);
 	assert.ok(!world.terrain.includes(TERRAIN.FOREST));
 	const i = world.terrain.findIndex(t => t === TERRAIN.HILLS);
 	hydrology.soil[i] = 0.5;
