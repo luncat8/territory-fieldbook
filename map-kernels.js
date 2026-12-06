@@ -151,6 +151,9 @@ function mapeCo2Pass(src, next, off, size, edgeMix, flowX, flowY) {
 	}
 }
 
+// Accepted per-edge moves of the last push (left, right, up, down), read by companion wallets.
+const mapePushMoved = new Float64Array(4);
+
 // Share g_k·c_k / (Σg + ref): the unweighted denominator keeps speeds absolute (meadow at
 // half a road) — a weighted one cancels c on uniformly slow ground. Returns the transport
 // effort (moved / c · per-unit), so slow ground costs more labour.
@@ -169,12 +172,19 @@ function mapePushUpGradient(x, y, i, p, size, field, next, budget, gradRef, cap,
 	const wR = gR * cR;
 	const wU = gU * cU;
 	const wD = gD * cD;
-	if (wL + wR + wU + wD <= 0) return 0;
+	if (wL + wR + wU + wD <= 0) {
+		mapePushMoved.fill(0);
+		return 0;
+	}
 	const scale = budget / (gL + gR + gU + gD + gradRef);
 	const left = wL > 0 ? mapeApplyTransfer(next, p, p - 1, wL * scale, cap > 0 ? cap * (1 - disturbed[i - 1]) : 0, limits) : 0;
 	const right = wR > 0 ? mapeApplyTransfer(next, p, p + 1, wR * scale, cap > 0 ? cap * (1 - disturbed[i + 1]) : 0, limits) : 0;
 	const up = wU > 0 ? mapeApplyTransfer(next, p, p - size, wU * scale, cap > 0 ? cap * (1 - disturbed[i - size]) : 0, limits) : 0;
 	const down = wD > 0 ? mapeApplyTransfer(next, p, p + size, wD * scale, cap > 0 ? cap * (1 - disturbed[i + size]) : 0, limits) : 0;
+	mapePushMoved[0] = left;
+	mapePushMoved[1] = right;
+	mapePushMoved[2] = up;
+	mapePushMoved[3] = down;
 	if (workforceBalance) {
 		mapeFluidRecordMove(i, i - 1, left);
 		mapeFluidRecordMove(i, i + 1, right);
@@ -189,5 +199,5 @@ function mapePushUpGradient(x, y, i, p, size, field, next, budget, gradRef, cap,
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeDiffuseSlice, mapeApplyTransfer, mapeDiffuseCo2Stock, mapePushUpGradient };
+	module.exports = { mapeDiffuseSlice, mapeApplyTransfer, mapeDiffuseCo2Stock, mapePushUpGradient, mapePushMoved };
 }
