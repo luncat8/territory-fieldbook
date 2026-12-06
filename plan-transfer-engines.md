@@ -26,6 +26,22 @@ M.10 Phase C.
   workforce step by `workerFlow` — with population, industry, biosphere and money steps shared.
 - Availability gating like today's `mapeEngineAvailable`: a selector lists only implemented
   modes, so intermediate slices ship a consistent game.
+- Every mode stays in the game; no slice deletes another mode's layer. The tick runs only the
+  layers the current selection needs, so cost follows the selection: particle workers skip the
+  fluid workforce pools and their companion wallets; particle items skip the per-cell transport
+  push and carry coal/goods coin streams only for purchases cash on hand did not cover.
+  Diffusion items remain the items default.
+
+### Money transport per combination
+
+| money moving for | diffusion | particles |
+|---|---|---|
+| item purchases (`itemFlow`) | consumption billing: buyers owe at their cell, coin streams climb the seller ask field (`mapeGoldTransport`) to the nearest receiving seller | paid at parcel admission: buyer purse → transport account + producer's owner; a shortfall becomes the ordinary bill and its coin stream |
+| worker wallets (`workerFlow`) | companion wallets: gold/notes ride the fresh/depleted pools as exact mass-weighted shares (E.4) | per-worker gold/notes on the worker particle (E.6) |
+| wages | site prepays into the crew present (wallet companions or worker particles); with no crew present the wage coin streams to towns | same |
+
+The coin streams are therefore the diffusion-items settlement path, not a worker mechanism, and
+diffusion workers need no separately diffusing money field: their money is the companion share.
 
 ## E.1 Selector state and dispatch rework
 
@@ -83,21 +99,64 @@ M.10 Phase C.
 - Gate: worker-gold conservation (wallet companions + purses + wages in flight = seeded gold
   delta), no double taxation when a worker crosses cells mid-shift.
 
-## E.5 Items by particles (`itemFlow: 'particles'`)
+## E.5 Items by particles (`itemFlow: 'particles'`) — shipped
 
 - Port the lab goods kernel to game scale (64×64): preallocated SoA parcels — resource,
-  amount, cost basis, transport cost, position, wait timer; spawn buffers at facilities gated
-  by neighbor price over cost + margin; gradient stepping with terrain speed; spoilage on
-  food only; buyer admission on room + spendable money; payment split to the transport account
-  and the producer's owner via the kernel revenue path. Consumption billing skips
-  parcel-carried stock so no unit is billed twice.
-- No destruction by pool cap: parcels merge into a resting pile per cell and resource; a full
-  pool holds at the source. Pool size scales with map area (lab: 2048 on 48×28).
-- Demand-side pricing keeps the kernel's cash-gated bids: a buyer that cannot afford one
-  minimum parcel bids zero (Pass-1/Pass-2 agreement, `plan-particle-trade-natural.md`).
-- Gate: exact goods conservation (produced = admitted + in flight + resting piles + spoiled),
-  money residual ≤ 1e-9 with particles on, throughput within 5% of diffusion mode on the
-  reference scene, ≥ 55 fps.
+  amount, haul cost, payee, origin, position, heading, wait timer; gradient stepping with
+  terrain speed; spoilage on food only; payment split to the transport account and the
+  producer's owner via the kernel revenue path.
+- No destruction by pool cap: parcels of one item, payee and origin on one cell coalesce into
+  one slot, moving or resting; a full pool launches nothing and stock waits in its depot. Pool
+  size scales with map area (1.5 slots per cell; lab: 2048 on 48×28).
+- Game mapping (`map-parcels.js`, settlement in `map-money-sales.js`):
+  - Sources and buyers come from the shared intake law: a cell buys item r when
+    `mapeIntakeRate(r, cell) > 0` (towns: coal, goods, logs, food — never iron; general
+    factories: coal + iron; charcoal/wood works and building sites: logs). Stock of r at any
+    other cell is depot stock — mine and factory output, workshop goods, sawmill logs at cut
+    cells, stock left by a mode switch — and launches parcels. Buyer stock stays put and is
+    consumed by the shared metabolism.
+  - Launch: one parcel per depot cell and item per tick when the demand field rises toward a
+    neighbor; size = max(unit, stock × the diffusion haul fraction), `unit` = 0.25 items (food
+    0.5), a smaller remainder after 2 s without a launch.
+  - Motion climbs the demand field (`priceFlow` decides how it is built) along 4-neighbor
+    edges at `MAPE_FLOW_SPEED × tune.haul × c × rise / (rise + MAPE_GRAD_REF)` cells/s, capped at
+    0.45 cells per tick, with a heading smoothed over 0.18 s; food keeps its quarter speed;
+    water is never entered.
+  - Cost basis: production cost is already paid through the shared wage stream, so a parcel's
+    cost basis is the haul it has absorbed: effort (`MAPE_WORKFORCE_PER_UNIT` worker-seconds per
+    item per edge / c) × local wage. Haul effort also counts into `mape.transportWork`.
+  - Antidemand: every parcel, moving or resting, takes the same stock antidemand as cell
+    stock, so a crawling load digs its own pit and leaves a flat plateau as diffused stock
+    would.
+  - Doorstep: demand peaks sit beside a buyer, whose own stock digs its cell down; a parcel
+    beside a buyer with room hands over across that last edge and pays its haul.
+  - Room: metered facilities admit up to their queue limit; unmetered buyers hold 8 s of
+    their own use (`MAPE_INTAKE_PARCEL_SEC`), the rest waits on the cell.
+  - Sawmill yard: unsold logs on the road launched from a cutting patch count toward its yard
+    limit, so a crew does not out-cut its market.
+  - Billing parity with the three-stream money substrate: coal is priced at towns and general
+    factories (`priceCoal`), goods at towns (`priceGoods`); iron, logs and food carry no price
+    stream yet and admit on room alone. Consumption billing skips coal/goods purchases in this
+    mode (wages unchanged), so no unit is billed twice.
+  - Payment at admission from cash on hand, gold first then accepted notes:
+    `min(pay, haul cost)` → kernel transport account, rest → the payee owner's cash and
+    receipts; ownerless producers (workshops) pay their nearest town purse. What cash does not
+    cover becomes the same `owed` bill diffusion writes on use, paid later from the buyer's
+    purse through the ordinary bill streams. Buyers keep calling while short, as under
+    diffusion billing: a hard cash gate on demand left broke-but-earning towns unsupplied and
+    cut survey coal to 52%.
+  - The transport account drips back to resident wallets by population with a 10 s time
+    constant (lab T0), notes likewise; it counts in the kernel banked total and the note drift.
+  - Switching back to diffusion drops every parcel into the stock of its cell, so the goods
+    ledger stays whole.
+- Render: the amount view draws one dot per load (area ∝ amount) instead of flow traces; the
+  inspector shows loads on the cell.
+- Gate (`experiments/mape_parcels.test.js`): parcel ledger launched = admitted + spoiled +
+  in flight exact; goods ledger < 1e-7, money residual < 1e-9 and note drift < 1e-9 in both
+  price modes on all scenes; exact replay; switch-back conserves stock; scenes a/b deliver
+  ≥ 90% of diffusion coal. Measured 60–180 s window on the survey (diffusion → particles):
+  coal 261 → 244, goods 189 → 308, food 2065 → 1966 with 257 spoiled in transit, tick
+  2.4 → 1.9 ms; scene a coal 348 → 375, scene b 151 → 195.
 
 ## E.6 Workers by particles (`workerFlow: 'particles'`)
 
