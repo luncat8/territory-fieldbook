@@ -138,7 +138,7 @@ toggle('ui-settlement-markers', true);
 toggle('ui-source-markers', true);
 const customDisplay = displaySnapshot();
 const customSimulation = simulationSnapshot();
-run('hudSetTransfer("priceFlow", "invalid"); hudSetTransfer("itemFlow", "particles")');
+run('hudSetTransfer("priceFlow", "invalid"); hudSetTransfer("itemFlow", "queue")');
 check('unavailable_modes_keep_display_and_simulation', customDisplay === displaySnapshot() && customSimulation === simulationSnapshot());
 check('diffusion_uses_signed_legend', /signed/.test(elements.get('ui-demand-scale').className));
 
