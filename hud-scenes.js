@@ -31,8 +31,8 @@ function hudSceneInit() {
 	$('ui-map-kicker').textContent = 'Economy test · ' + mapScene.id.toUpperCase();
 	$('ui-map-title').textContent = MAPE_SCENE_LAYOUTS[mapScene.id].name;
 	$('ui-scene-a').target = $('ui-scene-b').target = '_self';
-	$('ui-scene-a').title = 'Open the Catchment layout';
-	$('ui-scene-b').title = 'Open the Queue layout';
+	$('ui-scene-a').title = 'Open layout A';
+	$('ui-scene-b').title = 'Open layout B';
 	$('ui-scene-' + mapScene.id).setAttribute('aria-current', 'page');
 	hudScene.stock = $('ui-scene-stock');
 	hudScene.mined = $('ui-scene-mined');
@@ -80,12 +80,10 @@ function hudSceneInspect(el) {
 	text += '\nCell ' + x + ',' + y + ' · ' + TERRAIN_NAME[world.terrain[idx]] + ' · speed ' + (transport.speed ? transport.speed[idx].toFixed(2) : '—') + ' · settle ' + world.settleValue[idx].toFixed(2) + ' · stock ' + mape.goods[p].toFixed(2) + ' · pull ' + mape.demand[p].toFixed(3) +
 		'\nNet flow ' + hudFlowRate(p).toFixed(2) + '/s';
 	text += hudForestReadout(idx);
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID && mapeIsSettlement(idx)) {
+	if (mape.workerFlow === 'diffusion' && mapeIsSettlement(idx)) {
 		text += '\nPopulation ' + mape.pop[idx].toFixed(1) + ' · room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
 	}
-	if (mape.engine !== MAPE_ENGINE.DIFFUSION && mapeIsSettlement(idx)) {
-		text += ' · target ' + Math.round(100 * mapeMarketPull(MAPE_RES.COAL, idx)) + '% of hungry pull';
-	}
+
 	const mine = mapeMineAt(x, y);
 	if (mine >= 0) text += '\nDeposit left ' + sites.stock[mape.mineSite[mine]].toFixed(1) + ' · productivity ' + Math.round(100 * landProductivity(idx)) + '%';
 	el.textContent = text;

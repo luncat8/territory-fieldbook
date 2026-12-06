@@ -172,6 +172,7 @@ const result = run(`
 	const fundsAfter = party.funds;
 	const moneyAfter = mape.money[settle];
 	const ironAfter = mape.goods[MAPE_RES.IRON * world.n + settle];
+	mapeProduceStock(MAPE_RES.GOODS, settle, MAPE_SUPPLY_GOODS * 5);
 	const goodsBefore = mape.goods[MAPE_RES.GOODS * world.n + settle];
 	actionsBuySupplies();
 	const goodsAfter = mape.goods[MAPE_RES.GOODS * world.n + settle];

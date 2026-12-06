@@ -11,8 +11,8 @@ for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
 	vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
 }
 
-main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
-mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.FLUID);
+main.setup(START_SEED, 'a', 0);
+
 world.terrain.fill(TERRAIN.MEADOW);
 const shore = 15 * world.size + 15;
 const meadow = 30 * world.size + 30;
@@ -165,14 +165,10 @@ mape.jobFilled.fill(0);
 mape.pop[shore] = shoreCap + 10;
 mapeFluidMigrate(1);
 assert.ok(mape.pop[shore] > shoreCap, 'existing over-cap town is not instantly erased');
-mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
+
+main.setup(START_SEED, 'a');
 assert.ok(mape.wfMigration.every(v => v === 0));
-mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.FLUID);
-assert.ok(mape.wfMigration.every(v => v === 0));
-for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QUEUE]) {
-	main.setup(START_SEED, 'a', 0, engine);
-	for (let k = 0; k < 200; k++) main.step(0.05);
-	assert.ok(mape.pop.every(p => Number.isFinite(p) && p >= 0));
-	assert.ok(Math.abs(mapePopResidual()) < 1e-3);
-}
+for (let k = 0; k < 200; k++) main.step(0.05);
+assert.ok(mape.pop.every(p => Number.isFinite(p) && p >= 0));
+assert.ok(Math.abs(mapePopResidual()) < 1e-3);
 console.log(`capacity_shore=${shoreCap.toFixed(1)} capacity_meadow=${meadowCap.toFixed(1)} capacity_swamp=${swampCap.toFixed(1)} pull_ratio=${(pullShore / pullMeadow).toFixed(3)} migration_checks=pass`);

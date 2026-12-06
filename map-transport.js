@@ -1,6 +1,12 @@
 // owns: per-cell transport speed, edge conductance and bounded travel-time search
 // edit for: terrain speed table, harmonic-mean edges, max-1.0 normalization, step cost
 
+const MAPE_FOOD_FLOW_MULT = 0.25;
+
+function mapeFoodFlowMultiplier(r) {
+	return r === MAPE_RES.FOOD ? MAPE_FOOD_FLOW_MULT : 1;
+}
+
 // Reserve 1.0 for roads and future ships (twice meadow); water stays blocked for now.
 // Above-cap tuning normalizes the whole map, keeping D·max(c)·dt within the same budget.
 const TRANSPORT_SPEED_BY_TERRAIN = [0.5, 0.2, 0, 0.05, 0.1, 0.4];

@@ -247,7 +247,7 @@ button.ui-chip.on { background: #2c5f6e; border-color: #4f8d9d; color: #f2fbfd; 
 .ui-scene-stat { padding: 7px; border-radius: 4px; border: 1px solid var(--ui-line); background: #141d27; }
 .ui-scene-stat strong { display: block; font: 600 15px/1.3 ui-monospace, monospace; color: #dfecf6; }
 #ui-survey-panel { display: flex; flex-direction: column; gap: 10px; }
-#ui-engine-note { margin: 5px 0; color: #aab8c7; font-size: 12px; }
+.ui-transfer-note { margin: 5px 0; color: #aab8c7; font-size: 12px; }
 #ui-site { color: #e6edf4; }
 #ui-actions { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
 button.ui-act {
@@ -332,8 +332,8 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 			<nav id="ui-scene-nav" aria-label="Economy test scenes">
 				<button id="ui-tune-toggle" type="button" class="ui-chip on" aria-controls="ui-tune-panel" title="Show or hide the tuning panel">Tuning</button>
 				<a id="ui-survey-link" href="?" title="Start a fresh survey in this tab" hidden>Survey</a>
-				<a id="ui-scene-a" href="?scene=a" target="_blank" rel="noopener" title="Open the Catchment test scene in a new tab">Test scene A</a>
-				<a id="ui-scene-b" href="?scene=b" target="_blank" rel="noopener" title="Open the Queue test scene in a new tab">Test scene B</a>
+				<a id="ui-scene-a" href="?scene=a" target="_blank" rel="noopener" title="Open test scene A in a new tab">Test scene A</a>
+				<a id="ui-scene-b" href="?scene=b" target="_blank" rel="noopener" title="Open test scene B in a new tab">Test scene B</a>
 			</nav>
 		</header>
 		<div id="ui-views" class="ui-row" aria-label="Map layers"></div>
@@ -375,15 +375,18 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 				<label title="Label consumers C, mines S, workshops W and factories F"><input id="ui-actor-labels" type="checkbox"> Actor labels</label>
 				<label title="Show the party, plus survey reach, sites and rivals on non-economy maps"><input id="ui-survey-markers" type="checkbox" checked> Party & survey</label>
 			</div>
-			<p class="ui-help">Looks set field colors and overlay defaults only. Engine and stock stay unchanged.</p>
+			<p class="ui-help">Looks set field colors and overlay defaults only. Transfer modes and stock stay unchanged.</p>
 		</section>
 		<section class="ui-block">
 			<div class="ui-block-head"><h2>economy</h2><button id="ui-copy-inspect" type="button" class="ui-copy" title="Copy the inspector readout for chat" aria-label="Copy the inspector readout for chat">⧉</button></div>
-			<div id="ui-engine" class="ui-row"></div>
-			<p id="ui-engine-note" aria-live="polite"></p>
+			<div class="ui-scene-controls"><span>Price transfer</span><div id="ui-priceFlow-picker"></div></div>
+			<p id="ui-priceFlow-note" class="ui-transfer-note" aria-live="polite"></p>
+			<div class="ui-scene-controls"><span>Items transfer</span><div id="ui-itemFlow-picker"></div></div>
+			<p id="ui-itemFlow-note" class="ui-transfer-note" aria-live="polite"></p>
+			<div class="ui-scene-controls"><span>Workers transfer</span><div id="ui-workerFlow-picker"></div></div>
+			<p id="ui-workerFlow-note" class="ui-transfer-note" aria-live="polite"></p>
 			<div class="ui-economy-toggles">
-				<label title="Stored goods ease settlement import pull; in Diffusion they lower the local signed signal"><input id="ui-surplus" type="checkbox" checked> Stock feedback</label>
-				<label id="ui-pressure-control" title="Stock lowers the pull on its own tile, even without a settlement nearby; Catchment and Queue only"><input id="ui-pressure" type="checkbox"> Stock cools tiles</label>
+				<label title="Stored goods lower the local signed demand signal"><input id="ui-surplus" type="checkbox" checked> Stock feedback</label>
 			</div>
 			<div id="ui-scene-stats" hidden>
 				<div class="ui-scene-stat"><span>Stored</span><strong id="ui-scene-stock">0.0</strong></div>
@@ -394,8 +397,6 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 		</section>
 		<section class="ui-block" aria-labelledby="ui-workforce-title">
 			<div class="ui-block-head"><h2 id="ui-workforce-title">workforce</h2><button id="ui-copy-workforce" type="button" class="ui-copy" title="Copy the workforce stats for chat" aria-label="Copy the workforce stats for chat">⧉</button></div>
-			<div id="ui-workforce" class="ui-row"></div>
-			<p id="ui-workforce-note" class="ui-help"></p>
 			<div id="ui-workforce-stats"></div>
 		</section>
 		<section class="ui-block" aria-labelledby="ui-money-title">
@@ -441,8 +442,7 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 <script src="map-diffusion.js"></script>
 <script src="map-factory-scan.js"></script>
 <script src="map-sites.js"></script>
-<script src="map-market-flow.js"></script>
-<script src="map-market-demand.js"></script>
+<script src="map-intake.js"></script>
 <script src="map-population.js"></script>
 <script src="map-money.js"></script>
 <script src="map-money-gold.js"></script>

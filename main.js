@@ -25,7 +25,7 @@ const main = {
 	step: mainStep
 };
 
-function mainSetup(seed = START_SEED, scene = '', fill = 0, mode = mapSceneEngine(scene)) {
+function mainSetup(seed = START_SEED, scene = '', fill = 0) {
 	mapScene.id = scene;
 	if (scene) mapSceneWorld(seed);
 	else worldGenerate(seed);
@@ -40,7 +40,7 @@ function mainSetup(seed = START_SEED, scene = '', fill = 0, mode = mapSceneEngin
 	investigationSeed(party.x, party.y);
 	territoryInit();
 	if (!scene) rivalsSpawn();
-	mapeInit(mode, !!scene);
+	mapeInit(!!scene);
 	if (scene) mapSceneSeed();
 	else mapeSeedSurvey();
 	mapeFinishSetup(fill, !scene);

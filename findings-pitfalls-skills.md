@@ -715,3 +715,12 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
   into one 8-neighbor loop spilled registers (`0.26 ms` vs `0.16 ms` single-field `innerCells`/`coastCells`
   pass). Unrolling `mapeGoldTransport` into stack locals (`n0..n7`, `r0..r7`, `w0..w7`) plus a zero-sum
   steepest-neighbor `dust` snap (`unitScale * 2e-3`) cut transport cost `5×` while keeping exact conservation.
+
+## transfer probes must measure the active worker substrate
+
+Diffusion-worker staffing reads `wfFresh`, not resident `pop`. Controlled construction and
+harvest probes must supply fresh crews directly; commuting probes must sample peak fresh
+workforce rather than demand that residents remain on an industry cell. Likewise, signed
+price fields are not bounded 0..1. Retire assertions for removed representations instead of
+keeping compatibility selectors just to make old probes pass. Measure tick budgets without
+concurrent lab suites; shared CPU contention is not a simulation regression.

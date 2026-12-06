@@ -85,7 +85,8 @@ function mapeDiffuseSlice(field, scratch, off, size, terrain, landOnly, rate, de
 }
 
 // Debit what the receiver actually got, including rounding in Float32 population fields.
-function mapeApplyTransfer(next, srcIdx, dstIdx, amount, dstMax) {
+function mapeApplyTransfer(next, srcIdx, dstIdx, amount, dstMax, limits) {
+	if (limits) amount = Math.min(amount, Math.max(0, limits[dstIdx] - next[dstIdx]));
 	if (amount <= 0) return 0;
 	const dstBefore = next[dstIdx];
 	if (dstMax > 0) {
@@ -153,7 +154,7 @@ function mapeCo2Pass(src, next, off, size, edgeMix, flowX, flowY) {
 // Share g_k·c_k / (Σg + ref): the unweighted denominator keeps speeds absolute (meadow at
 // half a road) — a weighted one cancels c on uniformly slow ground. Returns the transport
 // effort (moved / c · per-unit), so slow ground costs more labour.
-function mapePushUpGradient(x, y, i, p, size, field, next, budget, gradRef, cap, disturbed, flowX, flowY, workforceBalance, cond) {
+function mapePushUpGradient(x, y, i, p, size, field, next, budget, gradRef, cap, disturbed, flowX, flowY, workforceBalance, cond, limits) {
 	const end = size - 1;
 	const cur = field[p];
 	const cL = x > 0 ? cond.condR[i - 1] : 0;
@@ -170,10 +171,10 @@ function mapePushUpGradient(x, y, i, p, size, field, next, budget, gradRef, cap,
 	const wD = gD * cD;
 	if (wL + wR + wU + wD <= 0) return 0;
 	const scale = budget / (gL + gR + gU + gD + gradRef);
-	const left = wL > 0 ? mapeApplyTransfer(next, p, p - 1, wL * scale, cap > 0 ? cap * (1 - disturbed[i - 1]) : 0) : 0;
-	const right = wR > 0 ? mapeApplyTransfer(next, p, p + 1, wR * scale, cap > 0 ? cap * (1 - disturbed[i + 1]) : 0) : 0;
-	const up = wU > 0 ? mapeApplyTransfer(next, p, p - size, wU * scale, cap > 0 ? cap * (1 - disturbed[i - size]) : 0) : 0;
-	const down = wD > 0 ? mapeApplyTransfer(next, p, p + size, wD * scale, cap > 0 ? cap * (1 - disturbed[i + size]) : 0) : 0;
+	const left = wL > 0 ? mapeApplyTransfer(next, p, p - 1, wL * scale, cap > 0 ? cap * (1 - disturbed[i - 1]) : 0, limits) : 0;
+	const right = wR > 0 ? mapeApplyTransfer(next, p, p + 1, wR * scale, cap > 0 ? cap * (1 - disturbed[i + 1]) : 0, limits) : 0;
+	const up = wU > 0 ? mapeApplyTransfer(next, p, p - size, wU * scale, cap > 0 ? cap * (1 - disturbed[i - size]) : 0, limits) : 0;
+	const down = wD > 0 ? mapeApplyTransfer(next, p, p + size, wD * scale, cap > 0 ? cap * (1 - disturbed[i + size]) : 0, limits) : 0;
 	if (workforceBalance) {
 		mapeFluidRecordMove(i, i - 1, left);
 		mapeFluidRecordMove(i, i + 1, right);

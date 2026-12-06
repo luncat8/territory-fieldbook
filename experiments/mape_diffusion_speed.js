@@ -1,5 +1,5 @@
 // owns: single-pass diffusion gate — shipped rates sit inside the mix budget, one pass stays
-// stable/conservative, reach follows sqrt(D / decay), market pull keeps 0..1
+// stable/conservative, reach follows sqrt(D / decay), signed demand stays finite
 // run: node experiments/mape_diffusion_speed.js
 
 const fs = require('node:fs');
@@ -27,10 +27,9 @@ const MAX_RATE = MAPE_MIX_MAX / SIM_STEP_SEC; // largest legal coefficient at th
 const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fill(1) };
 
 // Units audit: every shipped diffusion rate at the canonical tick stays inside the budget, the
-// budget itself sits below the hard 0.25 bound, and the A/B pull reaches are unchanged from the
-// pre-rescale era (D and decay were scaled together, sqrt(D / decay) preserved).
+// budget itself sits below the hard 0.25 bound.
 const shipped = {
-	MAPE_DIFFUSE, MAPE_CO2_DIFFUSE, MAPE_CATCHMENT_DIFFUSE, MAPE_QUEUE_DIFFUSE, MAPE_WF_DIFFUSE
+	MAPE_DIFFUSE, MAPE_CO2_DIFFUSE, MAPE_WF_DIFFUSE
 };
 let budgetOk = MAPE_MIX_MAX < 0.25 && MAPE_MIX_MAX <= 0.15 + 1e-12;
 let worst = 0;
@@ -39,11 +38,7 @@ for (const name of Object.keys(shipped)) {
 	worst = Math.max(worst, mix);
 	if (!(mix <= MAPE_MIX_MAX + 1e-12)) budgetOk = false;
 }
-const reachA = Math.sqrt(MAPE_CATCHMENT_DIFFUSE / MAPE_CATCHMENT_DECAY);
-const reachB = Math.sqrt(MAPE_QUEUE_DIFFUSE / MAPE_QUEUE_DECAY);
-budgetOk = budgetOk && Math.abs(reachA - Math.sqrt(24 / 0.8)) < 0.05 && Math.abs(reachB - Math.sqrt(16 / 0.8)) < 0.05;
-check('shipped_rates_within_mix_budget', budgetOk,
-	'maxMix=' + worst.toFixed(4) + '/' + MAPE_MIX_MAX + ' reachA=' + reachA.toFixed(2) + ' reachB=' + reachB.toFixed(2));
+check('shipped_rates_within_mix_budget', budgetOk, 'maxMix=' + worst.toFixed(4) + '/' + MAPE_MIX_MAX);
 
 function spread(rate, decay, seconds, dt, terrain, source, cond = ones) {
 	const field = new Float64Array(n);
@@ -108,22 +103,10 @@ for (let y = 0; y < size; y++) {
 }
 check('water_wall_holds_at_max_rate', beyond === 0, 'beyond=' + beyond);
 
-// A live settlement's pull stays inside 0..1 across many canonical ticks (the field used to
-// explode when a long step fed it one big mix).
-main.setup(START_SEED, '', 0, MAPE_ENGINE.CATCHMENT);
-mapePlaceSettlement(center, 20, false);
-mapeFinishSetup(0, true);
-for (let s = 0; s < 100; s++) mapeUpdateMarketFields(SIM_STEP_SEC);
-const goods = mape.demandView[MAPE_RES.GOODS];
-let lo = Infinity;
-let hi = -Infinity;
-for (let i = 0; i < n; i++) {
-	if (world.terrain[i] === TERRAIN.WATER) continue;
-	if (goods[i] < lo) lo = goods[i];
-	if (goods[i] > hi) hi = goods[i];
-}
-check('market_pull_stays_bounded', lo >= -1e-9 && hi <= 1 + 1e-6 && hi > 0.01,
-	'range=' + lo.toFixed(4) + '..' + hi.toFixed(4));
+// Signed demand stays finite across canonical ticks; unlike the retired pulls it is not 0..1.
+main.setup(START_SEED);
+for (let s = 0; s < 100; s++) mapeStep(SIM_STEP_SEC);
+check('signed_demand_finite', mape.demand.every(Number.isFinite));
 
 console.log('diffusion_speed_checks=' + (failures === 0 ? 'pass' : 'FAIL') + ' failures=' + failures);
 if (failures > 0) process.exitCode = 1;

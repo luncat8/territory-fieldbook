@@ -14,10 +14,11 @@ const MAPE_VIEW_AMOUNT_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15,
 const MAPE_VIEW_DEMAND_IDS = [0, 1, 2, 3, 4, 5, 7, 9, 16, 17, 18, 19, 20];
 const MAPE_VIEW_AMOUNT_NAMES = MAPE_VIEW_AMOUNT_IDS.map(id => MAPE_VIEW_ITEM_NAME[id]);
 const MAPE_VIEW_DEMAND_NAMES = MAPE_VIEW_DEMAND_IDS.map(id => MAPE_VIEW_ITEM_NAME[id]);
-const MAPE_ENGINE = { DIFFUSION: 0, CATCHMENT: 1, QUEUE: 2, SITES: 3 };
-const MAPE_ENGINE_NAME = ['Diffusion', 'A · Catchment', 'B · Queue', 'Sites'];
-const MAPE_WORKFORCE_MODE = { RESIDENTS: 0, FLUID: 1 };
-const MAPE_WORKFORCE_MODE_NAME = ['Residents', 'Fluid field'];
+const MAPE_TRANSFER_MODES = {
+	priceFlow: ['diffusion'],
+	itemFlow: ['diffusion'],
+	workerFlow: ['diffusion']
+};
 const MAPE_FIELD = { DEMAND: 0, GOODS: 1, POP: 2, WORKFORCE: 3 };
 const MAPE_FACTORY_STATE = { GONE: 0, BUILDING: 1, ACTIVE: 2, IDLE: 3 };
 const MAPE_FACTORY_STATE_NAME = ['gone', 'building', 'active', 'idle'];
@@ -52,8 +53,6 @@ const MAPE_SETTLE_VALUE_MIN = 0.3;
 const MAPE_SETTLE_DISTURB = 0.00048;
 const MAPE_GROWTH = 0.008;
 const MAPE_DEATH = 0.015;
-const MAPE_MIGRATE = 0.01;
-const MAPE_MIGRATE_BIAS = 0.04;
 const MAPE_SAT_SCALE = 4;
 const MAPE_MINE_WORKERS = 12;
 const MAPE_BUILD_WOOD_RATE = 0.10;     // logs/s consumed per builder
@@ -81,15 +80,14 @@ const MAPE_VIEW_PULL_REF = 0.25;
 const MAPE_VIEW_POOL_MAX = 200;
 
 const mape = {
-	engine: MAPE_ENGINE.CATCHMENT,
+	priceFlow: 'diffusion',
+	itemFlow: 'diffusion',
+	workerFlow: 'diffusion',
 	// M.10 Phase B: the particle kernel (owner/bank/note accounting over the gold substrate) is the
 	// default money engine; 'gold' runs the bare substrate and the legacy stub stays callable.
 	moneyEngine: 'particle',
-	workforceMode: MAPE_WORKFORCE_MODE.FLUID,
 	surplusFeedback: true,
-	localPressure: false,
 	marketFill: 0,
-	marketSignal: null,
 	fixedResidents: false,
 	scanOn: true,
 	scanAcc: 0,
@@ -130,6 +128,8 @@ const mape = {
 	satGoods: null,
 	satCoal: null,
 	satFood: null,
+	intakeSeconds: null,
+	intakeLimits: null,
 	jobNeed: null,
 	jobSlots: 0,
 	cellExport: null,
@@ -176,7 +176,7 @@ const mape = {
 	dissipated: 0
 };
 
-function mapeInit(mode, fixedResidents = false) {
+function mapeInit(fixedResidents = false) {
 	const n = world.n;
 	if (!mape.pop || mape.pop.length !== n) {
 		mape.pop = new Float64Array(n);
@@ -185,7 +185,6 @@ function mapeInit(mode, fixedResidents = false) {
 		mape.demandNext = new Float32Array(MAPE_R * n);
 		mape.goods = new Float64Array(MAPE_R * n);
 		mape.goodsNext = new Float64Array(MAPE_R * n);
-		mape.marketSignal = new Float32Array(MAPE_R * n);
 		mape.flowX = new Float32Array(MAPE_VIEW_ITEM.MONEY * n + n);
 		mape.flowY = new Float32Array(MAPE_VIEW_ITEM.MONEY * n + n);
 		mape.wfFlowX = [mape.flowX.subarray(MAPE_VIEW_ITEM.FRESH * n, (MAPE_VIEW_ITEM.FRESH + 1) * n), mape.flowX.subarray(MAPE_VIEW_ITEM.DEPLETED * n, (MAPE_VIEW_ITEM.DEPLETED + 1) * n)];
@@ -212,6 +211,8 @@ function mapeInit(mode, fixedResidents = false) {
 		mape.satCoal = new Float32Array(n);
 		mape.satFood = new Float32Array(n);
 		mape.farmOwner = new Uint8Array(n);
+		mape.intakeSeconds = new Float32Array(n);
+		mape.intakeLimits = new Float64Array(MAPE_R * n);
 		mape.jobNeed = new Float32Array(n);
 		mape.cellExport = new Uint8Array(n);
 		mape.money = new Float64Array(n);
@@ -223,26 +224,23 @@ function mapeInit(mode, fixedResidents = false) {
 			mape.goodsView[r] = mape.goods.subarray(r * n, (r + 1) * n);
 		}
 	}
-	// Sites runs from setup only; runtime switching lands with the HUD toggle (Phase 5).
-	if (mode === MAPE_ENGINE.SITES || mapeEngineAvailable(mode)) mape.engine = mode;
 	mape.fixedResidents = fixedResidents;
 	mapeMoneyPrepare();
 	mapeGoldPrepare();
 	mapeKernelPrepare();
 	mapeReset();
 	transportRebuild();
-	mapeMarketFlowPrepare();
 	mapeSitesPrepare();
 }
 
 function mapeReset() {
+	mape.intakeLimits.fill(Infinity);
 	mape.pop.fill(0);
 	mape.popNext.fill(0);
 	mape.demand.fill(0);
 	mape.demandNext.fill(0);
 	mape.goods.fill(0);
 	mape.goodsNext.fill(0);
-	mape.marketSignal.fill(0);
 	mape.flowX.fill(0);
 	mape.flowY.fill(0);
 	mape.flowDt = 0;
@@ -250,7 +248,7 @@ function mapeReset() {
 	mape.workforceNext.fill(0);
 	for (const field of ['wfFresh', 'wfFreshNext', 'wfDepleted', 'wfDepletedNext', 'wfRestPull', 'wfRestPullNext', 'wfMigration', 'wfBalance', 'wfWanted', 'jobFilled', 'jobVacant', 'wfDonor', 'wfTaker']) mape[field].fill(0);
 	for (const field of ['fluidRested', 'fluidTired', 'fluidSpent', 'fluidSpawned', 'fluidGenerated']) mape[field] = 0;
-	for (const field of ['usedGoods', 'usedCoal', 'usedFood', 'satGoods', 'satCoal', 'satFood', 'farmOwner', 'jobNeed', 'cellExport', 'money',
+	for (const field of ['usedGoods', 'usedCoal', 'usedFood', 'satGoods', 'satCoal', 'satFood', 'farmOwner', 'intakeSeconds', 'jobNeed', 'cellExport', 'money',
 		'factoryState', 'factoryKind', 'factoryProgress', 'factoryHarvestWork', 'factoryStarved', 'factoryCoal', 'factoryIron', 'factoryGoods', 'factoryCo2', 'factoryCrop', 'factoryClock', 'mineUnlocked']) mape[field].fill(0);
 	mape.factoryCount = 0;
 	mape.mineCount = 0;
@@ -283,7 +281,7 @@ function mapeSeedSurvey() {
 }
 
 function mapeFinishSetup(fill, warm) {
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) {
+	if (mape.workerFlow === 'diffusion') {
 		// Day one opens with the workforce residents already are.
 		const pop = mape.pop;
 		const fresh = mape.wfFresh;
@@ -302,43 +300,23 @@ function mapeFinishSetup(fill, warm) {
 	}
 }
 
-// All four engines are selectable at runtime. Sites is a discrete-shipment engine, so its
-// market fields are not bounded 0-1 pulls; it still passes the stock ledger on switch.
-function mapeEngineAvailable(mode) {
-	return mode === MAPE_ENGINE.DIFFUSION || mode === MAPE_ENGINE.CATCHMENT ||
-		mode === MAPE_ENGINE.QUEUE || mode === MAPE_ENGINE.SITES;
+function mapeTransferAvailable(selector, mode) {
+	return Object.hasOwn(MAPE_TRANSFER_MODES, selector) && MAPE_TRANSFER_MODES[selector].includes(mode);
 }
 
-// Bounded 0–1 import-pull engines; Diffusion and Sites carry signed fields instead.
-function mapeMarketEngine() {
-	return mape.engine === MAPE_ENGINE.CATCHMENT || mape.engine === MAPE_ENGINE.QUEUE;
-}
-
-function mapeSetEngine(mode) {
-	if (mode === mape.engine || !mapeEngineAvailable(mode)) return false;
-	// Stock in flight must land before the routing changes or the ledger loses it.
-	if (mape.engine === MAPE_ENGINE.SITES) mapeSitesSettle();
-	mape.engine = mode;
-	mapeResetMarketFields(mape.marketFill);
-	mapeWarmDemand(true);
-	return true;
-}
-
-function mapeSetWorkforceMode(mode) {
-	if (mode === mape.workforceMode || (mode !== MAPE_WORKFORCE_MODE.RESIDENTS && mode !== MAPE_WORKFORCE_MODE.FLUID)) return false;
-	// Residents ignore the pools, so their rest pull must not linger on the demand side.
-	mape.workforceMode = mode;
-	mape.wfMigration.fill(0);
-	mape.wfBalance.fill(0);
-	if (mode === MAPE_WORKFORCE_MODE.RESIDENTS) {
-		mape.wfRestPull.fill(0);
-		for (let k = 0; k < 2; k++) { mape.wfFlowX[k].fill(0); mape.wfFlowY[k].fill(0); }
+function mapeSetTransfer(selector, mode) {
+	if (!mapeTransferAvailable(selector, mode) || mape[selector] === mode) return false;
+	// Reject unavailable modes before touching stock or wallets.
+	mape[selector] = mode;
+	if (selector === 'priceFlow') {
+		mapeResetMarketFields(mape.marketFill);
+		mapeWarmDemand(true);
 	}
 	return true;
 }
 
 function mapeWorkPresent(idx) {
-	return mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID ? mape.wfFresh[idx] : mape.pop[idx];
+	return mape.wfFresh[idx];
 }
 
 // Farm crews follow the field (one worker per farmland cell); every other site keeps a fixed crew.
@@ -387,10 +365,7 @@ function mapeRebuildSettlements() {
 }
 
 function mapeStep(seconds) {
-	if (seconds > 0) {
-		if (mape.engine === MAPE_ENGINE.SITES) mapeStepSites(seconds);
-		else mapeStepDiffusion(seconds);
-	}
+	if (seconds > 0) mapeStepDiffusion(seconds);
 	mapeScanStep(seconds);
 }
 
@@ -445,8 +420,8 @@ function mapePopResidual() {
 
 if (typeof module !== 'undefined') {
 	module.exports = {
-		mape, mapeInit, mapeStep, mapeStepMoney, mapeField, mapeSetEngine, mapeEngineAvailable, mapeMarketEngine, mapeSetWorkforceMode, mapeWorkPresent,
-		mapeFinishSetup, mapeSeedSurvey, mapeLedgerResidual, mapePopResidual, MAPE_R, MAPE_RES, MAPE_RES_NAME, MAPE_ENGINE, MAPE_ENGINE_NAME, MAPE_FIELD, MAPE_FACTORY_STATE, MAPE_FACTORY_STATE_NAME, MAPE_FACTORY_KIND, MAPE_FACTORY_KIND_NAME, MAPE_WORKFORCE_MODE, MAPE_WORKFORCE_MODE_NAME, MAPE_FACTORY_WORKERS, MAPE_FACTORY_BUILD_WORKERS, MAPE_FACTORY_BUILD_SEC,
+		mape, mapeInit, mapeStep, mapeStepMoney, mapeField, mapeSetTransfer, mapeTransferAvailable, MAPE_TRANSFER_MODES, mapeWorkPresent,
+		mapeFinishSetup, mapeSeedSurvey, mapeLedgerResidual, mapePopResidual, MAPE_R, MAPE_RES, MAPE_RES_NAME, MAPE_FIELD, MAPE_FACTORY_STATE, MAPE_FACTORY_STATE_NAME, MAPE_FACTORY_KIND, MAPE_FACTORY_KIND_NAME, MAPE_FACTORY_WORKERS, MAPE_FACTORY_BUILD_WORKERS, MAPE_FACTORY_BUILD_SEC,
 		MAPE_VIEW_ITEM, MAPE_VIEW_ITEM_NAME, MAPE_VIEW_ITEM_LABEL, MAPE_VIEW_AMOUNT_IDS, MAPE_VIEW_DEMAND_IDS, MAPE_VIEW_AMOUNT_NAMES, MAPE_VIEW_DEMAND_NAMES,
 		MAPE_VIEW_POP_MAX, MAPE_VIEW_JOB_MAX, MAPE_VIEW_PULL_REF, MAPE_VIEW_POOL_MAX
 	};

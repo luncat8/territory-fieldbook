@@ -32,8 +32,8 @@ function popSum() {
 }
 
 function activateFluid() {
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.FLUID);
-	assert.equal(mape.workforceMode, MAPE_WORKFORCE_MODE.FLUID, 'fluid mode active');
+
+	assert.equal(mape.workerFlow, 'diffusion', 'fluid mode active');
 }
 
 const checks = [];
@@ -43,7 +43,7 @@ function check(name, value) {
 }
 
 // --- Section 1: fluid staffing and workforce-linked migration in scene A
-main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
+main.setup(START_SEED, 'a', 0);
 activateFluid();
 const seededFresh = poolSums().fresh; // day-one pool seeded from pop at setup
 const minedBefore = mape.minedTotal;
@@ -67,7 +67,7 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 
 // Return from a distant job on open land, and stop resting when the town is full.
 {
-	main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
+	main.setup(START_SEED, 'a', 0);
 	world.terrain.fill(TERRAIN.MEADOW);
 	mape.pop.fill(0);
 	// Terrain is flat meadow with no rebuilt speed map: an all-1 table is the old c = 1 pass.
@@ -117,8 +117,8 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 
 // --- Section 2: factory runtime — active production, construction, starvation
 {
-	main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
+	main.setup(START_SEED, 'a', 0);
+
 	const totalCo2 = () => {
 		let sum = 0;
 		for (let i = 0; i < world.n; i++) sum += mape.goods[MAPE_RES.CO2 * world.n + i];
@@ -130,10 +130,10 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 	const n = world.n;
 	mape.goods[MAPE_RES.COAL * n + idx] = 100;
 	mape.goods[MAPE_RES.IRON * n + idx] = 100;
-	mape.pop[idx] = MAPE_FACTORY_WORKERS;
+	mape.wfFresh[idx] = MAPE_FACTORY_WORKERS;
 	const co2Before = totalCo2();
 	const disturbBefore = land.disturbed[idx];
-	for (let k = 0, steps = Math.round(30 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
+	for (let k = 0, steps = Math.round(30 / SIM_STEP_SEC); k < steps; k++) mapeStepFactories(SIM_STEP_SEC);
 	console.log('factory_log=goods ' + mape.goods[MAPE_RES.GOODS * n + idx].toFixed(2) + ' coal_left ' + mape.goods[MAPE_RES.COAL * n + idx].toFixed(2) + ' rate ' + mape.factoryGoods[f].toFixed(2));
 	check('factory_produces_goods', mape.factoryGoods[f] > 0.5);
 	check('factory_consumes_coal', mape.factoryCoal[f] > 0.4);
@@ -144,24 +144,23 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 	const b = mapeAddFactory(36, 39, MAPE_FACTORY_STATE.BUILDING);
 	const bidx = 39 * world.size + 36;
 	mape.goods[MAPE_RES.LOGS * n + bidx] = 100;
-	mape.pop[bidx] = MAPE_FACTORY_BUILD_WORKERS;
-	for (let k = 0, steps = Math.round(5 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
+	mape.wfFresh[bidx] = MAPE_FACTORY_BUILD_WORKERS;
+	for (let k = 0, steps = Math.round(5 / SIM_STEP_SEC); k < steps; k++) mapeStepFactories(SIM_STEP_SEC);
 	check('factory_builds_with_logs', mape.factoryProgress[b] > 0.05);
 	const c = mapeAddFactory(3, 3, MAPE_FACTORY_STATE.BUILDING);
 	const cidx = 3 * world.size + 3;
-	mape.pop[cidx] = MAPE_FACTORY_BUILD_WORKERS;
+	mape.wfFresh[cidx] = MAPE_FACTORY_BUILD_WORKERS;
 	const starvedBefore = mape.factoryStarved[c];
-	for (let k = 0, steps = Math.round(5 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
+	for (let k = 0, steps = Math.round(5 / SIM_STEP_SEC); k < steps; k++) mapeStepFactories(SIM_STEP_SEC);
 	check('factory_starves_without_logs', mape.factoryProgress[c] === 0 && mape.factoryStarved[c] > starvedBefore + 4);
 
 	const s = mapeAddFactory(3, 9, MAPE_FACTORY_STATE.ACTIVE);
 	const sidx = 9 * world.size + 3;
-	mape.pop[sidx] = MAPE_FACTORY_WORKERS;
+	mape.wfFresh[sidx] = MAPE_FACTORY_WORKERS;
 	const starved = mape.factoryStarved[s];
-	for (let k = 0, steps = Math.round(3 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
+	for (let k = 0, steps = Math.round(3 / SIM_STEP_SEC); k < steps; k++) mapeStepFactories(SIM_STEP_SEC);
 	check('factory_starves_without_inputs', mape.factoryStarved[s] > starved + 2 && mape.factoryGoods[s] === 0);
 
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.FLUID);
 	const industryPop = mape.pop[idx];
 	mape.pop[idx] = 5;
 	mape.popDelta += 5 - industryPop;
@@ -171,7 +170,7 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 
 // --- Section 3: a starved job site founds a hamlet; pools alone never do
 {
-	main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
+	main.setup(START_SEED, 'a', 0);
 	activateFluid();
 	// Pick the worked deposit farthest from every town: that is the one that needs people.
 	let job = -1;
@@ -236,7 +235,7 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 
 // --- Section 4: diffusion engine with fluid mode — no migration walk, no NaN
 {
-	main.setup(START_SEED, '', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, '', 0);
 	activateFluid();
 	for (let k = 0, steps = Math.round(60 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
 	const { fresh, depleted } = poolSums();
@@ -246,19 +245,6 @@ check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 		if (!Number.isFinite(mape.wfFresh[i]) || !Number.isFinite(mape.wfDepleted[i])) ok = false;
 	}
 	check('diffusion_fluid_stable', ok && popSum() >= 0);
-}
-
-// --- Section 5: residents model unchanged (fluid off)
-{
-	main.setup(START_SEED, 'a', 0, MAPE_ENGINE.CATCHMENT);
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
-	let genStart = 0;
-	for (let i = 0; i < world.n; i++) genStart += mape.wfFresh[i];
-	for (let k = 0, steps = Math.round(10 / SIM_STEP_SEC); k < steps; k++) main.step(SIM_STEP_SEC);
-	let genAfter = 0;
-	for (let i = 0; i < world.n; i++) genAfter += mape.wfFresh[i];
-	check('residents_mode_generates_no_pool', genAfter === genStart);
 }
 
 const failed = checks.filter(([, ok]) => !ok);

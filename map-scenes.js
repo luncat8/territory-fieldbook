@@ -3,21 +3,20 @@
 
 const MAPE_SCENE_LAYOUTS = {
 	a: {
-		name: 'Catchment field',
+		name: 'Five-mine field',
 		// The first A layout (seed 1337), projected from 120×120 onto the survey grid.
 		mines: [[45, 34], [20, 13], [29, 22], [40, 26], [20, 41]],
 		towns: [[30, 39], [32, 7], [57, 56], [17, 31], [56, 28], [50, 15], [45, 55]]
 	},
 	b: {
-		name: 'Queue field',
+		name: 'Three-mine field',
 		// B's 48×28 reference positions, centered without stretching the routes.
 		mines: [[15, 26], [30, 39], [47, 25]],
 		towns: [[27, 23], [17, 38], [42, 36]]
 	}
 };
 const MAPE_SCENE_TOOLS = ['Inspect', 'Mine', 'Settlement', 'Erase', 'Factory', 'Sawmill', 'Charcoal works', 'Wood works', 'Farm'];
-const MAPE_SCENE_POP = 100;
-const MAPE_SCENE_FLUID_POP = 60;
+const MAPE_SCENE_POP = 60;
 
 const mapScene = { id: '', tool: 0 };
 
@@ -25,11 +24,6 @@ function mapSceneFromQuery(query) {
 	const params = new URLSearchParams(query);
 	const id = params.get('scene');
 	return id === 'a' || id === 'b' ? id : '';
-}
-
-function mapSceneEngine(id) {
-	if (id === 'a') return MAPE_ENGINE.CATCHMENT;
-	if (id === 'b') return MAPE_ENGINE.QUEUE;
 }
 
 function mapSceneWorld(seed) {
@@ -45,7 +39,7 @@ function mapSceneWorld(seed) {
 function mapSceneSeed() {
 	const layout = MAPE_SCENE_LAYOUTS[mapScene.id];
 	for (const [x, y] of layout.mines) mapSceneAddMine(y * world.size + x);
-	for (const [x, y] of layout.towns) mapePlaceSettlement(y * world.size + x, (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID ? MAPE_SCENE_FLUID_POP : MAPE_SCENE_POP), false);
+	for (const [x, y] of layout.towns) mapePlaceSettlement(y * world.size + x, MAPE_SCENE_POP, false);
 	eventsReset();
 }
 
@@ -79,11 +73,12 @@ function mapSceneEdit(x, y) {
 		if (mine >= 0) mapeRemoveMine(mine);
 		if (factory >= 0) mapeRemoveFactory(factory);
 		mape.pop[idx] = 0;
+		mape.intakeSeconds[idx] = 0;
 		eventsStatus('Actor removed. Stored resources stay in circulation.');
 	} else {
 		if (town || mine >= 0 || mapeFactoryAt(x, y) >= 0) return eventsStatus('This cell already has an actor.');
 		if (mapScene.tool === 1 && !mapSceneAddMine(idx)) return eventsStatus('No room for another mine.');
-		if (mapScene.tool === 2) mapePlaceSettlement(idx, (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID ? MAPE_SCENE_FLUID_POP : MAPE_SCENE_POP), false);
+		if (mapScene.tool === 2) mapePlaceSettlement(idx, MAPE_SCENE_POP, false);
 		if (mapScene.tool >= 4) {
 			const kind = mapScene.tool === 4 ? MAPE_FACTORY_KIND.GENERAL : mapScene.tool - 4;
 			if (!mapSceneAddFactory(idx, kind)) return eventsStatus('No room for another factory.');
@@ -95,4 +90,4 @@ function mapSceneEdit(x, y) {
 	mapeRebuildSettlements();
 }
 
-if (typeof module !== 'undefined') module.exports = { mapScene, mapSceneFromQuery, mapSceneEngine, mapSceneSeed };
+if (typeof module !== 'undefined') module.exports = { mapScene, mapSceneFromQuery, mapSceneSeed };

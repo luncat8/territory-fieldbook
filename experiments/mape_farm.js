@@ -17,14 +17,14 @@ const FIELD_SIDE = MAPE_FARM_RADIUS * 2 + 1;
 const FIELD = FIELD_SIDE * FIELD_SIDE;
 
 function blank(x = 10, y = 10) {
-	main.setup(START_SEED, 'a', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, 'a', 0);
 	world.terrain.fill(TERRAIN.MEADOW);
 	land.disturbed.fill(0);
 	economy.biomass.fill(0);
 	mape.pop.fill(0);
 	mape.money.fill(0);
 	mapeRebuildSettlements();
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
+
 	mape.scanOn = false;
 	transportRebuild();
 	return cell(x, y);
@@ -75,7 +75,7 @@ function seedFor(f, x, y, tx, ty) {
 function verifyClearing() {
 	const home = blank();
 	const f = farm(10, 10);
-	mape.pop[home] = MAPE_FACTORY_BUILD_WORKERS;
+	mape.wfFresh[home] = MAPE_FACTORY_BUILD_WORKERS;
 	// A fully claimed field makes every sample a miss: the visit costs the effort only.
 	for (let dy = -MAPE_FARM_RADIUS; dy <= MAPE_FARM_RADIUS; dy++) {
 		for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) claim(f, 10 + dx, 10 + dy);
@@ -129,7 +129,7 @@ function verifyBuildPaysInForestOrWood() {
 		for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) economy.biomass[cell(30 + dx, 30 + dy)] = 1;
 	}
 	const f = farm(30, 30);
-	mape.pop[home] = MAPE_FACTORY_BUILD_WORKERS;
+	mape.wfFresh[home] = MAPE_FACTORY_BUILD_WORKERS;
 	let ticks = 0;
 	while (mape.factoryState[f] !== MAPE_FACTORY_STATE.ACTIVE && ticks++ < 4000) {
 		mapeStepFarmBuild(f, home, 0.05, 1);
@@ -140,7 +140,7 @@ function verifyBuildPaysInForestOrWood() {
 
 	const meadow = blank(40, 40);
 	const g = farm(40, 40);
-	mape.pop[meadow] = MAPE_FACTORY_BUILD_WORKERS;
+	mape.wfFresh[meadow] = MAPE_FACTORY_BUILD_WORKERS;
 	for (let k = 0; k < 400; k++) mapeStepFarmBuild(g, meadow, 0.05, 1);
 	assert.equal(mape.factoryState[g], MAPE_FACTORY_STATE.BUILDING, 'a meadow site cannot finish without logs');
 	assert.ok(mape.factoryStarved[g] > 0, 'the meadow build starves on wood');
@@ -164,11 +164,11 @@ function verifyCrewSizing() {
 	claim(f, 20, 20);
 	mapeSyncCells();
 	assert.equal(mape.jobNeed[home], 5, 'job need equals the farmland count');
-	mape.pop[home] = 1;
+	mape.wfFresh[home] = 1;
 	mape.factoryHarvestWork[f] = 0;
 	mapeStepFarm(f, home, 0.05);
 	assert.equal(farmCells(f, 20, 20), 5, 'a crew of one works its five cells and clears nothing');
-	mape.pop[home] = 8;
+	mape.wfFresh[home] = 8;
 	mape.factoryHarvestWork[f] = 0;
 	mapeStepFarm(f, home, 0.05);
 	assert.ok(farmCells(f, 20, 20) > 5, 'spare crew clears new farmland');
@@ -179,7 +179,7 @@ function verifyCrewSizing() {
 	mapSceneEdit(50, 50);
 	const tool = mapeFactoryAt(50, 50);
 	assert.ok(tool >= 0 && mape.factoryKind[tool] === MAPE_FACTORY_KIND.FARM, 'the Farm scene tool places a farm');
-	mape.pop[cell(50, 50)] = MAPE_FACTORY_WORKERS;
+	mape.wfFresh[cell(50, 50)] = MAPE_FACTORY_WORKERS;
 	mapeStepFarm(tool, cell(50, 50), 0.05);
 	assert.ok(farmCells(tool, 50, 50) > 0, 'a fresh farm turns its crew into farmland');
 	mapScene.tool = 0;
@@ -192,7 +192,7 @@ function verifyUndermannedFieldKeepsItsCells() {
 	for (let dy = -MAPE_FARM_RADIUS; dy <= MAPE_FARM_RADIUS; dy++) {
 		for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) claim(f, 20 + dx, 20 + dy);
 	}
-	mape.pop[home] = 1;
+	mape.wfFresh[home] = 1;
 	for (let season = 0; season < 4; season++) {
 		const before = farmCells(f, 20, 20);
 		for (let k = 0; k < Math.round(MAPE_FARM_SEASON_SEC / 0.05); k++) mapeStepFarm(f, home, 0.05);
@@ -212,7 +212,7 @@ function verifyBatchHarvest() {
 		for (let dy = -MAPE_FARM_RADIUS; dy <= MAPE_FARM_RADIUS; dy++) {
 			for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) claim(f, 20 + dx, 20 + dy);
 		}
-		mape.pop[home] = FIELD_SIDE * FIELD_SIDE;
+		mape.wfFresh[home] = FIELD_SIDE * FIELD_SIDE;
 		let food = 0;
 		let harvestTicks = 0;
 		// One extra sim-second of slack: float drift at the exact 120 s edge must not decide the count.
@@ -236,7 +236,7 @@ function verifyBatchHarvest() {
 	for (let dy = -MAPE_FARM_RADIUS; dy <= MAPE_FARM_RADIUS; dy++) {
 		for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) claim(f, 20 + dx, 20 + dy);
 	}
-	mape.pop[home] = FIELD / 2;
+	mape.wfFresh[home] = FIELD / 2;
 	for (let k = 0; k < Math.round(MAPE_FARM_SEASON_SEC / 0.05); k++) mapeStepFarm(f, home, 0.05);
 	assert.ok(Math.abs(mape.factoryGoods[f] * MAPE_FARM_SEASON_SEC - totals[0] / 15 / 2) < 1e-6,
 		'half the crew halves the harvest share');
@@ -249,7 +249,7 @@ function verifyMoistureYield() {
 	const wet = blank(40, 40);
 	const f = farm(40, 40, MAPE_FACTORY_STATE.ACTIVE);
 	claim(f, 40, 40);
-	mape.pop[wet] = 1;
+	mape.wfFresh[wet] = 1;
 	hydrology.soil[wet] = MAPE_FARM_MOISTURE_OPTIMUM;
 	hydrology.soil[50 * world.size + 40] = MAPE_FARM_MOISTURE_OPTIMUM - MAPE_FARM_MOISTURE_WIDTH;
 	// Run to the first harvest with slack: float drift at the exact season edge must not decide it.
@@ -263,7 +263,7 @@ function verifyMoistureYield() {
 	// Safely outside the band the crop is exactly zero.
 	const g = farm(50, 40, MAPE_FACTORY_STATE.ACTIVE);
 	claim(g, 50, 40);
-	mape.pop[50 * world.size + 40] = 1;
+	mape.wfFresh[50 * world.size + 40] = 1;
 	hydrology.soil[50 * world.size + 40] = MAPE_FARM_MOISTURE_OPTIMUM - MAPE_FARM_MOISTURE_WIDTH - 0.05;
 	for (let n = 0; n < Math.round((MAPE_FARM_SEASON_SEC + 1) / 0.05); n++) mapeStepFarm(g, 50 * world.size + 40, 0.05);
 	assert.equal(mape.factoryGoods[g], 0, 'cell food falls to zero outside the moisture band');
@@ -278,7 +278,7 @@ function verifyWasteRing() {
 	for (let dy = -MAPE_FARM_RADIUS; dy <= MAPE_FARM_RADIUS; dy++) {
 		for (let dx = -MAPE_FARM_RADIUS; dx <= MAPE_FARM_RADIUS; dx++) claim(f, 20 + dx, 20 + dy);
 	}
-	mape.pop[home] = FIELD;
+	mape.wfFresh[home] = FIELD;
 	for (let k = 0; k < Math.round(MAPE_FARM_SEASON_SEC / 0.05); k++) mapeStepFarm(f, home, 0.05);
 	let disturbed = [];
 	for (let dy = -3; dy <= 3; dy++) {
@@ -298,7 +298,7 @@ function verifyWasteRing() {
 	const island = blank(45, 45);
 	const g = farm(45, 45, MAPE_FACTORY_STATE.ACTIVE);
 	claim(g, 45, 45);
-	mape.pop[island] = 1;
+	mape.wfFresh[island] = 1;
 	for (let dy = -3; dy <= 3; dy++) {
 		for (let dx = -3; dx <= 3; dx++) {
 			if (Math.max(Math.abs(dx), Math.abs(dy)) !== 3) continue;
@@ -309,32 +309,24 @@ function verifyWasteRing() {
 	assert.equal(land.disturbed[island], 0, 'a water pick drops the waste');
 }
 
-// Households demand and eat food with no farm on the map, in all four engines.
-function verifyHouseholdFood(engine) {
-	main.setup(START_SEED, 'a', 0, engine);
+// Households demand and eat food with no farm on the map.
+function verifyHouseholdFood() {
+	main.setup(START_SEED, 'a');
 	world.terrain.fill(TERRAIN.MEADOW);
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
-	mapeInit(engine, true);
+
+	mapeInit(true);
 	const town = 20 * world.size + 20;
 	mapePlaceSettlement(town, 20, false);
 	mapeRebuildSettlements();
 	mapeSyncCells();
 	mapeWarmDemand();
-	if (engine === MAPE_ENGINE.DIFFUSION) {
-		assert.ok(mape.demandView[MAPE_RES.FOOD][town] > 0, 'households pull food in Diffusion');
-	}
+	assert.ok(mape.demandView[MAPE_RES.FOOD][town] > 0, 'households pull food in Diffusion');
 	mapeProduceStock(MAPE_RES.FOOD, town, 1);
 	const before = mape.goodsView[MAPE_RES.FOOD][town];
-	if (engine === MAPE_ENGINE.DIFFUSION) mapeUseDiffusionStock(1);
-	if (engine === MAPE_ENGINE.CATCHMENT) mapeUseCatchments(1);
-	if (engine === MAPE_ENGINE.QUEUE) mapeServeQueues(1);
-	if (engine === MAPE_ENGINE.SITES) {
-		assert.equal(mapeSitesHouseholdHold(MAPE_RES.FOOD, town), 20 * MAPE_MARKET_FOOD_USE * MAPE_SITE_HOLD_SEC);
-		mapeSitesMetabolism(1);
-	}
-	assert.ok(Math.abs(before - mape.goodsView[MAPE_RES.FOOD][town] - 20 * (engine === MAPE_ENGINE.DIFFUSION ? MAPE_NEED_FOOD : MAPE_MARKET_FOOD_USE)) < 1e-9,
-		'household food consumption is population-scaled in ' + MAPE_ENGINE_NAME[engine]);
-	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-6, 'food consumption balances in ' + MAPE_ENGINE_NAME[engine]);
+	mapeUseDiffusionStock(1);
+	assert.ok(Math.abs(before - mape.goodsView[MAPE_RES.FOOD][town] - 20 * MAPE_NEED_FOOD) < 1e-9,
+		'household food consumption is population-scaled');
+	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-6, 'food consumption balances');
 }
 
 function verifyFoodTransport() {
@@ -344,30 +336,27 @@ function verifyFoodTransport() {
 	const oldHaul = tune.haul;
 	for (const haul of [1, 10]) {
 		tune.haul = haul;
-		for (const mode of ['diffusion', 'catchment', 'queue']) {
-			const fractions = [];
-			for (const r of [MAPE_RES.FOOD, MAPE_RES.IRON]) {
-				mape.goods.fill(0);
-				mape.demand.fill(0);
-				mape.goodsView[r][source] = 100;
-				mape.demandView[r][dest] = 1;
-				mape.goodsNext.set(mape.goods);
-				mape.workforceNext.fill(0);
-				if (mode === 'queue') mapeRouteQueues(r, SIM_STEP_SEC);
-				else mapeTransportSlice(r, world.size, world.terrain, mape.demand, mape.goods,
-					mape.goodsNext, mape.pop, mape.workforce, mape.workforceNext, SIM_STEP_SEC,
-					mode === 'catchment', mape.flowX, mape.flowY, transport);
-				const off = r * world.n;
-				const moved = mape.goodsNext[off + dest];
-				assert.ok(moved > 0 && moved <= 100, 'transport is positive and bounded');
-				assert.ok(Math.abs(mape.goodsNext[off + source] + moved - 100) < 1e-8, 'transport conserves stock');
-				fractions.push(moved);
-			}
-			const speed = mode === 'queue' ? MAPE_QUEUE_FLOW_SPEED : mode === 'catchment' ? MAPE_MARKET_FLOW_SPEED : MAPE_FLOW_SPEED;
-			const expected = Math.min(MAPE_STEP_FRAC_MAX, speed * 0.25 * haul * SIM_STEP_SEC) /
-				Math.min(MAPE_STEP_FRAC_MAX, speed * haul * SIM_STEP_SEC);
-			assert.ok(Math.abs(fractions[0] / fractions[1] - expected) < 1e-8, mode + ' uses food-specific flow before the transfer cap');
+		const fractions = [];
+		for (const r of [MAPE_RES.FOOD, MAPE_RES.IRON]) {
+			mape.goods.fill(0);
+			mape.demand.fill(0);
+			mape.goodsView[r][source] = 100;
+			mape.demandView[r][dest] = 1;
+			mape.goodsNext.set(mape.goods);
+			mape.workforceNext.fill(0);
+			mapeTransportSlice(r, world.size, world.terrain, mape.demand, mape.goods,
+				mape.goodsNext, mape.pop, mape.workforce, mape.workforceNext, SIM_STEP_SEC,
+				mape.flowX, mape.flowY, transport);
+			const off = r * world.n;
+			const moved = mape.goodsNext[off + dest];
+			assert.ok(moved > 0 && moved <= 100, 'transport is positive and bounded');
+			assert.ok(Math.abs(mape.goodsNext[off + source] + moved - 100) < 1e-8, 'transport conserves stock');
+			fractions.push(moved);
 		}
+		const speed = MAPE_FLOW_SPEED;
+		const expected = Math.min(MAPE_STEP_FRAC_MAX, speed * 0.25 * haul * SIM_STEP_SEC) /
+			Math.min(MAPE_STEP_FRAC_MAX, speed * haul * SIM_STEP_SEC);
+		assert.ok(Math.abs(fractions[0] / fractions[1] - expected) < 1e-8, 'Diffusion uses food-specific flow before the transfer cap');
 	}
 	tune.haul = oldHaul;
 }
@@ -380,5 +369,5 @@ verifyBatchHarvest();
 verifyFoodTransport();
 verifyMoistureYield();
 verifyWasteRing();
-for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QUEUE, MAPE_ENGINE.SITES]) verifyHouseholdFood(engine);
+verifyHouseholdFood();
 console.log('farm_checks=pass food_ledger=' + mapeLedgerResidual().toExponential(1));

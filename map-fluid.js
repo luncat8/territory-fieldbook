@@ -1,4 +1,4 @@
-// owns: optional fluid workforce model — fresh/depleted pools, settlement rest, hamlet spawning
+// owns: diffusion workforce model — fresh/depleted pools, settlement rest, hamlet spawning
 // edit for: generation, tire and rest rates, advection, spawn threshold
 
 const MAPE_WF_GEN = 0.05;

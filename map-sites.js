@@ -6,6 +6,10 @@ const MAPE_TRANSPORT_SPEED = 2.0;   // transit speed in cells/s (~10 s across 20
 const MAPE_SHIPMENT_CAP = 512;      // fixed SoA transit pool slots
 const MAPE_SITE_HOLD_SEC = 10;      // seconds of forward need a cell keeps unsold
 const MAPE_SITE_ORDER_MIN = 0.5;    // smallest batch worth a shipment
+const MAPE_SITE_GOODS_USE = 0.036;
+const MAPE_SITE_COAL_USE = 0.045;
+const MAPE_SITE_FOOD_USE = 0.036;
+const MAPE_SITE_RESERVE = 1.5;
 
 const mapeSites = {
 	shipRes: null,
@@ -70,9 +74,9 @@ function mapeSitePrice(r, stock, dist) {
 function mapeSitesHouseholdHold(r, i) {
 	const p = mape.pop[i];
 	if (p <= 0 || mapeIsIndustry(i)) return 0;
-	if (r === MAPE_RES.GOODS) return p * MAPE_MARKET_GOODS_USE * MAPE_SITE_HOLD_SEC + MAPE_MARKET_RESERVE;
-	if (r === MAPE_RES.COAL) return p * MAPE_MARKET_COAL_USE * MAPE_SITE_HOLD_SEC;
-	if (r === MAPE_RES.FOOD) return p * MAPE_MARKET_FOOD_USE * MAPE_SITE_HOLD_SEC;
+	if (r === MAPE_RES.GOODS) return p * MAPE_SITE_GOODS_USE * MAPE_SITE_HOLD_SEC + MAPE_SITE_RESERVE;
+	if (r === MAPE_RES.COAL) return p * MAPE_SITE_COAL_USE * MAPE_SITE_HOLD_SEC;
+	if (r === MAPE_RES.FOOD) return p * MAPE_SITE_FOOD_USE * MAPE_SITE_HOLD_SEC;
 	if (r === MAPE_RES.LOGS) return p * MAPE_NEED_LOGS * MAPE_SITE_HOLD_SEC;
 	return 0;
 }
@@ -297,10 +301,9 @@ function mapeSitesSubstep(dt) {
 	mape.goodsNext.set(mape.goods);
 	mapeDiffuseCo2Stock(mape.goods, mape.goodsNext, MAPE_RES.CO2 * n, world.size, dt, mape.flowX, mape.flowY);
 	mape.goods.set(mape.goodsNext);
-	mapeStepWorkforce(dt, mapeSites.haul);
+	mapeStepWorkforce(dt);
 	mapeSites.haul.fill(0);
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) mapeFluidStep(dt);
-	else if (!mape.fixedResidents) mapeTransportWorkers(dt);
+	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
 	mapePopulationStep(dt);
 	economyStep(dt);
 	mapeStepMoney(dt);

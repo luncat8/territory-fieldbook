@@ -16,16 +16,9 @@ function actionsSetSpeed(speed) {
 	hudRefresh(true);
 }
 
-function actionsSetEngine(mode) {
-	if (!mapeSetEngine(mode)) return;
-	eventsStatus('Economy engine: ' + MAPE_ENGINE_NAME[mape.engine] + ' · stock and progress kept.');
-	hudRefresh(true);
-	renderDraw();
-}
-
-function actionsSetWorkforceMode(mode) {
-	if (!mapeSetWorkforceMode(mode)) return;
-	eventsStatus('Workforce model: ' + MAPE_WORKFORCE_MODE_NAME[mape.workforceMode] + ' · stock and population kept.');
+function actionsSetTransfer(selector, mode) {
+	if (!mapeSetTransfer(selector, mode)) return;
+	eventsStatus('Transfer set to ' + mode + ' · stock and progress kept.');
 	hudRefresh(true);
 	renderDraw();
 }
@@ -33,7 +26,7 @@ function actionsSetWorkforceMode(mode) {
 function actionsReplayScene(fill) {
 	const speed = clock.speed;
 	const resume = clock.resumeSpeed;
-	mainSetup(world.seed, mapScene.id, fill, mape.engine);
+	mainSetup(world.seed, mapScene.id, fill);
 	clock.speed = speed;
 	clock.resumeSpeed = resume;
 	inputClearSelection();

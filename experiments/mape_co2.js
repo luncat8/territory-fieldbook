@@ -23,7 +23,7 @@ const center = 32 * world.size + 32;
 
 // Waste cell outgasses the exact amount the demand signal promises.
 {
-	main.setup(START_SEED, '', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, '', 0);
 	mape.pop.fill(0);
 	const cell = world.terrain.findIndex(t => t !== TERRAIN.WATER);
 	const before = mape.goods[off + cell];
@@ -51,7 +51,7 @@ const center = 32 * world.size + 32;
 // 600 s of the seeded survey: every source fires, the field stays in the visible band,
 // the carbon identity holds and the CO2 flow slice carries real flux.
 {
-	main.setup(START_SEED, '', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, '', 0);
 	const steps = Math.round(600 / dt);
 	let popEmit = 0;
 	let facEmit = 0;
@@ -135,7 +135,7 @@ const center = 32 * world.size + 32;
 // A point plume on a still field crosses 8 cells within 60 s — the visible-reach budget
 // behind MAPE_CO2_DIFFUSE (rms = sqrt(2 · D · t) ≈ 14.7 cells).
 {
-	main.setup(START_SEED, '', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, '', 0);
 	const goods = mape.goods;
 	const scratch = mape.goodsNext;
 	for (let i = 0; i < n; i++) goods[off + i] = 0;

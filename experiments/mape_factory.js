@@ -23,7 +23,7 @@ function cell(x, y) {
 
 // Controlled ground: walkable meadow, no towns, no sites, no forest, no stock.
 function blank() {
-	main.setup(START_SEED, '', 0, MAPE_ENGINE.DIFFUSION);
+	main.setup(START_SEED, '', 0);
 	world.terrain.fill(TERRAIN.MEADOW);
 	transportRebuild();
 	land.disturbed.fill(0);
@@ -41,7 +41,7 @@ function blank() {
 	mape.satCoal.fill(0);
 	mape.fixedResidents = true;
 	mape.surplusFeedback = true;
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
+
 	mape.scanOn = true;
 	mape.scanAcc = 0;
 	mapeRebuildSettlements();
@@ -77,11 +77,11 @@ blank();
 mape.scanOn = false;
 const b1 = mapeAddFactory(20, 20, MAPE_FACTORY_STATE.BUILDING);
 mape.goods[MAPE_RES.LOGS * world.n + cell(20, 20)] = 100;
-mape.pop[cell(20, 20)] = 1;
+mape.wfFresh[cell(20, 20)] = 1;
 const b2 = mapeAddFactory(40, 40, MAPE_FACTORY_STATE.BUILDING);
 mape.goods[MAPE_RES.LOGS * world.n + cell(40, 40)] = 100;
-mape.pop[cell(40, 40)] = 2;
-for (let k = 0; k < 200; k++) mapeStep(0.05); // 10 s
+mape.wfFresh[cell(40, 40)] = 2;
+for (let k = 0; k < 200; k++) mapeStepFactories(0.05); // Fixed crews isolate build progress from commuting.
 const g1 = mape.factoryProgress[b1];
 const g2 = mape.factoryProgress[b2];
 check('build_time_halves_when_staffing_doubles',
@@ -140,12 +140,12 @@ blank();
 mape.demandView[MAPE_RES.LOGS].fill(1);
 economy.biomass.fill(0.5);
 const sA = mapeAddFactory(10, 10, MAPE_FACTORY_STATE.ACTIVE, MAPE_FACTORY_KIND.SAWMILL);
-mape.pop[cell(10, 10)] = 1;
+mape.wfFresh[cell(10, 10)] = 1;
 mapeStepForestryFactory(sA, cell(10, 10), 1);
 const outA = mape.factoryGoods[sA];
 economy.biomass.fill(1);
 const sB = mapeAddFactory(50, 50, MAPE_FACTORY_STATE.ACTIVE, MAPE_FACTORY_KIND.SAWMILL);
-mape.pop[cell(50, 50)] = 1;
+mape.wfFresh[cell(50, 50)] = 1;
 mapeStepForestryFactory(sB, cell(50, 50), 1);
 const outB = mape.factoryGoods[sB];
 check('sawmill_output_rises_with_cover', outB > outA,
@@ -221,10 +221,10 @@ mape.scanOn = false;
 const bf = mapeAddFactory(30, 30, MAPE_FACTORY_STATE.BUILDING);
 mape.goods[MAPE_RES.LOGS * world.n + cell(30, 30)] = 50;
 mape.initialGoods = mapeGoodsTotal();
-mape.pop[cell(30, 30)] = MAPE_FACTORY_BUILD_WORKERS;
+mape.wfFresh[cell(30, 30)] = MAPE_FACTORY_BUILD_WORKERS;
 let ticks = 0;
 while (mape.factoryState[bf] !== MAPE_FACTORY_STATE.ACTIVE && ticks < 1600) {
-	mapeStep(0.05);
+	mapeStepFactories(0.05);
 	ticks++;
 }
 check('full_build_completes', mape.factoryState[bf] === MAPE_FACTORY_STATE.ACTIVE,

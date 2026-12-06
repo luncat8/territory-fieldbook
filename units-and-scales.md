@@ -8,7 +8,7 @@ wrong (see the audit in experiments/mape_diffusion_speed.js).
 
 ## time
 
-- One sim tick = SIM_STEP_SEC = 0.05 s (main.js). Engines take a duration in seconds and advance
+- One sim tick = SIM_STEP_SEC = 0.05 s (main.js). Transfer ticks take a duration in seconds and advance
   whole canonical ticks; a final partial tick is never longer than the tick.
 - Game speed multiplies tick count (CLOCK_RATES 0/1/2/4/16x), never dt.
 - Every rate in the code is per sim-second: the per-tick amount is rate x dt with dt <= 0.05 s.
@@ -19,14 +19,12 @@ wrong (see the audit in experiments/mape_diffusion_speed.js).
 | --- | --- | --- |
 | goods (coal, iron, logs, goods, food) | items per cell | >= 0, bounded by the transfer budget |
 | population | people per cell | 0..MAPE_POP_CAP (600) |
-| market pull (A/B demand) | signal | 0..1 |
 | signed demand, workforce pull, rest pull | gradient signal | sign + relative height only |
 | CO2 | ppm | 0..100 |
 | moisture, biomass, soil | fraction | 0..1 |
 
 Signals never carry goods. Hauling reads them as a normalized gradient (each direction's share
-is g·c / (Σg + ref)), so their magnitude scale is free; the market pull stays 0..1 because it is
-also displayed and asserted.
+is g·c / (Σg + ref)), so their magnitude scale is free.
 
 ## transport — a fraction of the sender's own stock
 
@@ -34,12 +32,10 @@ also displayed and asserted.
   MAPE_STEP_FRAC_MAX = 0.75 and by the stock that is actually there. A cell can never send more
   than it has, so the rule is identical for 0.1 or 1000 items, never goes negative, and needs no
   amount cap for stability.
-- Shipped speeds are rates at c = 1 (cells/s): haul 3.6, market flow 13, queue flow 14,
-  workforce walk and fluid flow/return 3.6. A move sends at most budget x max(c), so meadow
-  (c = 0.5) runs at half these — the same pace as before the speed map — and per-tick fractions
-  stay under MAPE_STEP_FRAC_MAX (queue: 0.7 of stock on a road). Sites transit stays 2.0
-  Euclidean. Food stock in field engines uses one quarter of the corresponding haul speed; pull
-  diffusion is unchanged.
+- Shipped speeds are rates at c = 1 (cells/s): haul 3.6 and workforce flow/return 3.6. A move
+  sends at most budget x max(c), so meadow (c = 0.5) runs at half these. Per-tick fractions
+  stay under MAPE_STEP_FRAC_MAX. Food stock uses one quarter of the haul speed; price diffusion
+  is unchanged. The loaded, non-dispatched Sites reference retains 2.0 Euclidean transit.
 
 - Terrain speed is dimensionless: meadow 0.5, desert 0.4, forest 0.2, hills 0.1,
   swamp 0.05, water 0. Edge conductance is the harmonic mean of endpoint speeds;
@@ -49,8 +45,9 @@ also displayed and asserted.
 - Effective speeds are capped at 1 by normalizing the whole map when tuning pushes
   its maximum above 1. Roads and ships are deferred; the reserved maximum is twice
   meadow. Ordinary terrain tuning below the cap keeps its absolute scale.
-- Catchment intake and factory scans use travel time in meadow steps (edge cost 0.5 / c);
-  Sites retains Euclidean transit. CO2, hydrology and leachate do not use this speed map.
+- Factory scans use travel time in meadow steps (edge cost 0.5 / c). Facility queues bound
+  depot room by consumption rate x intake seconds; zero seconds means unmetered. CO2, hydrology
+  and leachate do not use this speed map.
 
 ## diffusion — one Jacobi pass per tick
 
@@ -74,8 +71,6 @@ also displayed and asserted.
 | --- | --- | --- | --- |
 | MAPE_DIFFUSE — signed demand, workforce pull | 1.8 | 0.09 | ~15 cells (k = MAPE_DECAY 0.008) |
 | MAPE_CO2_DIFFUSE — CO2 stock | 0.9 | 0.045 | pairwise, no fade |
-| MAPE_CATCHMENT_DIFFUSE — A pull | 3 | 0.15 | ~5.5 cells (k = MAPE_CATCHMENT_DECAY 0.1) |
-| MAPE_QUEUE_DIFFUSE — B pull | 2 | 0.10 | ~4.5 cells (k = MAPE_QUEUE_DECAY 0.1) |
 | MAPE_WF_DIFFUSE — fluid depleted pool | 0.875 | 0.044 | pools, no fade |
 
 For land-bound fields, uniform terrain shrinks reach by sqrt(c); meadow therefore has ~0.707× the listed
@@ -87,8 +82,8 @@ MAPE_WF_REST_DECAY 0.02 -> ~9 cells).
 ## gpu / cache target
 
 - Flat Float32Arrays, structure of arrays: field[resolution * n + cell]. Neighbours come from
-  precomputed link tables per land cell (mapeMarketFlow.links); terrain is a byte mask read once
-  per cell.
+  grid-local edge conductance tables (`transport.condR` / `transport.condD`); terrain is a byte
+  mask read once per cell.
 - One pass per field per tick: read src, write dst, then swap. The JS code blits the slice back
   so buffer identities stay stable (demandView subarrays point into mape.demand); a GPU
   implementation swaps pointers instead.
@@ -101,5 +96,3 @@ MAPE_WF_REST_DECAY 0.02 -> ~9 cells).
 
 - MAPE_POP_CAP = 600 people per cell. MAPE_STORAGE_CAP = 96 storage sites — a site count, not a
   per-cell goods cap: goods per cell stay uncapped and safe because transport is fraction-based.
-- Catchment reaches 4 meadow steps of travel time (MAPE_CATCHMENT_STEPS; 8 cells on a road, the
-  stencil size); the ~5.5 cell pull reach sits just beyond the meadow reach, so a town's halo reads as one soft field, not a ring.

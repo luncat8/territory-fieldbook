@@ -1,4 +1,4 @@
-// owns: humidity/CO2 forest response, carbon exchange and all-engine regression gates
+// owns: humidity/CO2 forest response, carbon exchange and shared-tick regression gates
 // run: node experiments/mape_forest.js
 
 const assert = require('node:assert/strict');
@@ -9,8 +9,8 @@ const root = path.join(__dirname, '..');
 for (const [, file] of fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"><\/script>/g)) {
 	vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
 }
-for (const mode of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QUEUE, MAPE_ENGINE.SITES]) {
-	main.setup(START_SEED, '', 0, mode);
+for (const mode of MAPE_TRANSFER_MODES.itemFlow) {
+	main.setup(START_SEED);
 	assert.ok(!world.terrain.includes(TERRAIN.FOREST));
 	const i = world.terrain.findIndex(t => t === TERRAIN.HILLS);
 	hydrology.soil[i] = 0.5;
@@ -40,8 +40,8 @@ for (const mode of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QU
 	economy.biomass.fill(0);
 	economyStep(10);
 	assert.equal(economy.biomass[i], 0, 'no carbon means no growth');
-	console.log('forest_engine=' + mode + ' cover_10s=' + cover.toFixed(3) + ' carbon_error_lt=0.000001');
-	main.setup(START_SEED, '', 0, mode);
+	console.log('forest_item_transfer=' + mode + ' cover_10s=' + cover.toFixed(3) + ' carbon_error_lt=0.000001');
+	main.setup(START_SEED);
 	const start = economy.biomass.slice();
 	for (let k = 0; k < 200; k++) main.step(0.05);
 	assert.ok(economy.biomass.some((b, k) => Math.abs(b - start[k]) > 0.05));

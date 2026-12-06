@@ -36,7 +36,7 @@ function toggle(id, checked) {
 }
 
 function simulationSnapshot() {
-	return run('JSON.stringify([clock, random.seed, mape.engine, mape.goods, mape.demand, mape.marketSignal, mape.pop, mape.workforce, mape.massIn, mape.massOut, mape.minedTotal, party.x, party.y, mape.surplusFeedback, mape.localPressure])');
+	return run('JSON.stringify([clock, random.seed, mape.priceFlow, mape.itemFlow, mape.workerFlow, mape.goods, mape.demand, mape.pop, mape.workforce, mape.massIn, mape.massOut, mape.minedTotal, party.x, party.y, mape.surplusFeedback])');
 }
 
 function displaySnapshot() {
@@ -83,10 +83,8 @@ check('amount_depleted_legend', elements.get('ui-map-layer').textContent === 'Am
 check('depleted_flow_controls_enabled', !elements.get('ui-flow').disabled && !elements.get('ui-flow-motion').disabled);
 run('hud.itemRadios[7].click()');
 check('fresh_flow_controls_enabled', !elements.get('ui-flow').disabled);
-run('hudEconomy.workforceRadios[0].click()');
-check('resident_pools_have_no_flow_controls', elements.get('ui-flow').disabled);
-run('hudEconomy.workforceRadios[1].click()');
-check('fluid_flow_controls_restore', !elements.get('ui-flow').disabled);
+run('hudSetTransfer("workerFlow", "particles")');
+check('unavailable_worker_mode_keeps_flow', !elements.get('ui-flow').disabled && run('mape.workerFlow === "diffusion"'));
 check('amount_worker_fields', run('renderItemField(MAPE_VIEW_ITEM.FRESH, false) === mape.wfFresh && renderItemField(MAPE_VIEW_ITEM.DEPLETED, false) === mape.wfDepleted && renderItemField(MAPE_VIEW_ITEM.POPULATION, false) === mape.pop'));
 run('hud.itemRadios[0].click()');
 run('hud.demandItemRadios[6].click()');
@@ -138,21 +136,15 @@ toggle('ui-source-markers', false);
 check('hidden_actors_hide_labels', elements.get('ui-actor-labels').disabled && elements.get('ui-map-key').textContent === '');
 toggle('ui-settlement-markers', true);
 toggle('ui-source-markers', true);
-const pressure = elements.get('ui-pressure');
-check('survey_pressure_exposed', !pressure.disabled);
-pressure.checked = true;
-pressure.dispatch('change', { target: pressure });
-run('hudSetEngine(MAPE_ENGINE.DIFFUSION)');
-check('signed_engine_disables_ambient_pressure', pressure.disabled && pressure.checked && /signed/.test(elements.get('ui-demand-scale').className));
-run('hudSetEngine(MAPE_ENGINE.CATCHMENT)');
-check('market_engine_restores_pressure', !pressure.disabled && pressure.checked && run('mape.localPressure'));
 const customDisplay = displaySnapshot();
-run('hudSetEngine(MAPE_ENGINE.QUEUE)');
-check('engine_keeps_display', customDisplay === displaySnapshot());
+const customSimulation = simulationSnapshot();
+run('hudSetTransfer("priceFlow", "road"); hudSetTransfer("itemFlow", "particles")');
+check('unavailable_modes_keep_display_and_simulation', customDisplay === displaySnapshot() && customSimulation === simulationSnapshot());
+check('diffusion_uses_signed_legend', /signed/.test(elements.get('ui-demand-scale').className));
 
 run('world.terrain[0] = TERRAIN.MEADOW; mape.viewItem = MAPE_RES.COAL; mape.goodsView[0][0] = 10; renderSetStyle(RENDER_STYLE.A); renderEconomyCells(VIEW.AMOUNT)');
 check('a_stock_palette', run('Array.from(render.pixels.slice(0,4)).join()') === '241,245,250,255');
-run('mape.demandView[0][0] = 1; renderEconomyCells(VIEW.DEMAND)');
+run('mape.demandView[0][0] = RENDER_DEMAND_MAX; renderEconomyCells(VIEW.DEMAND)');
 check('a_demand_palette', run('Array.from(render.pixels.slice(0,4)).join()') === '255,230,51,255');
 run('mape.goodsView[0][0] = 8; renderSetStyle(RENDER_STYLE.B); renderEconomyCells(VIEW.AMOUNT)');
 check('b_stock_palette', run('Array.from(render.pixels.slice(0,4)).join()') === '255,241,198,255');

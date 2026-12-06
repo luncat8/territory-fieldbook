@@ -29,18 +29,15 @@ function mapeUseDiffusionStock(dt) {
 	for (let i = 0; i < world.n; i++) {
 		const p = pop[i];
 		if (p <= 0 || mapeIsIndustry(i)) continue;
-		mapeUseLocalStock(MAPE_RES.GOODS, i, p * MAPE_NEED_GOODS * dt);
-		mapeUseLocalStock(MAPE_RES.COAL, i, p * MAPE_NEED_COAL * dt);
-		mapeUseLocalStock(MAPE_RES.LOGS, i, p * MAPE_NEED_LOGS * dt);
-		mapeUseLocalStock(MAPE_RES.FOOD, i, p * MAPE_NEED_FOOD * dt);
+		mapeIntakeUse(MAPE_RES.GOODS, i, p * MAPE_NEED_GOODS * dt, dt);
+		mapeIntakeUse(MAPE_RES.COAL, i, p * MAPE_NEED_COAL * dt, dt);
+		mapeIntakeUse(MAPE_RES.LOGS, i, p * MAPE_NEED_LOGS * dt, dt);
+		mapeIntakeUse(MAPE_RES.FOOD, i, p * MAPE_NEED_FOOD * dt, dt);
 	}
 }
 
 function mapePopulationRate(r) {
-	if (mape.engine === MAPE_ENGINE.DIFFUSION) {
-		return r === MAPE_RES.GOODS ? MAPE_NEED_GOODS : r === MAPE_RES.FOOD ? MAPE_NEED_FOOD : MAPE_NEED_COAL;
-	}
-	return r === MAPE_RES.GOODS ? MAPE_MARKET_GOODS_USE : r === MAPE_RES.FOOD ? MAPE_MARKET_FOOD_USE : MAPE_MARKET_COAL_USE;
+	return r === MAPE_RES.GOODS ? MAPE_NEED_GOODS : r === MAPE_RES.FOOD ? MAPE_NEED_FOOD : MAPE_NEED_COAL;
 }
 
 // Farm, forage and firewood cover part of a town's need; the rest is the market's job.
@@ -52,60 +49,16 @@ function mapeSubsistence(i) {
 	return share > 1 ? 1 : share;
 }
 
-// Waste cuts carrying capacity to zero; Fluid field also empties industry cells, while
-// Residents keeps the crew that walked to the site.
+// Industry hosts travelling workforce, not resident households.
 function mapePopCapacity(i) {
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID && mapeIsIndustry(i)) return 0;
+	if (mape.workerFlow === 'diffusion' && mapeIsIndustry(i)) return 0;
 	return MAPE_POP_CAP * landProductivity(i);
-}
-
-function mapePopulationAttract(i) {
-	const p = mape.pop[i];
-	const work = mape.workforce[i];
-	const need = work / (p + work + 1);
-	return Math.min(1, mapePopulationImports(i) + need);
 }
 
 // Farm, goods and firewood imports share the lift above own-ground subsistence; the weights
 // are the balance subject. With no farms satFood is 0 and the seeded map keeps its deficit.
 function mapePopulationImports(i) {
 	return 0.45 * mape.satFood[i] + 0.40 * mape.satGoods[i] + 0.15 * mape.satCoal[i];
-}
-
-function mapePopulationTransfer(a, b, dt, next, cond) {
-	const pa = mape.pop[a];
-	const pb = mape.pop[b];
-	const attractA = mapePopulationAttract(a);
-	const attractB = mapePopulationAttract(b);
-	const c = cond ? transportEdge(cond.speed[a], cond.speed[b]) : 1;
-	const flux = (MAPE_MIGRATE * (pa - pb) * 0.5 + MAPE_MIGRATE_BIAS * (pa + pb) * (attractB - attractA)) * tune.migration * dt * c;
-	if (Math.abs(flux) <= 1e-9) return;
-	const src = flux > 0 ? a : b;
-	const dst = flux > 0 ? b : a;
-	const amount = Math.min(Math.abs(flux), next[src], mapePopCapacity(dst) - next[dst]);
-	if (amount <= 0) return;
-	const before = next[src] + next[dst];
-	next[src] -= amount;
-	next[dst] += amount;
-	mape.popDelta += next[src] + next[dst] - before;
-}
-
-function mapePopulationMigration(dt) {
-	const size = world.size;
-	const terrain = world.terrain;
-	const pop = mape.pop;
-	const next = mape.popNext;
-	next.set(pop);
-	for (let y = 0; y < size; y++) {
-		const row = y * size;
-		for (let x = 0; x < size; x++) {
-			const i = row + x;
-			if (terrain[i] === TERRAIN.WATER || pop[i] <= 0) continue;
-			if (x + 1 < size && terrain[i + 1] !== TERRAIN.WATER) mapePopulationTransfer(i, i + 1, dt, next, transport);
-			if (y + 1 < size && terrain[i + size] !== TERRAIN.WATER) mapePopulationTransfer(i, i + size, dt, next, transport);
-		}
-	}
-	pop.set(next);
 }
 
 function mapePopulationClamp() {
@@ -155,12 +108,9 @@ function mapePopulationStep(dt) {
 		mape.massIn += mape.goods[slot] - before;
 	}
 	if (mapePopulationClamp()) mapeRebuildSettlements();
-	// Scenes that pin residents keep them; every live engine lets food decide.
+	// Reference layouts pin households; the survey lets food decide.
 	if (!mape.fixedResidents) mapePopulationGrowth(dt);
 	// totalPop is the published figure; growth must not leave it a step behind.
-	mapeRebuildSettlements();
-	if (mape.fixedResidents || mape.engine !== MAPE_ENGINE.DIFFUSION) return;
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.RESIDENTS) mapePopulationMigration(dt);
 	mapeRebuildSettlements();
 }
 
@@ -194,7 +144,7 @@ function mapePopulationGrowth(dt) {
 		const own = mapeSubsistence(i);
 		const imports = mapePopulationImports(i);
 		const feed = own + (1 - own) * imports;
-		const cap = settlement && mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID
+		const cap = settlement && mape.workerFlow === 'diffusion'
 			? Math.max(before, mapeFluidCapacity(i))
 			: Math.max(before, mapePopCapacity(i));
 		const influence = 1 + MAPE_INFLUENCE_GROWTH * mapePlayerInfluence(i);

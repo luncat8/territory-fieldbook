@@ -288,17 +288,14 @@ function mapeScanTryRegion(region) {
 	const at = mapeScanAnchorAt;
 	at.x = region.cx;
 	at.y = region.cy;
-	if (general && mape.engine !== MAPE_ENGINE.SITES && !mapeScanDepositAnchor(region.towns, deposits, at)) return false;
+	if (general && !mapeScanDepositAnchor(region.towns, deposits, at)) return false;
 	const dep = general ? deposits : null;
 	if (mapeScanPlaceKind(kind, region, at, dep)) return true;
 	return fallback >= 0 && mapeScanPlaceKind(fallback, region, at, dep);
 }
 
-// Sites scores the region disc by margin; the field engines snap around the centroid.
 function mapeScanPlaceKind(kind, region, at, deposits) {
-	const site = mape.engine === MAPE_ENGINE.SITES
-		? mapeSitesScanSite(region.anchor, kind)
-		: mapeScanSnapSite(kind, Math.round(at.x), Math.round(at.y), region.towns, deposits);
+	const site = mapeScanSnapSite(kind, Math.round(at.x), Math.round(at.y), region.towns, deposits);
 	return site >= 0 && mapeScanPlace(site, kind);
 }
 

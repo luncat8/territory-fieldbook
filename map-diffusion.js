@@ -17,13 +17,9 @@ const MAPE_TRANSPORT_BASE = 0.5;
 const MAPE_TRANSPORT_REF_POP = 1.0;
 const MAPE_WORK_SIGNAL = 3.2;
 const MAPE_WORK_DECAY = 0.10;
-const MAPE_WORK_SPEED = 3.6;
-const MAPE_WORK_LEAVE = 0.07;
-const MAPE_WORK_GRAD_REF = 0.03;
 const MAPE_STEP_FRAC_MAX = 0.75;
 const MAPE_WARM_SEC = 8;
 const MAPE_SWITCH_WARM_SEC = 2;
-const MAPE_MARKET_WARM_SEC = 3;
 const MAPE_EPS = 1e-6;
 const MAPE_DENORM_FLOOR = 1e-12;
 
@@ -87,9 +83,27 @@ function mapeTabulateJobs() {
 	}
 }
 
-function mapeInjectDemand(dt, marketsOnly) {
-	const local = !mapeMarketEngine();
-	if (!local && marketsOnly) return;
+function mapeResetMarketFields(fill) {
+	const n = world.n;
+	for (let r = 0; r < MAPE_R; r++) {
+		const off = r * n;
+		const end = off + n;
+		mape.demand.fill(0, off, end);
+		mape.demandNext.fill(0, off, end);
+		mape.flowX.fill(0, off, end);
+		mape.flowY.fill(0, off, end);
+		for (let i = 0; i < n; i++) {
+			if (world.terrain[i] === TERRAIN.WATER) continue;
+			mape.demand[off + i] = mapeIsMarketItem(r) ? fill : 0;
+		}
+	}
+}
+
+function mapeIsMarketItem(r) {
+	return r === MAPE_RES.COAL || r === MAPE_RES.GOODS || r === MAPE_RES.FOOD;
+}
+
+function mapeInjectDemand(dt) {
 	const n = world.n;
 	const size = world.size;
 	const water = TERRAIN.WATER;
@@ -107,13 +121,12 @@ function mapeInjectDemand(dt, marketsOnly) {
 		const t = terrain[i];
 		if (t === water) continue;
 		const p = pop[i];
-		if (p > 0 && local) {
+		if (p > 0) {
 			const want = p * mapeMoneyBuy(i) * gain;
 			demand[goodsOff + i] += want * MAPE_NEED_GOODS;
 			demand[coalOff + i] += want * MAPE_NEED_COAL;
 			demand[foodOff + i] += want * MAPE_NEED_FOOD;
 		}
-		if (marketsOnly) continue;
 		if (p > 0 && !mapeIsIndustry(i)) demand[MAPE_RES.LOGS * n + i] += p * MAPE_NEED_LOGS * gain;
 		if (p > 0) demand[co2Off + i] -= p * MAPE_NEED_COAL * gain;
 		const uptake = economyForestRate(i, goods[co2Off + i]) * BIO_CARBON_PER_COVER;
@@ -125,23 +138,21 @@ function mapeInjectDemand(dt, marketsOnly) {
 		if (st === MAPE_FACTORY_STATE.GONE) continue;
 		const idx = mape.factoryY[f] * size + mape.factoryX[f];
 		const kind = mape.factoryKind[f];
-			if (kind !== MAPE_FACTORY_KIND.GENERAL) {
-				if (marketsOnly) continue;
-				if (st === MAPE_FACTORY_STATE.BUILDING) {
-					// Construction hauls logs to the site; a sawmill fells its own footprint instead.
-					if (kind !== MAPE_FACTORY_KIND.SAWMILL) demand[MAPE_RES.LOGS * n + idx] += MAPE_BUILD_WOOD_RATE * gain;
-				} else if (kind === MAPE_FACTORY_KIND.CHARCOAL || kind === MAPE_FACTORY_KIND.WOOD) {
-					demand[MAPE_RES.LOGS * n + idx] += MAPE_FORESTRY_INPUT * gain;
-					if (kind === MAPE_FACTORY_KIND.CHARCOAL) demand[co2Off + idx] -= mape.factoryCo2[f] * gain;
-				}
-				continue;
+		if (kind !== MAPE_FACTORY_KIND.GENERAL) {
+			if (st === MAPE_FACTORY_STATE.BUILDING) {
+				// A sawmill fells its own footprint instead of hauling construction logs.
+				if (kind !== MAPE_FACTORY_KIND.SAWMILL) demand[MAPE_RES.LOGS * n + idx] += MAPE_BUILD_WOOD_RATE * gain;
+			} else if (kind === MAPE_FACTORY_KIND.CHARCOAL || kind === MAPE_FACTORY_KIND.WOOD) {
+				demand[MAPE_RES.LOGS * n + idx] += MAPE_FORESTRY_INPUT * gain;
+				if (kind === MAPE_FACTORY_KIND.CHARCOAL) demand[co2Off + idx] -= mape.factoryCo2[f] * gain;
 			}
+			continue;
+		}
 		if (st === MAPE_FACTORY_STATE.BUILDING) {
-			if (!marketsOnly) demand[MAPE_RES.LOGS * n + idx] += MAPE_BUILD_WOOD_RATE * gain;
+			demand[MAPE_RES.LOGS * n + idx] += MAPE_BUILD_WOOD_RATE * gain;
 		} else if (st === MAPE_FACTORY_STATE.ACTIVE || st === MAPE_FACTORY_STATE.IDLE) {
 			// An idled plant still wants its inputs; demand is what wakes it.
-			if (local) demand[coalOff + idx] += MAPE_FACTORY_COAL * gain;
-			if (marketsOnly) continue;
+			demand[coalOff + idx] += MAPE_FACTORY_COAL * gain;
 			demand[ironOff + idx] += MAPE_FACTORY_IRON * gain;
 			if (st === MAPE_FACTORY_STATE.ACTIVE) demand[co2Off + idx] -= MAPE_FACTORY_CO2 * gain;
 		}
@@ -149,8 +160,6 @@ function mapeInjectDemand(dt, marketsOnly) {
 	if (!mape.surplusFeedback) return;
 	const stockStep = MAPE_STOCK_SIGNAL * dt;
 	for (let r = 0; r < MAPE_RES.CO2; r++) {
-		const marketItem = mapeIsMarketItem(r);
-		if (marketItem ? !local : marketsOnly) continue;
 		const off = r * n;
 		for (let i = 0; i < n; i++) {
 			const stock = goods[off + i];
@@ -160,14 +169,11 @@ function mapeInjectDemand(dt, marketsOnly) {
 	}
 }
 
-function mapeDiffuseFields(dt, marketsOnly) {
-	const marketFlow = mapeMarketEngine();
+function mapeDiffuseFields(dt) {
 	const size = world.size;
 	const n = world.n;
 	const terrain = world.terrain;
 	for (let r = 0; r < MAPE_R; r++) {
-		const marketItem = mapeIsMarketItem(r);
-		if (marketItem ? marketFlow : marketsOnly) continue;
 		const landOnly = r !== MAPE_RES.CO2;
 		mape.dissipated += mapeDiffuseSlice(mape.demand, mape.demandNext, r * n, size, terrain, landOnly, MAPE_DIFFUSE, MAPE_DECAY, dt, transport);
 	}
@@ -195,11 +201,11 @@ function mapeHaulBudget(i, stock, fraction, pop, work) {
 	return stock * fraction * (MAPE_TRANSPORT_BASE + (1 - MAPE_TRANSPORT_BASE) * staff);
 }
 
-function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, workNext, dt, fast, flowX, flowY, cond) {
+function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, workNext, dt, flowX, flowY, cond, limits) {
 	const off = r * size * size;
 	const water = TERRAIN.WATER;
-	const baseFrac = Math.min(MAPE_STEP_FRAC_MAX, (fast ? MAPE_MARKET_FLOW_SPEED : MAPE_FLOW_SPEED) * mapeFoodFlowMultiplier(r) * tune.haul * dt);
-	const gradRef = fast ? MAPE_MARKET_GRAD_REF : MAPE_GRAD_REF;
+	const baseFrac = Math.min(MAPE_STEP_FRAC_MAX, MAPE_FLOW_SPEED * mapeFoodFlowMultiplier(r) * tune.haul * dt);
+	const gradRef = MAPE_GRAD_REF;
 	let workTotal = 0;
 	for (let y = 0; y < size; y++) {
 		const row = y * size;
@@ -208,9 +214,9 @@ function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, wo
 			const p = off + i;
 			const stock = goods[p];
 			if (stock <= MAPE_EPS || terrain[i] === water) continue;
-			const budget = fast ? mapeMarketUsable(r, i, stock) * baseFrac : mapeHaulBudget(i, stock, baseFrac, pop, work);
+			const budget = mapeHaulBudget(i, stock, baseFrac, pop, work);
 			if (budget <= 0) continue;
-			const effort = mapePushUpGradient(x, y, i, p, size, demand, next, budget, gradRef, 0, null, flowX, flowY, false, cond);
+			const effort = mapePushUpGradient(x, y, i, p, size, demand, next, budget, gradRef, 0, null, flowX, flowY, false, cond, limits);
 			if (effort <= 0) continue;
 			workNext[i] += effort;
 			workTotal += effort;
@@ -219,14 +225,11 @@ function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, wo
 	return workTotal;
 }
 
-// Job slots stay factual in jobNeed; only the pull field carries walking work, and only for residents.
-function mapeStepWorkforce(dt, transportBuffer) {
+// Workforce pulls respond to unfilled job slots and cash-backed wage offers.
+function mapeStepWorkforce(dt) {
 	const n = world.n;
-	const pop = mape.pop;
 	const job = mape.jobNeed;
 	const work = mape.workforce;
-	const hauling = mape.workforceMode === MAPE_WORKFORCE_MODE.RESIDENTS;
-	const invDt = 1 / dt;
 	const signal = MAPE_WORK_SIGNAL * dt;
 	// Demand is "proportional on what the factory needs and gets" (draft): once a site is
 	// staffed with fresh workforce, its pull falls to zero instead of keep calling for more.
@@ -234,45 +237,9 @@ function mapeStepWorkforce(dt, transportBuffer) {
 	for (let i = 0; i < n; i++) {
 		const present = mapeWorkPresent(i);
 		const siteNeed = job[i] > 0 ? Math.max(0, job[i] - present) : 0;
-		const haulNeed = hauling ? transportBuffer[i] * invDt : 0;
-		if (siteNeed > 0) {
-			if (hauling && siteNeed + haulNeed <= pop[i]) continue;
-			work[i] += (siteNeed * mapeMoneyHire(i) + haulNeed) * signal;
-		} else if (haulNeed > pop[i]) {
-			work[i] += (haulNeed - pop[i]) * 0.25 * dt;
-		}
+		if (siteNeed > 0) work[i] += siteNeed * mapeMoneyHire(i) * signal;
 	}
 	mapeDiffuseSlice(work, mape.workforceNext, 0, world.size, world.terrain, true, MAPE_DIFFUSE, MAPE_WORK_DECAY, dt, transport);
-}
-
-function mapeTransportWorkers(dt) {
-	const size = world.size;
-	const water = TERRAIN.WATER;
-	const terrain = world.terrain;
-	const disturbed = land.disturbed;
-	const pop = mape.pop;
-	const next = mape.popNext;
-	const job = mape.jobNeed;
-	const work = mape.workforce;
-	let walkFrac = MAPE_WORK_SPEED * tune.walk * dt;
-	if (walkFrac > MAPE_STEP_FRAC_MAX) walkFrac = MAPE_STEP_FRAC_MAX;
-	const leaveFrac = MAPE_WORK_LEAVE * dt;
-	let moved = false;
-	next.set(pop);
-	for (let y = 0; y < size; y++) {
-		const row = y * size;
-		for (let x = 0; x < size; x++) {
-			const i = row + x;
-			const curPop = pop[i];
-			const idle = curPop - job[i];
-			if (idle <= MAPE_EPS || terrain[i] === water) continue;
-			const budget = idle * (curPop >= MAPE_SETTLE_MIN ? leaveFrac : walkFrac);
-			if (mapePushUpGradient(x, y, i, i, size, work, next, budget, MAPE_WORK_GRAD_REF, MAPE_POP_CAP, disturbed, null, null, false, transport) > 0) moved = true;
-		}
-	}
-	if (!moved) return;
-	pop.set(next);
-	mapeRebuildSettlements();
 }
 
 function mapeDiffusionTick(dt) {
@@ -285,35 +252,27 @@ function mapeDiffusionTick(dt) {
 	const workScratch = mape.workforceNext;
 	mapeSyncLocks();
 	mapeSyncCells();
-	mapeInjectDemand(dt);
-	mapeDiffuseFields(dt);
-	const queues = mape.engine === MAPE_ENGINE.QUEUE;
-	const catchment = mape.engine === MAPE_ENGINE.CATCHMENT;
-	if (catchment || queues) mapeUpdateMarketFields(dt);
-	if (queues) mapeServeQueues(dt);
+	if (mape.priceFlow === 'diffusion') {
+		mapeInjectDemand(dt);
+		mapeDiffuseFields(dt);
+	}
 	mapeEmitWasteCo2(dt);
 	goodsNext.set(goods);
 	workScratch.fill(0);
 	mape.flowX.fill(0);
 	mape.flowY.fill(0);
 	mape.flowDt = dt;
-	for (let r = 0; r < MAPE_RES.CO2; r++) {
-		const marketItem = mapeIsMarketItem(r);
-		if (queues && marketItem) {
-			mapeRouteQueues(r, dt, transport);
-			continue;
+	const intake = mapePrepareIntake() ? mape.intakeLimits : null;
+	if (mape.itemFlow === 'diffusion') {
+		for (let r = 0; r < MAPE_RES.CO2; r++) {
+			mape.transportWork += mapeTransportSlice(r, size, terrain, mape.demand, goods, goodsNext, mape.pop, mape.workforce, workScratch, dt, mape.flowX, mape.flowY, transport, intake);
 		}
-		const fast = catchment && marketItem;
-		const guide = fast ? mapeFilterMarketDemand(r) : mape.demand;
-		mape.transportWork += mapeTransportSlice(r, size, terrain, guide, goods, goodsNext, mape.pop, mape.workforce, workScratch, dt, fast, mape.flowX, mape.flowY, transport);
 	}
 	mapeDiffuseCo2Stock(goods, goodsNext, MAPE_RES.CO2 * n, size, dt, mape.flowX, mape.flowY);
 	goods.set(goodsNext);
-	if (catchment) mapeUseCatchments(dt);
-	if (mape.engine === MAPE_ENGINE.DIFFUSION) mapeUseDiffusionStock(dt);
-	mapeStepWorkforce(dt, workScratch);
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) mapeFluidStep(dt);
-	else if (!mape.fixedResidents) mapeTransportWorkers(dt);
+	mapeUseDiffusionStock(dt);
+	mapeStepWorkforce(dt);
+	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
 	mapePopulationStep(dt);
 	mapeStepMines(dt);
 	mapeStepFactories(dt);
@@ -335,21 +294,15 @@ function mapeStepDiffusion(seconds) {
 }
 
 // Rebuild the visible signals without advancing inventories or the clock.
-function mapeWarmDemand(marketsOnly) {
-	if (!marketsOnly) mapeSyncCells();
-	const fieldMarkets = mapeMarketEngine();
-	if (!marketsOnly || !fieldMarkets) {
-		const dissipated = mape.dissipated;
-		const steps = Math.round((marketsOnly ? MAPE_SWITCH_WARM_SEC : MAPE_WARM_SEC) / SIM_STEP_SEC);
-		for (let s = 0; s < steps; s++) {
-			mapeInjectDemand(SIM_STEP_SEC, marketsOnly);
-			mapeDiffuseFields(SIM_STEP_SEC, marketsOnly);
-		}
-		mape.dissipated = dissipated;
+function mapeWarmDemand(short) {
+	mapeSyncCells();
+	const dissipated = mape.dissipated;
+	const steps = Math.round((short ? MAPE_SWITCH_WARM_SEC : MAPE_WARM_SEC) / SIM_STEP_SEC);
+	for (let s = 0; s < steps; s++) {
+		mapeInjectDemand(SIM_STEP_SEC);
+		mapeDiffuseFields(SIM_STEP_SEC);
 	}
-	if (!fieldMarkets) return;
-	const marketSteps = Math.round((marketsOnly ? MAPE_SWITCH_WARM_SEC : MAPE_MARKET_WARM_SEC) / SIM_STEP_SEC);
-	for (let s = 0; s < marketSteps; s++) mapeUpdateMarketFields(SIM_STEP_SEC);
+	mape.dissipated = dissipated;
 }
 
 // Exercises the exact diffusion + advection kernels at arbitrary R and grid size for Phase 1 scaling gates.
@@ -363,7 +316,7 @@ function mapeKernelStep(size, rCount, terrain, demand, demandNext, goods, goodsN
 	workNext.fill(0);
 	const matCount = rCount > 1 ? rCount - 1 : 1;
 	for (let r = 0; r < matCount; r++) {
-		mapeTransportSlice(r, size, terrain, demand, goods, goodsNext, pop, work, workNext, dt, false, null, null, cond);
+		mapeTransportSlice(r, size, terrain, demand, goods, goodsNext, pop, work, workNext, dt, null, null, cond);
 	}
 	if (rCount > 1) mapeDiffuseCo2Stock(goods, goodsNext, (rCount - 1) * n, size, dt);
 	goods.set(goodsNext);

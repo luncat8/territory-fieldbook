@@ -37,7 +37,7 @@ const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fi
 // Budget: max stays 1.0 by normalization, so every shipped D stays inside MAPE_MIX_MAX.
 {
 	const built = transportBuild(meadow, size);
-	const shipped = [MAPE_DIFFUSE, MAPE_CO2_DIFFUSE, MAPE_CATCHMENT_DIFFUSE, MAPE_QUEUE_DIFFUSE, MAPE_WF_DIFFUSE];
+	const shipped = [MAPE_DIFFUSE, MAPE_CO2_DIFFUSE, MAPE_WF_DIFFUSE];
 	let ok = built.maxSpeed <= 1 + 1e-12 && built.maxCond <= 1 + 1e-12;
 	for (const d of shipped) {
 		if (!(d * built.maxCond * SIM_STEP_SEC <= MAPE_MIX_MAX + 1e-12)) ok = false;
@@ -163,7 +163,7 @@ const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fi
 	for (let t = 0; t < 6000; t++) {
 		pull[buyer] = 1;
 		pull[source] = 0;
-		mapeDiffuseSlice(pull, scratch, 0, sz, terr, true, MAPE_CATCHMENT_DIFFUSE, 0, SIM_STEP_SEC, cond);
+		mapeDiffuseSlice(pull, scratch, 0, sz, terr, true, MAPE_DIFFUSE, 0, SIM_STEP_SEC, cond);
 	}
 	pull[buyer] = 1;
 	pull[source] = 0;
@@ -180,7 +180,7 @@ const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fi
 	for (let t = 0; t < 6000; t++) {
 		next.set(goods);
 		flowX.fill(0);
-		mapeTransportSlice(0, sz, terr, pull, goods, next, pop, work, effort, SIM_STEP_SEC, false, flowX, flowY, cond);
+		mapeTransportSlice(0, sz, terr, pull, goods, next, pop, work, effort, SIM_STEP_SEC, flowX, flowY, cond);
 		goods.set(next);
 		swampFlow += flowX[8 * sz + 8];
 		detourFlow += flowX[5 * sz + 8];
@@ -241,7 +241,7 @@ const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fi
 	const field = new Float64Array(n);
 	const scratch = new Float64Array(n);
 	field[center] = 1000;
-	for (let t = 0; t < 80; t++) mapeDiffuseSlice(field, scratch, 0, size, terr, true, MAPE_CATCHMENT_DIFFUSE, 0, SIM_STEP_SEC, built);
+	for (let t = 0; t < 80; t++) mapeDiffuseSlice(field, scratch, 0, size, terr, true, MAPE_DIFFUSE, 0, SIM_STEP_SEC, built);
 	let lo = Infinity;
 	let hi = -Infinity;
 	let sum = 0;
@@ -254,17 +254,10 @@ const ones = { condR: new Float32Array(n).fill(1), condD: new Float32Array(n).fi
 		'lo=' + lo.toExponential(2) + ' hi=' + hi.toFixed(3) + ' residual=' + Math.abs(sum - 1000).toExponential(2));
 }
 
-// Exercise both workforce modes and all field engines with the shipped terrain table.
-for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QUEUE]) {
-	for (const mode of [MAPE_WORKFORCE_MODE.RESIDENTS, MAPE_WORKFORCE_MODE.FLUID]) {
-		main.setup(START_SEED, '', 0, engine);
-		mapeSetWorkforceMode(mode);
-		for (let t = 0; t < 200; t++) mapeStep(SIM_STEP_SEC);
-		const residual = Math.abs(mapeLedgerResidual());
-		check('ledger_engine_' + engine + '_workforce_' + mode, residual < 1e-6 && Math.abs(mapePopResidual()) < 1e-6 && mape.goods.every(v => Number.isFinite(v) && v >= 0),
-			'residual=' + residual.toExponential(2));
-	}
-}
+// The shared tick uses the shipped terrain table.
+main.setup(START_SEED);
+for (let t = 0; t < 200; t++) mapeStep(SIM_STEP_SEC);
+check('shared_tick_ledgers', Math.abs(mapeLedgerResidual()) < 1e-6 && Math.abs(mapePopResidual()) < 1e-6 && mape.goods.every(v => Number.isFinite(v) && v >= 0));
 
 // Live tuning rebuilds immediately, preserves buffer identity and survives a new setup.
 {
@@ -278,35 +271,7 @@ for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.
 	check('tuning_reset', transport.speed[center] === 0.5);
 }
 
-// A/B Jacobi and queue admission use the same conductance, including 1/c queue effort.
-{
-	const terr = new Uint8Array(meadow);
-	terr[center + 1] = TERRAIN.SWAMP;
-	const cond = transportBuild(terr, size);
-	const src = new Float64Array(n);
-	const dst = new Float64Array(n);
-	src[center] = 1;
-	mapeMarketJacobi(src, dst, 0, 0.15, cond);
-	const c = cond.condR[center];
-	check('market_pull_uses_conductance', Math.abs(dst[center + 1] - 0.15 * c) < 1e-12 && dst[center - 1] > 4 * dst[center + 1]);
-	mape.demand.fill(0);
-	mape.demand[center - 1] = mape.demand[center + 1] = 1;
-	mape.goods.fill(0);
-	mape.goods[center] = 100;
-	mape.goodsNext.set(mape.goods);
-	mapeMarketFlow.room.fill(-1);
-	mapeMarketFlow.requests.fill(0);
-	mapeMarketFlow.accepted.fill(0);
-	mapeRequestQueueTransfers(center, 0, 0.1, cond);
-	const effort = mapeApplyQueueTransfers(center, 0, cond);
-	const east = mape.goodsNext[center + 1];
-	const west = mape.goodsNext[center - 1];
-	const expected = (east / c + west / cond.condR[center - 1]) * MAPE_WORKFORCE_PER_UNIT;
-	check('queue_routes_and_charges_effort', west > 4 * east && east > 0 && Math.abs(effort - expected) < 1e-9 && Math.abs(mape.goodsNext.reduce((a, b) => a + b, 0) - 100) < 1e-9);
-}
-
-// Speeds are absolute: uniformly slow ground sends c-times less on a steep gradient, in the
-// field haul and in queue admission alike (a weighted denominator would cancel c here).
+// Uniform slow ground limits absolute field transport speed.
 {
 	const sent = (terr) => {
 		const cond = transportBuild(terr, size);
@@ -319,25 +284,9 @@ for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.
 	};
 	const swampAll = new Uint8Array(n).fill(TERRAIN.SWAMP);
 	const fieldRatio = sent(swampAll) / sent(meadow);
-	const queued = (terr) => {
-		const cond = transportBuild(terr, size);
-		mape.demand.fill(0);
-		for (let d = 0; d < MAPE_LAND_LINKS; d++) mape.demand[mapeMarketFlow.links[center * MAPE_LAND_LINKS + d]] = 1;
-		mape.demand[center] = 0;
-		mape.goods.fill(0);
-		mape.goods[center] = 100;
-		mape.goodsNext.set(mape.goods);
-		mapeMarketFlow.room.fill(-1);
-		mapeMarketFlow.requests.fill(0);
-		mapeMarketFlow.accepted.fill(0);
-		mapeRequestQueueTransfers(center, 0, 0.1, cond);
-		mapeApplyQueueTransfers(center, 0, cond);
-		return 100 - mape.goodsNext[center];
-	};
-	const queueRatio = queued(swampAll) / queued(meadow);
 	const expect = TRANSPORT_SPEED_BY_TERRAIN[TERRAIN.SWAMP] / TRANSPORT_SPEED_BY_TERRAIN[TERRAIN.MEADOW];
-	check('uniform_slow_ground_sends_less', Math.abs(fieldRatio - expect) < 0.02 && Math.abs(queueRatio - expect) < 0.02,
-		'field=' + fieldRatio.toFixed(3) + ' queue=' + queueRatio.toFixed(3) + ' expect=' + expect.toFixed(3));
+	check('uniform_slow_ground_sends_less', Math.abs(fieldRatio - expect) < 0.02,
+		'field=' + fieldRatio.toFixed(3) + ' expect=' + expect.toFixed(3));
 }
 
 // Fresh and depleted movement share the map, conserve pools, and respect zero-speed edges.
@@ -362,38 +311,6 @@ for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.
 	fresh[center] = 100;
 	mapeFluidAdvect(SIM_STEP_SEC, size, terr, pull, fresh, next, blocked);
 	check('workers_do_not_cross_water', fresh[center + 1] === 0);
-}
-
-// Travel-time budgets: meadow reproduces the 4-step diamond and its falloff; slower ground shrinks
-// it, faster ground (up to a road) grows it within the stencil, and tuning rebuilds it live.
-{
-	main.setup(START_SEED, 'a');
-	tuneReset();
-	const countAt = (i) => mapeMarketFlow.counts[i];
-	const base = center * MAPE_CATCHMENT_SIZE;
-	let diamond = countAt(center) === 41;
-	for (let k = 0; k < countAt(center); k++) {
-		const cell = mapeMarketFlow.catchments[base + k];
-		const steps = Math.abs(cell % size - 32) + Math.abs(((cell / size) | 0) - 32);
-		if (steps > MAPE_CATCHMENT_STEPS || Math.abs(mapeMarketFlow.weights[base + k] - Math.fround(1 - steps / (MAPE_CATCHMENT_STEPS + 1))) > 1e-7) diamond = false;
-	}
-	check('catchment_meadow_diamond', diamond && countAt(0) === 15, 'center=' + countAt(center) + ' corner=' + countAt(0));
-	tuneSet('groundMeadow', 0.5);
-	const slow = countAt(center);
-	tuneSet('groundMeadow', 2);
-	const road = countAt(center);
-	tuneReset();
-	check('catchment_follows_tuning', slow === 13 && road === MAPE_CATCHMENT_SIZE && countAt(center) === 41,
-		'slow=' + slow + ' road=' + road + ' size=' + MAPE_CATCHMENT_SIZE);
-	const ground = (t) => {
-		world.terrain.fill(t);
-		transportRebuild();
-		mapeMarketFlowPrepare();
-		return countAt(center);
-	};
-	const forest = ground(TERRAIN.FOREST);
-	const swamp = ground(TERRAIN.SWAMP);
-	check('catchment_shrinks_on_slow_ground', forest === 5 && swamp === 1, 'forest=' + forest + ' swamp=' + swamp);
 }
 
 // Dijkstra agrees with brute-force relaxation on the seeded survey, and a scan field along a

@@ -31,7 +31,7 @@ function place(kind, x, y) {
 	const f = mapeAddFactory(x, y, MAPE_FACTORY_STATE.ACTIVE, kind);
 	assert.ok(f >= 0);
 	mape.pop[idx] = MAPE_FACTORY_WORKERS;
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) mape.wfFresh[idx] = 100;
+	if (mape.workerFlow === 'diffusion') mape.wfFresh[idx] = 100;
 	return idx;
 }
 
@@ -79,9 +79,9 @@ function verifySingleSampleSearch() {
 	assert.equal(localStock(MAPE_RES.LOGS, decoyIdx), 0, 'the unselected forest cell is left alone');
 }
 
-function runChain(engine, workforceMode) {
-	main.setup(START_SEED, 'a', 0, engine);
-	mapeSetWorkforceMode(workforceMode);
+function runChain() {
+	main.setup(START_SEED, 'a');
+
 	world.terrain.fill(TERRAIN.MEADOW);
 	economy.biomass.fill(0);
 	const saw = place(MAPE_FACTORY_KIND.SAWMILL, 20, 20);
@@ -129,16 +129,16 @@ function runChain(engine, workforceMode) {
 	for (let step = 0; step < Math.round(6 / SIM_STEP_SEC); step++) main.step(SIM_STEP_SEC);
 	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-6, 'all log and product transfers balance');
 	assert.ok(mape.goods.every(value => Number.isFinite(value) && value >= 0));
-	console.log('engine=' + MAPE_ENGINE_NAME[engine] + ' coal=' + mape.factoryCoal[1].toFixed(2) +
+	console.log('items=diffusion workers=diffusion coal=' + mape.factoryCoal[1].toFixed(2) +
 		' goods=' + mape.factoryGoods[2].toFixed(2) + ' logs=' + totalStock(MAPE_RES.LOGS).toFixed(2) +
 		' ledger=' + mapeLedgerResidual().toExponential(1));
 }
 
-function verifyHouseholdLogs(engine) {
-	main.setup(START_SEED, 'a', 0, engine);
+function verifyHouseholdLogs() {
+	main.setup(START_SEED, 'a');
 	world.terrain.fill(TERRAIN.MEADOW);
-	mapeSetWorkforceMode(MAPE_WORKFORCE_MODE.RESIDENTS);
-	mapeInit(engine, true);
+
+	mapeInit(true);
 	const town = 20 * world.size + 20;
 	mapePlaceSettlement(town, 20, false);
 	mapeRebuildSettlements();
@@ -147,13 +147,7 @@ function verifyHouseholdLogs(engine) {
 	assert.ok(mape.demandView[MAPE_RES.LOGS][town] > MAPE_SAWMILL_MIN_PULL, 'households pull logs without processors');
 	mapeProduceStock(MAPE_RES.LOGS, town, 1);
 	const before = localStock(MAPE_RES.LOGS, town);
-	if (engine === MAPE_ENGINE.DIFFUSION) mapeUseDiffusionStock(1);
-	if (engine === MAPE_ENGINE.CATCHMENT) mapeUseCatchments(1);
-	if (engine === MAPE_ENGINE.QUEUE) mapeServeQueues(1);
-	if (engine === MAPE_ENGINE.SITES) {
-		assert.equal(mapeSitesHouseholdHold(MAPE_RES.LOGS, town), 20 * MAPE_NEED_LOGS * MAPE_SITE_HOLD_SEC);
-		mapeSitesMetabolism(1);
-	}
+	mapeUseDiffusionStock(1);
 	assert.ok(Math.abs(before - localStock(MAPE_RES.LOGS, town) - 20 * MAPE_NEED_LOGS) < 1e-9, 'household log consumption is population-scaled');
 	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-6, 'household log consumption balances');
 	economy.biomass.fill(1);
@@ -205,14 +199,14 @@ const coarse = verifyHarvestCadence(0.2, 1);
 const fine = verifyHarvestCadence(0.05, 1);
 const half = verifyHarvestCadence(0.2, 0.5);
 const full = verifyHarvestCadence(0.2, 16);
-assert.equal(coarse, fine, 'different engine steps produce the same cuts');
+assert.equal(coarse, fine, 'different tick sizes produce the same cuts');
 assert.ok(half < coarse, 'lower staffing slows cutting');
 assert.ok(full > coarse, 'a full crew cuts several cells per second');
 verifyFullYardHolds();
 console.log('harvest_1worker_120s=' + coarse + ' dt005=' + fine + ' half=' + half + ' full_crew16=' + full);
-for (const engine of [MAPE_ENGINE.DIFFUSION, MAPE_ENGINE.CATCHMENT, MAPE_ENGINE.QUEUE, MAPE_ENGINE.SITES]) verifyHouseholdLogs(engine);
-runChain(MAPE_ENGINE.DIFFUSION, MAPE_WORKFORCE_MODE.FLUID);
-runChain(MAPE_ENGINE.CATCHMENT, MAPE_WORKFORCE_MODE.RESIDENTS);
+verifyHouseholdLogs();
+runChain();
+
 
 main.setup(START_SEED, 'a');
 for (const [tool, kind] of [[5, MAPE_FACTORY_KIND.SAWMILL], [6, MAPE_FACTORY_KIND.CHARCOAL], [7, MAPE_FACTORY_KIND.WOOD]]) {

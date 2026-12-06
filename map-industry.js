@@ -42,6 +42,7 @@ function mapeAddFactory(x, y, state, kind = MAPE_FACTORY_KIND.GENERAL) {
 	mape.factoryX[f] = x;
 	mape.factoryY[f] = y;
 	mape.factoryState[f] = state;
+	mape.intakeSeconds[y * world.size + x] = 0;
 	mape.factoryKind[f] = kind;
 	mape.factoryProgress[f] = state === MAPE_FACTORY_STATE.ACTIVE ? 1 : 0;
 	mape.factoryStarved[f] = 0;
@@ -82,6 +83,7 @@ function mapeAddMine(site) {
 
 function mapeRemoveMine(m) {
 	const site = mape.mineSite[m];
+	mape.intakeSeconds[mape.mineY[m] * world.size + mape.mineX[m]] = 0;
 	for (let k = 0; k < mape.storageCount; k++) {
 		if (mape.storageSite[k] !== site) continue;
 		const last = --mape.storageCount;
@@ -401,6 +403,7 @@ function mapeRemoveFactory(f) {
 	const y = mape.factoryY[f];
 	if (mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM) mapeFarmRelease(f, x, y);
 	mape.factoryState[f] = MAPE_FACTORY_STATE.GONE;
+	mape.intakeSeconds[y * world.size + x] = 0;
 	for (let k = 0; k < mape.storageCount; k++) {
 		if (mape.storageSite[k] !== 255 || mape.storageX[k] !== x || mape.storageY[k] !== y) continue;
 		const last = --mape.storageCount;
@@ -434,7 +437,7 @@ function mapeJobSummary() {
 	t.slots = slots;
 	t.staffed = staffed;
 	t.open = slots > staffed ? slots - staffed : 0;
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) {
+	if (mape.workerFlow === 'diffusion') {
 		let fresh = 0;
 		let depleted = 0;
 		for (let i = 0; i < world.n; i++) {

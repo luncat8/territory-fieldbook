@@ -49,18 +49,14 @@ if (!bootError) {
 		result.viewGroup = run('$("ui-views").children[0]');
 		result.itemGroup = run('$("ui-views").children[1]');
 		result.demandItemGroup = run('$("ui-views").children[2]');
-		result.engineGroup = run('$("ui-engine").children[0]');
-		result.workforceGroup = run('$("ui-workforce").children[0]');
+		result.transferGroups = ['priceFlow', 'itemFlow', 'workerFlow'].map(selector => elements.get('ui-' + selector + '-picker').children[0]);
 		result.viewRadios = result.viewGroup.children.length;
 		result.itemRadios = result.itemGroup.children.length;
 		result.demandItemRadios = result.demandItemGroup.children.length;
 		result.startsOnSupply = run('render.view === VIEW.AMOUNT && mape.viewItem === MAPE_RES.GOODS') && !result.itemGroup.hidden;
 		result.viewGroup.children[0].children[0].click();
 		result.itemHiddenOnTerrain = result.itemGroup.hidden === true;
-		result.engineRadios = result.engineGroup.children.length;
-		result.engineCatchmentChecked = result.engineGroup.children[1].children[0].checked;
-		result.engineSitesEnabled = !result.engineGroup.children[3].children[0].disabled;
-		result.workforceRadios = result.workforceGroup ? result.workforceGroup.children.length : 0;
+		result.transferControls = result.transferGroups.every(group => group.children.length === 1 && group.children[0].children[0].checked && !group.children[0].children[0].disabled && group.attributes['role'] === 'radiogroup');
 		result.workforceStats = elements.get('ui-workforce-stats').textContent;
 		result.actionButtons = run('$("ui-actions").children.length');
 		result.siteText = run('$("ui-site").textContent');
@@ -209,33 +205,15 @@ if (!bootError) {
 		result.tuneSummary = run('tuneSummary(hudTuneHeader())');
 		run('tuneReset(); hudTuneSync()');
 
-		// Diffusion vs market pull diverge from tick 0; the coal stock heatmap converges between engines.
-		const engines = result.engineGroup.children.map(item => item.children[0]);
-		result.engineGroup.dispatch('pointerover', { target: engines[0] });
-		result.engineClickOnly = engines[1].checked && !engines[0].checked;
-		run('hudSetView(VIEW.DEMAND)');
-		result.demandItemGroup.children[0].children[0].click();
-		const beforeSwitch = run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem].join(":")');
-		const engineSigs = new Set([pixelSignature(pixels)]);
-		engines[0].click();
-		engineSigs.add(pixelSignature(pixels));
-		engines[2].click();
-		engineSigs.add(pixelSignature(pixels));
-		result.queuesSelected = engines[2].checked && !engines[0].checked && !engines[1].checked;
-		result.queueExplained = /short queue/.test(elements.get('ui-engine-note').textContent);
-		engines[3].click();
-		engineSigs.add(pixelSignature(pixels));
-		result.sitesSelected = engines[3].checked && !engines[0].checked && !engines[1].checked && !engines[2].checked;
-		result.sitesExplained = /shipments/.test(elements.get('ui-engine-note').textContent);
-		result.engineViews = engineSigs.size;
-		run('hudSetView(VIEW.AMOUNT)');
-		result.switchKeptProgress = beforeSwitch === run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem].join(":")');
-		result.workforceGroup.children[1].children[0].click();
-		result.fluidSwitch = run('mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID');
-		result.fluidInspect = elements.get('ui-inspect').textContent.indexOf('fresh') >= 0;
-		result.workforceGroup.children[0].children[0].click();
-		result.residentsSwitch = run('mape.workforceMode === MAPE_WORKFORCE_MODE.RESIDENTS');
-
+		const beforeSwitch = run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem, mapeMoneyResidual()].join(":")');
+		for (const group of result.transferGroups) {
+			const radio = group.children[0].children[0];
+			group.dispatch('pointerover', { target: radio });
+			radio.click();
+		}
+		run('hudSetTransfer("priceFlow", "road"); hudSetTransfer("itemFlow", "particles"); hudSetTransfer("workerFlow", "particles")');
+		result.switchKeptProgress = beforeSwitch === run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem, mapeMoneyResidual()].join(":")');
+		result.transferNotes = /signed/.test(elements.get('ui-priceFlow-note').textContent) && /gradient/.test(elements.get('ui-itemFlow-note').textContent) && /identity/.test(elements.get('ui-workerFlow-note').textContent);
 		const feedback = elements.get('ui-surplus');
 		feedback.tagName = 'INPUT';
 		let prevented = false;
@@ -243,11 +221,9 @@ if (!bootError) {
 		result.feedbackKeyboard = !prevented && run('clock.speed') === 0;
 		feedback.checked = false;
 		feedback.dispatch('change', { target: feedback });
-		result.feedbackOff = run('!mape.surplusFeedback && mapeMarketPull(MAPE_RES.COAL, mape.settleCells[0]) === 1');
+		result.feedbackOff = run('!mape.surplusFeedback');
 		feedback.checked = true;
 		feedback.dispatch('change', { target: feedback });
-		engines[1].click();
-		result.switchBack = engines[1].checked && !engines[2].checked;
 
 		run('party.alive = false; party.condition = 0; hudRefresh(true);');
 		const lostButtons = run('$("ui-actions").children.slice()');
@@ -268,7 +244,7 @@ function checkSceneDom() {
 	rafQueue.length = 0;
 	windowStub.listeners.keydown = [];
 	context = loadDom('?scene=b');
-	const sceneBoots = run('mapScene.id === "b" && mape.engine === MAPE_ENGINE.QUEUE && renderIsPaired()') &&
+	const sceneBoots = run('mapScene.id === "b" && mape.priceFlow === "diffusion" && mape.itemFlow === "diffusion" && mape.workerFlow === "diffusion" && renderIsPaired()') &&
 		elements.get('ui-survey-panel').hidden && !elements.get('ui-demand-map').hidden;
 	run('actionsSetSpeed(0)');
 	elements.get('ui-replay').children[1].click();
@@ -318,7 +294,7 @@ console.log('lit_cells=' + result.litCells + ' distinct_views=' + result.distinc
 console.log('clock_initial=' + JSON.stringify(result.initialClock || '') + ' clock_after=' + JSON.stringify(result.clockText || ''));
 console.log('buttons_time=' + result.timeButtons + ' buttons_actions=' + result.actionButtons);
 console.log('starter_coal_trace=' + result.starterCoalTrace + ' listed=' + result.starterCoalListed + ' iron_deferred=' + result.ironDepositsDeferred + ' around_coordinates=' + result.aroundHasCoordinates + ' selection_preserved=' + result.aroundSelectionPreserved);
-console.log('buttons_view=' + result.viewRadios + ' buttons_item=' + result.itemRadios + ' buttons_engine=' + result.engineRadios);
+console.log('buttons_view=' + result.viewRadios + ' buttons_item=' + result.itemRadios + ' transfer_groups=' + (result.transferGroups || []).length);
 console.log('view_click=' + result.viewAfterClick + ' hover=' + result.viewAfterHover + ' coarse_checked=' + result.coarseHoverChecked + ' stray_ignored=' + result.strayHoverIgnored);
 console.log('view_after_key=' + result.viewAfterKey + ' radio_follows_key=' + result.viewRadioChecked + ' speed_after_space=' + result.speedAfterSpace);
 console.log('survey_label=' + JSON.stringify(result.surveyLabel || '') + ' ready=' + result.surveyReady);
@@ -331,12 +307,10 @@ check('canvas_painted', result.litCells > 3000);
 	check('time_controls', result.timeButtons === 5);
 check('view_controls', result.viewRadios === 8 && result.distinctViews === 7);
 check('item_controls', result.startsOnSupply && result.itemRadios === 16 && result.demandItemRadios === 13 && result.itemHiddenOnTerrain && result.itemShownOnDemand && result.distinctItems >= 5);
-check('engine_controls', result.engineRadios === 4 && result.engineCatchmentChecked && result.engineSitesEnabled && result.engineClickOnly);
-check('workforce_controls', result.workforceRadios === 2 && /Workforce/.test(result.workforceStats || ''));
-check('workforce_switch', result.fluidSwitch && result.residentsSwitch);
-check('engine_switch_and_redraw', result.engineViews >= 3 && result.queuesSelected && result.queueExplained && result.sitesSelected && result.sitesExplained && result.switchBack);
-check('engine_switch_keeps_progress', result.switchKeptProgress);
-check('engine_feedback_toggle', result.feedbackOff && result.feedbackKeyboard);
+check('transfer_controls', result.transferControls && result.transferNotes);
+check('workforce_controls', /Workforce/.test(result.workforceStats || ''));
+check('transfer_rejection_keeps_progress', result.switchKeptProgress);
+check('stock_feedback_toggle', result.feedbackOff && result.feedbackKeyboard);
 check('starter_coal_trace_visible', result.starterCoalTrace && result.starterCoalListed && result.aroundHasCoordinates);
 check('iron_deposits_deferred', result.ironDepositsDeferred);
 check('around_selection_preserved', result.aroundSelectionPreserved && result.aroundRefreshesAfterSelection);

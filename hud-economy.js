@@ -1,35 +1,27 @@
-// owns: economy engine and feedback controls, both field legends and the inspector
-// edit for: engine descriptions, fixed display scales and cell readouts
+// owns: transfer selectors and stock feedback controls, both field legends and the inspector
+// edit for: transfer descriptions, fixed display scales and cell readouts
 
-const HUD_ENGINE_NOTE = [
-	'Stock pushes down demand at its cell. The signed signal spreads across land.',
-	'Settlements draw from nearby stock. As their catchments fill, the flow bends toward hungrier towns.',
-	'A short queue meters arrivals. Stock in the queue and on nearby tiles both ease the pull.',
-	'Discrete shipments leave the depot for a settlement, then are hauled in. No continuous pull field.'
+const HUD_TRANSFER = [
+	['priceFlow', 'price transfer', 'Stock pushes down demand at its cell. The signed signal spreads across land.'],
+	['itemFlow', 'items transfer', 'Items flow cell to cell up the price gradient.'],
+	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted. Density fields cannot keep individual identity.']
 ];
-
-const MAPE_WORKFORCE_NOTE = [
-	'Residents walk to jobs up the pull.',
-	'Fresh workforce travels to jobs and returns exhausted. Towns gain or lose population gradually with the balance; full towns stop accepting it.'
-];
+const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', road: 'Road graph', particles: 'Particles' };
 
 const HUD_MONEY_ISSUER_NAMES = ['1 bank', '2 banks'];
 const HUD_MONEY_STRATEGY_NAMES = ['Bold', 'Steady', 'Cautious'];
 
 const hudEconomy = {
-	radios: [], workforceRadios: [], issuerRadios: [], bankARadios: [], bankBRadios: [],
-	noteEl: null, workforceNoteEl: null, inspectEl: null, pressureEl: null,
+	transfers: [], issuerRadios: [], bankARadios: [], bankBRadios: [],
+	inspectEl: null,
 	primary: null, secondary: null, statsEl: null, jobsiteEl: null,
 	moneyEl: null, creditEl: null, moneyNoteEl: null, bankBRowEl: null, moneyStopping: false
 };
 
 function hudEconomyInit() {
-	hudEconomy.noteEl = $('ui-engine-note');
 	hudEconomy.inspectEl = $('ui-inspect');
-	hudEconomy.pressureEl = $('ui-pressure');
 	hudEconomy.statsEl = $('ui-workforce-stats');
 	hudEconomy.jobsiteEl = $('ui-jobsite');
-	hudEconomy.workforceNoteEl = $('ui-workforce-note');
 	hudEconomy.moneyEl = $('ui-money-ledger');
 	hudEconomy.creditEl = $('ui-money-credit');
 	hudEconomy.moneyNoteEl = $('ui-money-note');
@@ -37,19 +29,14 @@ function hudEconomyInit() {
 	hudBuildMoney();
 	hudEconomy.primary = hudLegendRefs('ui-map');
 	hudEconomy.secondary = hudLegendRefs('ui-demand');
-	hudBuildEngine();
-	const workforce = hudMakeSeg('ui-workforce-mode', 'workforce model', MAPE_WORKFORCE_MODE_NAME, mape.workforceMode, hudEconomy.workforceRadios, hudSetWorkforce, false);
-	$('ui-workforce').appendChild(workforce);
-	hudEconomy.workforceNoteEl.textContent = MAPE_WORKFORCE_NOTE[mape.workforceMode];
+	hudBuildTransfers();
 	const surplus = $('ui-surplus');
 	surplus.checked = mape.surplusFeedback;
 	surplus.addEventListener('change', () => {
 		mape.surplusFeedback = surplus.checked;
 		hudUpdateInspect();
 	});
-	const pressure = hudEconomy.pressureEl;
-	pressure.checked = mape.localPressure;
-	pressure.addEventListener('change', () => { mape.localPressure = pressure.checked; });
+
 }
 
 function hudBuildMoney() {
@@ -139,35 +126,23 @@ function hudLegendRefs(prefix) {
 	};
 }
 
-function hudBuildEngine() {
-	const host = $('ui-engine');
-	host.textContent = '';
-	const group = hudMakeSeg('ui-engine-mode', 'economy engine', MAPE_ENGINE_NAME, mape.engine, hudEconomy.radios, hudSetEngine, false);
-	for (let k = 0; k < hudEconomy.radios.length; k++) hudEconomy.radios[k].disabled = !mapeEngineAvailable(k);
-	host.appendChild(group);
-	hudSyncEngine();
+function hudBuildTransfers() {
+	for (const [selector, label, note] of HUD_TRANSFER) {
+		const modes = MAPE_TRANSFER_MODES[selector];
+		const radios = [];
+		const group = hudMakeSeg('ui-' + selector, label, modes.map(mode => HUD_TRANSFER_NAMES[mode]), modes.indexOf(mape[selector]), radios, index => hudSetTransfer(selector, modes[index]), false);
+		$('ui-' + selector + '-picker').appendChild(group);
+		$('ui-' + selector + '-note').textContent = note;
+		hudEconomy.transfers.push({ selector, modes, radios });
+	}
 }
 
-function hudSetEngine(mode) {
-	actionsSetEngine(mode);
-	hudSyncEngine();
-}
-
-function hudSetWorkforce(mode) {
-	actionsSetWorkforceMode(mode);
-	hudSyncWorkforce();
+function hudSetTransfer(selector, mode) {
+	actionsSetTransfer(selector, mode);
+	for (const picker of hudEconomy.transfers) {
+		for (let k = 0; k < picker.radios.length; k++) picker.radios[k].checked = mape[picker.selector] === picker.modes[k];
+	}
 	hudDisplaySync();
-}
-
-function hudSyncWorkforce() {
-	for (let k = 0; k < hudEconomy.workforceRadios.length; k++) hudEconomy.workforceRadios[k].checked = mape.workforceMode === k;
-	hudEconomy.workforceNoteEl.textContent = MAPE_WORKFORCE_NOTE[mape.workforceMode];
-}
-
-function hudSyncEngine() {
-	for (let k = 0; k < hudEconomy.radios.length; k++) hudEconomy.radios[k].checked = mape.engine === k;
-	hudEconomy.noteEl.textContent = HUD_ENGINE_NOTE[mape.engine];
-	hudEconomy.pressureEl.disabled = !mapeMarketEngine();
 	hudSyncMapLegend();
 }
 
@@ -277,7 +252,7 @@ function hudUpdateInspect() {
 	let text = 'Settlements ' + mape.settleCount + ' (' + pct + '%) · pop ' + Math.round(mape.totalPop) +
 		'\nCell ' + x + ',' + y + ' · ' + TERRAIN_NAME[world.terrain[idx]] + ' · speed ' + (transport.speed ? transport.speed[idx].toFixed(2) : '—') +
 		' · pop ' + mape.pop[idx].toFixed(1) + ' · need ' + mape.jobNeed[idx].toFixed(0) +
-		' · pull ' + mape.workforce[idx].toFixed(2) + (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID ? ' · rest ' + mape.wfRestPull[idx].toFixed(2) : '') +
+		' · pull ' + mape.workforce[idx].toFixed(2) + (mape.workerFlow === 'diffusion' ? ' · rest ' + mape.wfRestPull[idx].toFixed(2) : '') +
 		' · settle ' + world.settleValue[idx].toFixed(2) + ' · waste ' + Math.round(100 * land.disturbed[idx]) + '%';
 	text += hudForestReadout(idx);
 	for (let r = 0; r < MAPE_R; r++) {
@@ -285,14 +260,11 @@ function hudUpdateInspect() {
 		text += (r % 2 === 0 ? '\n' : ' · ') + MAPE_RES_NAME[r] +
 			' d ' + hudSigned(mape.demand[slot]) + ' s ' + mape.goods[slot].toFixed(2);
 	}
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) {
+	if (mape.workerFlow === 'diffusion') {
 		text += '\nfresh ' + mape.wfFresh[idx].toFixed(1) + ' · depleted ' + mape.wfDepleted[idx].toFixed(1);
 		if (mapeIsSettlement(idx)) text += '\nSettlement room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
 	}
-	if (mapeMarketEngine() && mapeIsSettlement(idx)) {
-		text += '\nImport pull · coal ' + Math.round(100 * mapeMarketPull(MAPE_RES.COAL, idx)) +
-			'% · goods ' + Math.round(100 * mapeMarketPull(MAPE_RES.GOODS, idx)) + '% · intake ' + mapeCatchmentCells(idx) + ' cells';
-	}
+
 	text += hudMoneyReadout(idx);
 	const lock = mapeDepositState(x, y);
 	if (lock >= 0) text += '\nDeposit ' + hudMineText(lock, idx);
@@ -412,7 +384,7 @@ function hudUpdateWorkforce() {
 	if (!el) return;
 	const t = mapeJobSummary();
 	let text = 'Workforce ' + t.staffed.toFixed(1) + '/' + Math.round(t.slots) + ' staffed · open ' + t.open.toFixed(1);
-	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) {
+	if (mape.workerFlow === 'diffusion') {
 		text += '\nfresh ' + t.fresh.toFixed(1) + ' · depleted ' + t.depleted.toFixed(1);
 		text += '\nrested ' + mape.fluidRested.toFixed(1) + ' · spawned ' + mape.fluidSpawned;
 	}

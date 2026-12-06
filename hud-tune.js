@@ -90,7 +90,7 @@ function hudTuneHeader() {
 	for (let f = 0; f < mape.factoryCount; f++) if (mape.factoryState[f] === MAPE_FACTORY_STATE.ACTIVE) fabs++;
 	const where = mapScene.id ? 'scene ' + mapScene.id.toUpperCase() : 'survey';
 	return 'Territory Fieldbook tuning · ' + where + ' · day ' + (Math.floor(clock.seconds) + 1) +
-		' · ' + MAPE_ENGINE_NAME[mape.engine] + ' · ' + MAPE_WORKFORCE_MODE_NAME[mape.workforceMode] +
+		' · ' + 'price ' + mape.priceFlow + ' · items ' + mape.itemFlow + ' · workers ' + mape.workerFlow +
 		'\npop ' + Math.round(mape.totalPop) + ' · active fabs ' + fabs + ' · mined ' + mape.minedTotal.toFixed(0);
 }
 

@@ -98,7 +98,7 @@ function renderFieldPalette(stops) {
 
 function renderDemandMax(item) {
 	if (item > MAPE_VIEW_ITEM.MONEY) return 1;
-	return mapeMarketEngine() && item <= MAPE_RES.CO2 && mapeIsMarketItem(item) ? 1 : RENDER_DEMAND_MAX;
+	return RENDER_DEMAND_MAX;
 }
 
 // Amount reads stocks, demand reads the pull each stock follows: fresh to jobs, depleted home to rest.
@@ -311,7 +311,7 @@ function renderFlowBand(ctx, time, min, max, bright) {
 }
 
 function renderHasFlowItem(item) {
-	return item <= MAPE_RES.CO2 || item === MAPE_VIEW_ITEM.MONEY || (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID && (item === MAPE_VIEW_ITEM.FRESH || item === MAPE_VIEW_ITEM.DEPLETED));
+	return item <= MAPE_RES.CO2 || item === MAPE_VIEW_ITEM.MONEY || (mape.workerFlow === 'diffusion' && (item === MAPE_VIEW_ITEM.FRESH || item === MAPE_VIEW_ITEM.DEPLETED));
 }
 
 function renderGoodsFlow(ctx) {

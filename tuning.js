@@ -91,7 +91,6 @@ function tuneApply() {
 	if (typeof transportRebuild !== 'function') return;
 	transportRebuild();
 	// Catchments are travel-time budgets over the speed map, so they follow every terrain change.
-	mapeMarketFlowPrepare();
 }
 
 function tuneSet(id, value) {
