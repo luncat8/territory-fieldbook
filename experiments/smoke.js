@@ -164,6 +164,10 @@ const result = run(`
 	}
 	if (settle < 0) settle = mapeNearestSettlement(party.x, party.y);
 	move(settle % world.size, (settle / world.size) | 0);
+	mapeProduceStock(MAPE_RES.GOODS, settle, MAPE_SUPPLY_GOODS * 5);
+	const goodsBefore = mape.goods[MAPE_RES.GOODS * world.n + settle];
+	actionsBuySupplies();
+	const goodsAfter = mape.goods[MAPE_RES.GOODS * world.n + settle];
 	const fundsBefore = party.funds;
 	const moneyBefore = mape.money[settle];
 	const ironBefore = mape.goods[MAPE_RES.IRON * world.n + settle];
@@ -172,10 +176,6 @@ const result = run(`
 	const fundsAfter = party.funds;
 	const moneyAfter = mape.money[settle];
 	const ironAfter = mape.goods[MAPE_RES.IRON * world.n + settle];
-	mapeProduceStock(MAPE_RES.GOODS, settle, MAPE_SUPPLY_GOODS * 5);
-	const goodsBefore = mape.goods[MAPE_RES.GOODS * world.n + settle];
-	actionsBuySupplies();
-	const goodsAfter = mape.goods[MAPE_RES.GOODS * world.n + settle];
 	const popBeforeHire = mape.pop[settle];
 	const membersBefore = party.members.length;
 	actionsHire();
@@ -183,6 +183,7 @@ const result = run(`
 	const membersAfter = party.members.length;
 	const mapeResidual = mapeLedgerResidual();
 	const popResidual = mapePopResidual();
+	const moneyResidual = mapeMoneyResidual();
 
 	party.camped = true;
 	main.step(240);
@@ -231,6 +232,7 @@ const result = run(`
 		miningResidual: miningResidual,
 		mapeResidual: mapeResidual,
 		popResidual: popResidual,
+		moneyResidual: moneyResidual,
 		fundsBefore: fundsBefore,
 		fundsAfter: fundsAfter,
 		moneyBefore: moneyBefore,
@@ -312,7 +314,8 @@ check('disturbance_recorded', result.disturbedAfter > result.disturbedBefore);
 check('marked_site_discovered', result.markedDiscovered);
 check('mass_balanced',
 	Math.abs(result.massResidual) < 1e-6 && Math.abs(result.miningResidual) < 1e-6 &&
-	Math.abs(result.mapeResidual) < 1e-4 && Math.abs(result.popResidual) < 1e-4);
+	Math.abs(result.mapeResidual) < 1e-4 && Math.abs(result.popResidual) < 1e-4 &&
+	Math.abs(result.moneyResidual) <= 1e-9);
 check('settlement_market', result.fundsAfter > result.fundsBefore && result.moneyAfter < result.moneyBefore && result.ironAfter > result.ironBefore && result.goodsAfter < result.goodsBefore);
 check('settlement_hire', result.membersAfter === result.membersBefore + 1 && Math.abs(result.popBeforeHire - result.popAfterHire - 1) < 1e-5);
 check('rivals_active', result.rivalClaims > 0 && result.disturbedCells > 0);

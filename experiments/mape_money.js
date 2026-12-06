@@ -1,5 +1,5 @@
-// owns: money gates — ledger conservation across engines, purchase and wage payment flow, price spread,
-// purse-backed demand and player-trade settlement
+// owns: money gates — shared-kernel ledger conservation across boot, player trade and multi-minute runs,
+// payment flows, price spread and purse-backed demand
 // run: node experiments/mape_money.js
 
 const fs = require('node:fs');
@@ -57,35 +57,51 @@ function moneySample() {
 }
 `);
 
-function line(engine, t, s) {
-	console.log('engine=' + engine + ' t=' + t + ' money=' + s.total.toFixed(0) + ' town_cash=' + s.townCash.toFixed(0) +
+function line(t, s) {
+	console.log('t=' + t + ' money=' + s.total.toFixed(0) + ' town_cash=' + s.townCash.toFixed(0) +
 		' site_cash=' + (s.siteCash + s.ownerCash).toFixed(0) + ' transit=' + s.transit.toFixed(1) + ' short_purse_towns=' + s.broke + '/' + s.towns +
 		' goods_price_lo=' + s.lo.toFixed(2) + ' goods_price_hi=' + s.hi.toFixed(2) +
 		' buy_pay=' + s.buyPay.toFixed(2) + ' wage_pay=' + s.wagePay.toFixed(2) +
 		' pop=' + s.pop.toFixed(0) + ' residual=' + s.residual.toExponential(1));
 }
 
-// Both live money engines ride the same per-cell books: the gold substrate and the particle kernel
-// (M.10 Phase B default) must each conserve the ledger, move payments and spread prices.
-for (const [name, code] of [['particle', ''], ['gold', `mape.moneyEngine = 'gold'; main.setup(START_SEED);`]]) {
-	run(code || `main.setup(START_SEED);`);
-	const start = run('moneySample()');
-	line(name, 0, start);
-	let last = start, sawBuy = false, sawWage = false, worstResidual = 0;
-	for (let t = 60; t <= 180; t += 60) {
-		run('moneyAdvance(60)');
-		last = run('moneySample()');
-		line(name, t, last);
-		sawBuy = sawBuy || last.buyPay > 0;
-		sawWage = sawWage || last.wagePay > 0;
-		worstResidual = Math.max(worstResidual, Math.abs(last.residual) / Math.max(1, last.total));
-	}
-	check(name + '_ledger_conserved', worstResidual < 1e-9);
-	check(name + '_purchases_flow', sawBuy);
-	check(name + '_wages_flow', sawWage);
-	check(name + '_sites_hold_cash', last.siteCash + last.ownerCash > 0);
-	check(name + '_prices_spread', last.hi > 2 * last.lo);
+run('main.setup(START_SEED);');
+const start = run('moneySample()');
+line(0, start);
+let last = start, sawBuy = false, sawWage = false, worstResidual = Math.abs(start.residual), residual120 = Infinity;
+for (let t = 60; t <= 180; t += 60) {
+	run('moneyAdvance(60)');
+	last = run('moneySample()');
+	line(t, last);
+	if (t === 120) residual120 = Math.abs(last.residual);
+	sawBuy = sawBuy || last.buyPay > 0;
+	sawWage = sawWage || last.wagePay > 0;
+	worstResidual = Math.max(worstResidual, Math.abs(last.residual));
 }
+check('boot_ledger_conserved', Math.abs(start.residual) <= 1e-9);
+check('run_120s_ledger_conserved', residual120 <= 1e-9);
+check('ledger_conserved', worstResidual <= 1e-9);
+check('purchases_flow', sawBuy);
+check('wages_flow', sawWage);
+check('sites_hold_cash', last.siteCash + last.ownerCash > 0);
+check('prices_spread', last.hi > 2 * last.lo);
+
+const trade = run(`(function () {
+	const i = mape.settleCells[0];
+	economy.inventory[RES.ORE] = 5;
+	const revenue = mapeSell(RES.ORE, i);
+	const afterSell = Math.abs(mapeMoneyResidual());
+	mapeProduceStock(MAPE_RES.GOODS, i, 2);
+	const cost = mapeBuySupplies(i, 5);
+	const afterBuy = Math.abs(mapeMoneyResidual());
+	const hired = mapeRecruit(i, 12);
+	const afterHire = Math.abs(mapeMoneyResidual());
+	moneyAdvance(0.5);
+	const afterStep = Math.abs(mapeMoneyResidual());
+	return { revenue, cost, hired, worst: Math.max(afterSell, afterBuy, afterHire, afterStep) };
+})()`);
+console.log('trade_revenue=' + trade.revenue.toFixed(2) + ' trade_cost=' + trade.cost.toFixed(2) + ' trade_residual=' + trade.worst.toExponential(1));
+check('player_trade_ledgered', trade.revenue > 0 && trade.cost > 0 && trade.hired && trade.worst <= 1e-9);
 
 // Demand is backed by spendable cash: an empty purse throttles the buy pull, a rich one saturates it.
 const purse = run(`(function () {
@@ -99,18 +115,6 @@ const purse = run(`(function () {
 })()`);
 console.log('purse_poor=' + purse.poor.toFixed(2) + ' purse_rich=' + purse.rich.toFixed(2));
 check('purse_backs_demand', purse.poor < 0.5 && purse.rich === 1);
-
-const trade = run(`(function () {
-	const i = mape.settleCells[0];
-	economy.inventory[RES.ORE] = 5;
-	moneyAdvance(0.5);
-	const before = mapeMoneyResidual();
-	const revenue = mapeSell(RES.ORE, i);
-	moneyAdvance(0.5);
-	return { revenue, drift: Math.abs(mapeMoneyResidual() - before) };
-})()`);
-console.log('trade_revenue=' + trade.revenue.toFixed(2) + ' trade_drift=' + trade.drift.toExponential(1));
-check('player_trade_ledgered', trade.revenue > 0 && trade.drift < 1e-6);
 
 console.log('money_failures=' + failures);
 process.exitCode = failures ? 1 : 0;

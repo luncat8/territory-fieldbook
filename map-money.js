@@ -54,17 +54,13 @@ function mapeMoneyReset() {
 	mapeMoney.initial = mapeMoney.minted = mapeMoney.worn = mapeMoney.playerIn = mapeMoney.playerOut = mapeMoney.mintRate = 0;
 }
 
-function mapeMoneyFinishSetup() {
-	mapeMoney.initial = mapeMoneyTotal();
-}
-
 // Live [g] per worker: tracks monetized gold when positive and stays >= 1 in a zero-gold note frame
 // so the first single-firm credit loan never collapses the continent-wide unit scale.
 function mapeMoneyUnitScale() {
 	const pop = Math.max(1, mape.totalPop);
 	const gold = mapeMoney.initial + mapeMoney.minted + mapeMoney.playerIn - mapeMoney.playerOut - mapeMoney.worn;
 	if (gold > 0) return gold / pop;
-	if (mape.moneyEngine === 'particle' && typeof mapeKernelActiveNotes === 'function') {
+	if (typeof mapeKernelHasNotes === 'function' && mapeKernelHasNotes()) {
 		return Math.max(1, mapeKernelActiveNotes() / pop);
 	}
 	return 1;
@@ -102,10 +98,11 @@ function mapeMoneyEarn(site, r, units) {
 }
 
 function mapeMoneyPlayer(idx, delta) {
+	const hasOwners = typeof mapeKernelHasOwners === 'function' && mapeKernelHasOwners();
+	if (hasOwners || (typeof mapeGoldReady === 'function' && mapeGoldReady())) delta = mapeGoldPlayer(idx, delta);
+	else mape.money[idx] += delta;
 	if (delta > 0) mapeMoney.playerIn += delta;
 	else mapeMoney.playerOut -= delta;
-	if (mape.moneyEngine === 'gold' || mape.moneyEngine === 'particle') mapeGoldPlayer(idx, delta);
-	else mape.money[idx] += delta;
 }
 
 function mapeMoneyTotal() {
@@ -129,12 +126,9 @@ function mapeMoneyResidual() {
 	return mapeMoneyTotal() - (m.initial + m.minted + m.playerIn - m.playerOut - m.worn);
 }
 
-function mapeMoneyStep(dt) {
-}
-
 if (typeof module !== 'undefined') {
 	module.exports = {
-		mapeMoney, mapeMoneyStep, mapeMoneyEarn, mapeMoneyPlayer, mapeMoneyResidual, mapeMoneyTotal, mapeMoneyTransit,
+		mapeMoney, mapeMoneyEarn, mapeMoneyPlayer, mapeMoneyResidual, mapeMoneyTotal, mapeMoneyTransit,
 		mapeMoneyUnitScale, mapeMoneyPriceRef, mapeMoneyPriceRatio, mapeMoneyBuy, mapeMoneyHire, MAPE_PAY,
 		mapeMoneyPriceSlot, MAPE_PRICE_BASE, MAPE_PRICE_LABOUR, MAPE_PRICE_MIN, MAPE_PRICE_MAX
 	};

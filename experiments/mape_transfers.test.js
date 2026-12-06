@@ -23,6 +23,7 @@ test('three independent selectors expose only implemented transfers', () => {
 	main.setup(START_SEED);
 	assert.equal(Object.hasOwn(mape, 'engine'), false);
 	assert.equal(Object.hasOwn(mape, 'workforceMode'), false);
+	assert.equal(Object.hasOwn(mape, 'moneyEngine'), false);
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow']) {
 		assert.equal(mape[selector], 'diffusion');
 		assert.deepEqual(MAPE_TRANSFER_MODES[selector], ['diffusion']);

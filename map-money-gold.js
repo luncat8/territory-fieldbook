@@ -1,11 +1,11 @@
-// owns: gold money economy — conserved gold, optimizing buy bids, price diffusion, wages, taxes and payment flow
-// edit for: starting gold, bid calibration, living-tax recirculation, payment speed and gold seeding
+// owns: gold money substrate — conserved gold purses, optimizing buy bids, price diffusion, wages, taxes and coin flow
+// edit for: bid calibration, living-tax recirculation, payment speed and per-cell gold books
 'use strict';
 
-// Gold is seeded into towns, conserved across bills, wages and taxes, and only player trade
-// crosses the map edge. Firms and towns bid a margin-preserving share of marginal value, bids
-// diffuse and decay over land, and coin payments climb sellers' asks.
-const GOLD_START_GOLD_PER_WORKER = 1, GOLD_PURSE_SEC = 15, GOLD_WORKER_SEC = 10, GOLD_RESERVE_SEC = 4;
+// Gold is conserved across bills, wages and taxes, and only player trade crosses the map edge.
+// Firms and towns bid a margin-preserving share of marginal value, bids diffuse and decay over
+// land, and coin payments climb sellers' asks.
+const GOLD_PURSE_SEC = 15, GOLD_WORKER_SEC = 10, GOLD_RESERVE_SEC = 4;
 const GOLD_INPUT_SHARE = 0.65, GOLD_COAL_COMFORT = 0.2, GOLD_GOODS_COMFORT = 0.8;
 const GOLD_TOWN_COAL_NEED = 0.02, GOLD_TOWN_GOODS_NEED = 0.03;
 const GOLD_DIFFUSE = 15, GOLD_DECAY = 0.08, GOLD_NEED_RESPONSE = 2;
@@ -106,34 +106,12 @@ function mapeGoldReset() {
 	mapeGold.mineRate = mapeGold.wageRate = mapeGold.taxRate = 0;
 }
 
-// Split scenario gold by budget horizons, never by a target price.
-function mapeGoldSeed(i, pop, perWorker = GOLD_START_GOLD_PER_WORKER) {
-	const total = pop * perWorker;
-	const workerGold = total * GOLD_WORKER_SEC / (GOLD_WORKER_SEC + GOLD_INPUT_SHARE * GOLD_PURSE_SEC);
-	const townGold = total - workerGold;
-	mapeGold.workerPurse[i] += workerGold;
-	mapeGold.purse[i] += townGold;
-	mapeGold.seeded += workerGold + townGold;
+function mapeGoldReady() {
+	return Boolean(mapeGold.purse);
 }
 
-function mapeGoldFinishSetup(perWorker = GOLD_START_GOLD_PER_WORKER) {
-	mapeGoldReset();
-	const n = world.n;
-	let count = 0;
-	for (let i = 0; i < n; i++) {
-		if (mapeIsSettlement(i)) {
-			mapeGold.actors[i] = 3;
-			mapeGold.actorCells[count++] = i;
-			mapeGold.scale[i] = 1;
-			mapeGold.taxMult[i] = 1;
-			mapeGoldSeed(i, mape.pop[i] > 0 ? mape.pop[i] : 1, perWorker);
-		}
-	}
-	mapeGold.actorCount = count;
-	mape.money.set(mapeGold.purse);
-	for (let i = 0; i < n; i++) mape.money[i] += mapeGold.workerPurse[i];
-	mapeMoney.initial = mapeGold.seeded;
-	mapeMoney.minted = mapeMoney.worn = mapeMoney.mintRate = 0;
+function goldHasNotes() {
+	return typeof mapeKernelHasNotes === 'function' && mapeKernelHasNotes();
 }
 
 // Per-cell actor map and compact actor index list from the game's settlements and industry sites.
@@ -178,7 +156,7 @@ function mapeGoldUnitScale() {
 
 function mapeGoldEps() {
 	const supply = mapeMoney.initial !== undefined ? mapeMoney.initial + (mapeMoney.minted || 0) : mapeGold.seeded + mapeGold.mined;
-	const notes = mape.moneyEngine === 'particle' && typeof mapeKernelActiveNotes === 'function' ? mapeKernelActiveNotes() : 0;
+	const notes = goldHasNotes() ? mapeKernelActiveNotes() : 0;
 	return Math.max(1e-30, Math.max(supply, notes) * 1e-12);
 }
 
@@ -187,7 +165,7 @@ function mapeGoldOwed(i) {
 }
 
 function mapeGoldTownSpend(i) {
-	const notes = mape.moneyEngine === 'particle' ? mapeKernelTownPurseNotes(i) + mapeKernelTownWalletNotes(i) : 0;
+	const notes = goldHasNotes() ? mapeKernelTownPurseNotes(i) + mapeKernelTownWalletNotes(i) : 0;
 	return Math.max(0, mapeGold.purse[i] + notes - mapeGoldOwed(i));
 }
 
@@ -196,9 +174,10 @@ function mapeGoldTownSpend(i) {
 function mapeGoldTownTax(i) {
 	const mult = mapeGold.taxMult[i] || 1;
 	const pop = Math.max(1, mape.pop[i]);
-	const notes = mape.moneyEngine === 'particle' ? mapeKernelTownWalletNotes(i) : 0;
+	const hasNotes = goldHasNotes();
+	const notes = hasNotes ? mapeKernelTownWalletNotes(i) : 0;
 	let wallet = mapeGold.workerPurse[i] + notes;
-	if (wallet <= 0 && mape.moneyEngine === 'particle' && mapeKernelCreditDiscovery(i)) {
+	if (wallet <= 0 && hasNotes && mapeKernelCreditDiscovery(i)) {
 		if (mapeGold.purse[i] + mapeKernelTownPurseNotes(i) <= 0) wallet = pop * 0.2 * mapeGoldUnitScale();
 	}
 	const walletFlow = (wallet / GOLD_WORKER_SEC) / pop;
@@ -214,7 +193,7 @@ function mapeGoldCreditCool(i, budget) {
 
 function mapeGoldTownCool(i, budget) {
 	const spend = mapeGoldTownSpend(i);
-	if (spend <= 0) return mape.moneyEngine === 'particle' && mapeKernelCreditDiscovery(i) ? 6 : Infinity;
+	if (spend <= 0) return goldHasNotes() && mapeKernelCreditDiscovery(i) ? 6 : Infinity;
 	if (budget <= 0) return 1;
 	return (spend >= budget ? 1 : budget / spend) * mapeGoldCreditCool(i, budget);
 }
@@ -339,10 +318,6 @@ function mapeGoldUpdateFields(withAsks) {
 	}
 }
 
-function mapeGoldUpdatePrices() {
-	mapeGoldUpdateFields(false);
-}
-
 function mapeGoldBill(dt) {
 	const size = world.size;
 	const settleCount = mape.settleCount, settleCells = mape.settleCells;
@@ -383,7 +358,7 @@ function mapeGoldCollectTax(i, dt) {
 	mapeGold.workerPurse[i] -= tax;
 	mapeGold.purse[i] += tax;
 	mapeGold.taxes += tax;
-	if (mape.moneyEngine === 'particle') mapeKernelCollectNoteTax(i, share);
+	if (goldHasNotes()) mapeKernelCollectNoteTax(i, share);
 }
 
 function mapeGoldPaySurplus(i, actor) {
@@ -543,25 +518,22 @@ function mapeGoldWriteInterface() {
 	}
 }
 
-function mapeGoldStep(dt) {
-	if (dt <= 0) return;
-	mapeGoldSyncActors();
-	mapeGoldUpdateFields(true);
-	mapeGoldBill(dt);
-	mapeGoldSettle(dt);
-	for (let s = 0; s < 3; s++) {
-		if (mapeGold.askMax[s] > 0) mapeGoldTransport(mapeGold.scratch[s], mapeGold.coin[s], mapeGold.ask[s]);
-	}
-	mapeGoldWriteInterface();
-}
-
 // Player trade crosses the map edge against the town purse first, then workforce wallets, so the
-// traded gold leaves the conserved books exactly once (mapeMoneyPlayer books the crossing itself).
+// traded gold leaves the conserved books and per-cell cash view immediately.
 function mapeGoldPlayer(idx, delta) {
-	if (delta >= 0) { mapeGold.purse[idx] += delta; return; }
-	const want = -delta, fromTown = Math.min(mapeGold.purse[idx], want);
-	mapeGold.purse[idx] -= fromTown;
-	mapeGold.workerPurse[idx] -= Math.min(mapeGold.workerPurse[idx], want - fromTown);
+	const before = mapeGold.purse[idx] + mapeGold.workerPurse[idx];
+	if (delta >= 0) {
+		mapeGold.purse[idx] += delta;
+	} else {
+		const want = -delta, fromTown = Math.min(mapeGold.purse[idx], want);
+		mapeGold.purse[idx] -= fromTown;
+		mapeGold.workerPurse[idx] -= Math.min(mapeGold.workerPurse[idx], want - fromTown);
+	}
+	const after = mapeGold.purse[idx] + mapeGold.workerPurse[idx];
+	const actual = after - before;
+	if (mapeMoney.view) mapeMoney.view[idx] = Math.max(0, mapeMoney.view[idx] + actual);
+	mape.money[idx] = after;
+	return actual;
 }
 
 function mapeGoldSyncActorBooks() {
@@ -588,5 +560,9 @@ function mapeGoldTotal() {
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeGold, mapeGoldPrepare, mapeGoldReset, mapeGoldFinishSetup, mapeGoldStep, mapeGoldTotal };
+	module.exports = {
+		mapeGold, mapeGoldReady, mapeGoldPrepare, mapeGoldReset, mapeGoldSyncActors,
+		mapeGoldUpdateFields, mapeGoldBill, mapeGoldSettle, mapeGoldTransport,
+		mapeGoldWriteInterface, mapeGoldPlayer, mapeGoldSyncActorBooks, mapeGoldTotal
+	};
 }

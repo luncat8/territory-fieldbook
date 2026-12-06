@@ -39,3 +39,7 @@ function mapeIntakeUse(r, idx, amount, dt) {
 	mapeUseLocalStock(r, idx, amount);
 }
 
+if (typeof module !== 'undefined') {
+	module.exports = { mapeIntakeRate, mapeIntakeCapacity, mapePrepareIntake, mapeIntakeUse, MAPE_INTAKE_SERVICE_SEC };
+}
+

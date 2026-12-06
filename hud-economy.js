@@ -36,7 +36,6 @@ function hudEconomyInit() {
 		mape.surplusFeedback = surplus.checked;
 		hudUpdateInspect();
 	});
-
 }
 
 function hudBuildMoney() {
@@ -93,23 +92,18 @@ function hudSetBankStrategy(slot, idx) {
 }
 
 function hudSyncMoneyControls() {
-	const particle = mape.moneyEngine === 'particle';
-	hudEconomy.creditEl.disabled = !particle;
 	hudEconomy.creditEl.checked = mapeKernel.creditOn;
 	for (let k = 0; k < hudEconomy.issuerRadios.length; k++) {
-		hudEconomy.issuerRadios[k].disabled = !particle;
 		hudEconomy.issuerRadios[k].checked = mapeKernel.issuers === k + 1;
 	}
 	const idxA = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[0]));
 	const idxB = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[1]));
 	for (let i = 0; i < hudEconomy.bankARadios.length; i++) {
-		hudEconomy.bankARadios[i].disabled = !particle;
 		hudEconomy.bankARadios[i].checked = i === idxA;
 	}
-	const showB = particle && mapeKernelSlotCount() > 1;
-	if (hudEconomy.bankBRowEl) hudEconomy.bankBRowEl.hidden = !showB;
+	if (hudEconomy.bankBRowEl) hudEconomy.bankBRowEl.hidden = mapeKernelSlotCount() <= 1;
 	for (let i = 0; i < hudEconomy.bankBRadios.length; i++) {
-		hudEconomy.bankBRadios[i].disabled = !particle || mapeKernel.issuers < 2;
+		hudEconomy.bankBRadios[i].disabled = mapeKernel.issuers < 2;
 		hudEconomy.bankBRadios[i].checked = i === idxB;
 	}
 }
@@ -264,7 +258,6 @@ function hudUpdateInspect() {
 		text += '\nfresh ' + mape.wfFresh[idx].toFixed(1) + ' · depleted ' + mape.wfDepleted[idx].toFixed(1);
 		if (mapeIsSettlement(idx)) text += '\nSettlement room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
 	}
-
 	text += hudMoneyReadout(idx);
 	const lock = mapeDepositState(x, y);
 	if (lock >= 0) text += '\nDeposit ' + hudMineText(lock, idx);
@@ -392,8 +385,7 @@ function hudUpdateWorkforce() {
 	el.textContent = text;
 }
 
-// The money panel mirrors the active money engine: the particle kernel's stage-aware ledger (⧉ copies
-// it for chat), or the plain gold book when the particle engine is off.
+// Money panel shows the shared kernel's stage-aware ledger (⧉ copies it for chat).
 function hudUpdateMoney() {
 	const el = hudEconomy.moneyEl;
 	if (!el) return;
@@ -402,8 +394,7 @@ function hudUpdateMoney() {
 		hudEconomy.moneyNoteEl.textContent = 'Credit notes settled and off.';
 	}
 	hudSyncMoneyControls();
-	el.textContent = mape.moneyEngine === 'particle' ? mapeKernelLedger()
-		: 'gold engine · total ' + mapeMoneyTotal().toFixed(1);
+	el.textContent = mapeKernelLedger();
 }
 
 function hudForestReadout(idx) {

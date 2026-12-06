@@ -40,6 +40,8 @@ function ledgerSnapshot() {
 
 test('scenario gold equals one gram per worker across bank, owner, town and wallet buckets', () => {
 	const pop = run('mape.totalPop');
+	assert.equal(run('mapeKernelHasOwners() && mapeKernelHasNotes()'), true);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 	near(run('mapeKernel.seeded'), pop * 1);
 	near(run('mapeMoney.initial'), pop * 1);
 	near(run('mapeKernelTotal()'), pop * 1, 1e-6);
@@ -47,10 +49,11 @@ test('scenario gold equals one gram per worker across bank, owner, town and wall
 
 test('no placement mints: the ledger total is stable across ticks with no external flow', () => {
 	advance(120);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 	const before = run('mapeKernelTotal()');
 	advance(120);
 	near(run('mapeKernelTotal()'), before, 1e-6);
-	near(run('mapeMoneyResidual()'), 0, 1e-6);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 });
 
 test('facilities keep stable owners across ticks and closures never drop owner gold', () => {
@@ -75,10 +78,13 @@ test('facilities keep stable owners across ticks and closures never drop owner g
 test('player trade settles against the books: selling and buying keep the residual at zero', () => {
 	const i = run('mape.settleCells[0]');
 	run(`economy.inventory[RES.ORE] = 5; mapeSell(RES.ORE, ${i});`);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 	advance(1);
-	near(run('mapeMoneyResidual()'), 0, 1e-6);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
+	run(`mapeProduceStock(MAPE_RES.GOODS, ${i}, 2); mapeBuySupplies(${i}, 5);`);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 	advance(60);
-	near(run('mapeMoneyResidual()'), 0, 1e-6);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 });
 
 test('strategy characters differ in rate and cover and an unknown id falls back to steady', () => {
@@ -319,4 +325,30 @@ test('M.3 creditStop drains outstanding notes before disabling credit and prefs 
 	assert.equal(run('mapeKernel.bankA.strategy'), 'steady');
 	near(run('mapeKernel.bankA.capital'), run('mapeKernel.seeded * KERNEL_SHARES.bank'), 1e-9);
 	near(run('mapeKernel.bankB.capital'), 0, 1e-9);
+});
+
+test('substrate, seed and trade consult kernel capabilities without moneyEngine string gates', () => {
+	assert.equal(run('Object.hasOwn(mape, "moneyEngine")'), false);
+	reseedGold(0, true);
+	const cell = run('mape.settleCells[0]');
+	const checkFallback = run(`(function () {
+		const withNotes = mapeGoldTownCool(${cell}, 10);
+		mapeKernel.ready = false;
+		const withoutNotes = mapeGoldTownCool(${cell}, 10);
+		const unitWithout = mapeMoneyUnitScale();
+		const scratchIdx = 0;
+		const prevMoney = mape.money[scratchIdx];
+		mapePlaceSettlement(scratchIdx, 4, false);
+		const seededWithoutOwners = mape.money[scratchIdx] === 4 * MAPE_MONEY_PER_POP;
+		mape.pop[scratchIdx] = 0;
+		mape.money[scratchIdx] = prevMoney;
+		mapeKernel.ready = true;
+		return { withNotes, withoutNotes, unitWithout, seededWithoutOwners };
+	})()`);
+	assert.equal(checkFallback.withNotes, 6, 'notes capability enables zero-gold credit discovery');
+	assert.equal(checkFallback.withoutNotes, Infinity, 'disabling notes capability restores pure-gold cool');
+	assert.equal(checkFallback.unitWithout, 1);
+	assert.equal(checkFallback.seededWithoutOwners, true, 'absent owner capability falls back in placement');
+	reseedGold(1, false);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 });

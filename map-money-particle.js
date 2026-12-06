@@ -1,5 +1,5 @@
-// owns: particle money kernel — owners, site lifecycle, budget waterfall, credit prefs and conservation ledgers
-// edit for: owner capital seeding, facility budget waterfall, earned bonus payouts, saved money prefs and HUD ledger
+// owns: shared money kernel — owners, site lifecycle, budget waterfall, credit prefs and conservation ledgers
+// edit for: capability checks, owner capital seeding, facility budget waterfall, earned bonus payouts, saved money prefs and HUD ledger
 'use strict';
 
 const KERNEL_PREFS_KEY = 'territory-fieldbook.money';
@@ -147,6 +147,14 @@ function mapeKernelReset() {
 	mapeKernel.seeded = mapeKernel.custodyGold = 0;
 	mapeKernel.sweeps = mapeKernel.budgets = mapeKernel.payouts = 0;
 	mapeKernel.noteBills = mapeKernel.noteWages = mapeKernel.redeemed = 0;
+}
+
+function mapeKernelHasOwners() {
+	return Boolean(mapeKernel.ready && mapeKernel.ownerCash);
+}
+
+function mapeKernelHasNotes() {
+	return Boolean(mapeKernel.ready && mapeKernel.townNotes && mapeKernel.workerNotes);
 }
 
 function mapeKernelCreateOwner(cash = 0, bankSlot) {
@@ -573,7 +581,7 @@ function mapeKernelLedger() {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		KERNEL_PREFS_KEY, KERNEL_SHARES, KERNEL_BUDGET_SEC, KERNEL_RESERVE_HORIZON, KERNEL_RECEIPT_TAU,
-		mapeKernel, mapeKernelLoadPrefs, mapeKernelSavePrefs, mapeKernelSetCredit,
+		mapeKernel, mapeKernelHasOwners, mapeKernelHasNotes, mapeKernelLoadPrefs, mapeKernelSavePrefs, mapeKernelSetCredit,
 		mapeKernelPrepare, mapeKernelReset, mapeKernelFinishSetup, mapeParticleStep,
 		mapeKernelCreateOwner, mapeKernelHasGold, mapeKernelUnitScale, mapeKernelSiteOwner,
 		mapeKernelTotal, mapeKernelLedger

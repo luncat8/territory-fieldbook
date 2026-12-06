@@ -172,7 +172,8 @@ if (!bootError) {
 		creditBox.dispatch('change', { target: creditBox });
 		const creditStoppingHeld = creditBox.checked === true && run('mapeKernel.creditStop === true') && /^Stopping:/.test(elements.get('ui-money-note').textContent);
 		run('mapeKernelReset(); mapeKernelSetCredit(false); mapeKernelFinishSetup(); hudSyncMoneyControls(); hudUpdateMoney();');
-		result.moneyPanel = twoBanksShown && bankBChanged && bankAChanged && oneBankBack && creditStoppingHeld;
+		const kernelLedgerOnly = /^stage /.test(moneyLedger.textContent) && !/gold engine/.test(moneyLedger.textContent) && !creditBox.disabled && issuerGroup.children.every(item => !item.children[0].disabled);
+		result.moneyPanel = twoBanksShown && bankBChanged && bankAChanged && oneBankBack && creditStoppingHeld && kernelLedgerOnly;
 		canvas.dispatch('pointermove', { clientX: 3.5 * 12, clientY: 4.5 * 12 });
 		result.pausedHover = /Cell 3,4/.test(inspect.textContent) && mapCtx.calls > mapCalls;
 		canvas.dispatch('pointerleave', {});

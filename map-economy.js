@@ -83,9 +83,6 @@ const mape = {
 	priceFlow: 'diffusion',
 	itemFlow: 'diffusion',
 	workerFlow: 'diffusion',
-	// M.10 Phase B: the particle kernel (owner/bank/note accounting over the gold substrate) is the
-	// default money engine; 'gold' runs the bare substrate and the legacy stub stays callable.
-	moneyEngine: 'particle',
 	surplusFeedback: true,
 	marketFill: 0,
 	fixedResidents: false,
@@ -293,11 +290,7 @@ function mapeFinishSetup(fill, warm) {
 	mape.marketFill = fill;
 	mapeResetMarketFields(fill);
 	if (warm) mapeWarmDemand();
-	if (mape.moneyEngine === 'particle') mapeKernelFinishSetup();
-	else {
-		mapeMoneyFinishSetup();
-		mapeGoldFinishSetup();
-	}
+	mapeKernelFinishSetup();
 }
 
 function mapeTransferAvailable(selector, mode) {
@@ -369,12 +362,8 @@ function mapeStep(seconds) {
 	mapeScanStep(seconds);
 }
 
-// Money engine dispatch: the particle kernel rides the gold substrate as the default; the bare
-// gold engine and the archived minted-money stub stay callable but are not stepped by default.
 function mapeStepMoney(dt) {
-	if (mape.moneyEngine === 'particle') mapeParticleStep(dt);
-	else if (mape.moneyEngine === 'gold') mapeGoldStep(dt);
-	else mapeMoneyStep(dt);
+	mapeParticleStep(dt);
 }
 
 function mapeIsIndustry(idx) {

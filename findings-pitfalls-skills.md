@@ -715,6 +715,11 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
   into one 8-neighbor loop spilled registers (`0.26 ms` vs `0.16 ms` single-field `innerCells`/`coastCells`
   pass). Unrolling `mapeGoldTransport` into stack locals (`n0..n7`, `r0..r7`, `w0..w7`) plus a zero-sum
   steepest-neighbor `dust` snap (`unitScale * 2e-3`) cut transport cost `5×` while keeping exact conservation.
+- `actionsSellAll` loops `mapeSell(r, idx)` across all `RES_COUNT` cargo slots in one frame without a tick
+  between slots. Because `mapeSell` caps purchases by `mape.money[idx]`, `mapeGoldPlayer` must sync
+  `mape.money[idx]` (and `mapeMoney.view[idx]`) immediately and return the actual debited delta — deferring
+  that sync to the end-of-tick interface write lets later cargo slots re-spend an emptied settlement purse and
+  books phantom `playerOut` into `mapeMoneyResidual()`.
 
 ## transfer probes must measure the active worker substrate
 
