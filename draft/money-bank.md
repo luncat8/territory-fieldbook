@@ -47,3 +47,5 @@ Each bank runs one of three fixed lender characters — bold / steady / cautious
 Each owner carries a stable bankSlot choosing its bank (replacing the old (o & 1) parity mirror); owners are split across issuers at creation.
 
 It's acceptable if most paper money becomes useless and firms drop to one bank — that's an outcome of the comparison.
+
+bank economy bootstraps AND similar conditions need separate behavior and do not judge banks on this stage same as in working economy stage.
