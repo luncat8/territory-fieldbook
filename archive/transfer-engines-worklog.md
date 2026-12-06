@@ -47,3 +47,15 @@
 - decisions: delivered asks add haul, outward buyer bids subtract it; road signals rebuild each tick as max reachable net bid, then take the same local stock decrement as diffusion. No shipment pool or alternative siting dispatcher remains.
 - manual: headless DOM covers Road graph selection and switch preservation; no visual browser pass performed. Existing sequential diffusion tick gate remains green at 1.40 ms (<2 ms).
 - next step suggestion: E.4 — port mass-weighted companion wallets onto the diffusion workforce pools and validate wage/tax/worker-gold conservation.
+
+## 2026-12-06 — E.4 companion wallets for diffusion workers
+- plan: E.4; reviewed E.3 comment budgets and draft alignment; fixed a stale "Catchments" comment in `tuning.js`.
+- changed: `map-wallets.js`, `index.html` (feature/wiring) — per-currency fresh/depleted wallets advected by `mapePushMoved` accepted edge moves (`map-kernels.js`), gas-mixed, tired, banked on rest/spawn, swept to wage remittance.
+- changed: `map-fluid.js`, `map-money-gold.js`, `map-money-banks.js` (feature) — crewed wages and note wages prepay into site wallets split by fresh/depleted share; rest credits resident purses; towns tax resident purses only.
+- changed: `map-money.js`, `map-money-particle.js`, `hud-economy.js` (feature) — totals, note drift, ledger views and the inspector include carried money.
+- changed: `experiments/mape_wallets.test.js`, `experiments/mape_money.js` (test) — frame partition, crew split, resident-only tax, exact advect/mix, sweep and note drift; wage-flow check accepts wallet pay.
+- validation: L2 — 17 game scripts pass; wallet 6/6, transfers 10/10, money kernel 17/17; 300 s residual ~1e-12, note drift ~1e-15.
+- validation: `mape_spread.js` tick budget flaps around 2 ms both ways (E.4 1.99–2.14 ms, baseline 1.84–2.05 ms); wallet cost ~2% of profile.
+- decisions: rest banks with no fee; day-one wallets start empty; wallets ride the diffusion workforce pools only, particle wallets wait for E.6.
+- pitfalls: wallet banking/remit inside `mapeFluidStep` must write `mape.money`/`mapeMoney.pay` immediately; carried float (~40–65 g) lowers taxes ~15% (`findings-pitfalls-skills.md`).
+- next step suggestion: E.5 — items by particles (`itemFlow: 'particles'`).
