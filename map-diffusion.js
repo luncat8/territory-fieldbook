@@ -176,6 +176,7 @@ function mapeStockAntidemand(dt) {
 			demand[off + i] -= stock * stockStep;
 		}
 	}
+	if (mape.itemFlow === 'particles') mapeParcelAntidemand(stockStep);
 }
 
 function mapeDiffuseFields(dt, first = 0) {
@@ -286,6 +287,7 @@ function mapeDiffusionTick(dt) {
 	}
 	mapeDiffuseCo2Stock(goods, goodsNext, MAPE_RES.CO2 * n, size, dt, mape.flowX, mape.flowY);
 	goods.set(goodsNext);
+	if (mape.itemFlow === 'particles') mapeParcelStep(dt);
 	mapeUseDiffusionStock(dt);
 	mapeStepWorkforce(dt);
 	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
