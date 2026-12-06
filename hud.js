@@ -196,6 +196,7 @@ function hudRefresh(force) {
 		hudSceneUpdate();
 		hudUpdateInspect();
 		hudUpdateWorkforce();
+		hudUpdateMoney();
 		hudUpdateJobSite();
 		hudUpdateStatus();
 		hudUpdateLog(force);
@@ -207,6 +208,7 @@ function hudRefresh(force) {
 	hudUpdateSite();
 	hudUpdateInspect();
 	hudUpdateWorkforce();
+	hudUpdateMoney();
 	hudUpdateJobSite();
 	hudUpdateNearby();
 	hudUpdateVictory();
