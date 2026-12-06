@@ -35,3 +35,6 @@ open question: how forest pay for CO2 :)
 If interbank clearing is picked: what should a bank do with another bank's notes that it holds?
 
 Spend as payments - looks interesting. "Net clearing, rest in gold" - as rescue variant. The main point is that economic growth dynamics matter most at this stage, and they determine how paper money acquires value: who is willing to accept it, and at what exchange rate, in exchange for their goods instead of gold (if there is no gold). The alternative for facility owners would simply be to lower the gold price so there is enough of it. This is a complication. We have no central issuer, and each bank can print its own money. The question is how to get that money into circulation and how to make borrowers want to take loans in money rather than in gold. I propose that banks initially issue paper money at zero percent interest to launch it into circulation. think what is good.
+
+note that for now (until faction influence implemented better) banks has no area and works with all firms. 
+it is ok if most paper money become useless and will be dropped to prefer one. good to have few bank strategies (character of owner) to compare what woks better and to allow firms choose what they prefer but to not mirror same bank behavior
