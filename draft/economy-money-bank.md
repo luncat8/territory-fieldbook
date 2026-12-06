@@ -26,6 +26,8 @@ bank manage credits, debts, loan, for some % per time, abd adjust % to keep dema
 
 our decision - paper money may be emitted by bank - separate firm that may be independent or controlled by each player's fraction; each banks may emit their own money or use existing or only gold.
 
+stage rule (confirmed from m8 comparison): bootstrap (0 gold) and similar scarce-money conditions need separate bank behavior, and banks are not judged on that stage same as in working economy stage. in bootstrap the bank lends to start the economy (expansion terms), defaults there are the stage's cost, not a bad book. lender characters (rate/cover) are judged only when the economy works and gold circulates.
+
 before we implement paper money, there is no possibility to buy gold. so it should not placed on map as item because nobody can pay for it without paper money.
 because paper money depends on storyline or tech-tree these should be checkbox to enable it (save sate).
 
