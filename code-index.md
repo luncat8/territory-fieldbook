@@ -29,7 +29,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-transport.js` | `transport`, `mapeFoodFlowMultiplier` | Food haul-speed multiplier, per-cell transport speed, terrain generation counter (`transport.gen`), harmonic-mean edge conductance, travel-time search and multi-source delivered-price propagation |
 | `map-industry.js` | `mapeJobTotals` | Mine/factory pools, deposit locks, workshops and forestry production |
 | `map-farm.js` | `mapeFarm*` | Farm fields: clearing to farmland, one worker per cell, batch harvest and food |
-| `map-kernels.js` | `mapeDiffuse*`, `mapePush*` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push |
+| `map-kernels.js` | `mapeDiffuse*`, `mapePush*`, `mapePushMoved` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push with per-direction accepted moves |
 | `map-diffusion.js` | `mapeDiffusionTick`, `mapeStepDiffusion`, `mapeResetMarketFields` | Single mode-parametric tick, signed demand initialization/injection, diffusion haul and worker flow |
 | `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Shared factory placement scan: region need, site choice, road-mode delivered-price margins and kind selection |
 | `map-price-road.js` | `mapeRoadPrice`, `mapeRoadDemand` | Stock-based Sites price law, graph-discounted buyer bids and shared stock antidemand; no item transport |
@@ -40,6 +40,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-money-banks.js` | `KERNEL_STRATEGIES`, `mapeKernelBank*` | Strategy banks (`bold`/`steady`/`cautious`), per-loan pinned terms (`rateOrig`, `coverOrig`, `termOrig`, `graceOrig`), live `1<->2` issuer chartering/run-off, F1/F3 lending & debt service, preallocated SoA redemption queue and multi-issuer note channel settlement |
 | `map-money-particle.js` | `mapeKernel`, `mapeParticleStep` | Shared money kernel (`mapeKernelHasOwners`, `mapeKernelHasNotes`): O2 owner/facility registry, bounded waterfall budgets, earned-surplus bonus guard, M.3 `creditStop` run-off, `localStorage` money prefs, stage-aware conservation ledgers (`mapeKernelLedger`) and `mapeParticleStep` |
 | `map-fluid.js` | `mapeFluid*` | Diffusion workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
+| `map-wallets.js` | `mapeWallet` | Companion wallets on the workforce pools: per-currency carried gold/notes advected with accepted moves, gas-mixed, tired, banked on rest, remitted from emptied cells (`mapeWalletTire`, `mapeWalletTotal`) |
 | `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
 | `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
 | `party.js` | `party`, `SKILL`, `UNLOCK_NAME` | Members, condition/morale/funds/supplies, skills, movement, camping and hiring |
@@ -142,7 +143,7 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 ## 5. Node experiments & probes (`experiments/`, never loaded by pages)
 
 - **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`.
-- **Map-economy checks:** `mape_transfers.test.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_spread.js`, `mape_transport.js`.
+- **Map-economy checks:** `mape_transfers.test.js`, `mape_wallets.test.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_spread.js`, `mape_transport.js`.
 - **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison incl. the M.9 lender-character axis with per-bank repaid/circulation tables), `mape_particle_money.test.js` (game-side kernel gates: gold/note conservation, owner identity stability, strategy lending, F1/F3 lifecycle), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`.
 
 ---
