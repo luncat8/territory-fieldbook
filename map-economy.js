@@ -226,6 +226,8 @@ function mapeInit(fixedResidents = false) {
 	mapeGoldPrepare();
 	mapeKernelPrepare();
 	mapeParcelPrepare();
+	mapeForagePrepare();
+	mapeFoundingPrepare();
 	mapeWorkersPrepare();
 	mapeReset();
 	transportRebuild();
@@ -264,6 +266,8 @@ function mapeReset() {
 	mapeGoldReset();
 	mapeKernelReset();
 	mapeParcelReset();
+	mapeForageReset();
+	mapeFoundingReset();
 	mapeWorkersReset();
 }
 
@@ -282,7 +286,7 @@ function mapeSeedSurvey() {
 function mapeFinishSetup(fill, warm) {
 	if (mape.workerFlow === 'particles') {
 		// Day one opens with every workforce resident walking out of its settlement.
-		mapeWorkersSeed();
+		mapeWorkersSeed(false);
 	} else {
 		// Day one opens with the workforce residents already are.
 		const pop = mape.pop;
@@ -291,6 +295,8 @@ function mapeFinishSetup(fill, warm) {
 	}
 	mapeRebuildSettlements();
 	mape.initialPop = mape.totalPop;
+	// Seeding defines the baseline: only changes after this point enter the population ledger.
+	mape.popDelta = 0;
 	mape.initialGoods = mapeGoodsTotal();
 	mape.marketFill = fill;
 	mapeResetMarketFields(fill);
@@ -312,12 +318,11 @@ function mapeSetTransfer(selector, mode) {
 		mapeWarmDemand(true);
 	}
 	if (selector === 'workerFlow') {
-		if (mode === 'particles') mapeWorkersSeed();
+		if (mode === 'particles') mapeWorkersSeed(true);
 		else {
-			// Walkers bank their carried gold with residents, then the field pool reopens as
-			// the workforce residents already are.
-			mapeWorkersBankAll();
-			mapeWorkersReset();
+			// Walkers bank their carried gold; unspent bag rations leave with the mode (they
+			// were minted at switch-in), then the field pool reopens as the residents are.
+			mapeWorkersDisband();
 			const fresh = mape.wfFresh;
 			for (let i = 0; i < world.n; i++) {
 				fresh[i] = mape.pop[i];
@@ -325,6 +330,9 @@ function mapeSetTransfer(selector, mode) {
 			}
 		}
 	}
+	// Crossings move mass between stock and in-flight forms outside the tick, so transit is
+	// recomposed here from the live totals — parcels and worker bags share the field.
+	mape.transit = mapeParcelTotal() + mapeWorkersBagTotal();
 	return true;
 }
 
