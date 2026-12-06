@@ -88,6 +88,7 @@ function mapSceneEdit(x, y) {
 	mape.popDelta += mape.pop[idx] - before;
 	mapeSyncCells();
 	mapeRebuildSettlements();
+	if (mape.workerFlow === 'particles') mapeWorkersSyncPopulation();
 }
 
 if (typeof module !== 'undefined') module.exports = { mapScene, mapSceneFromQuery, mapSceneSeed };
