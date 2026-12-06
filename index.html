@@ -173,6 +173,12 @@ button.ui-chip.on { background: #2c5f6e; border-color: #4f8d9d; color: #f2fbfd; 
 }
 #ui-inspect { font-size: 12px; margin-top: 8px; }
 #ui-workforce-stats { font-size: 12px; margin-top: 6px; }
+#ui-money-ledger {
+	white-space: pre-line;
+	color: #c8d2dd;
+	font-size: 12px;
+	margin-top: 6px;
+}
 #ui-site-panel {
 	flex: 0 0 218px;
 	display: flex;
@@ -391,6 +397,11 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 			<div id="ui-workforce" class="ui-row"></div>
 			<p id="ui-workforce-note" class="ui-help"></p>
 			<div id="ui-workforce-stats"></div>
+		</section>
+		<section class="ui-block" aria-labelledby="ui-money-title">
+			<div class="ui-block-head"><h2 id="ui-money-title">money</h2><button id="ui-copy-money" type="button" class="ui-copy" title="Copy the money ledger for chat" aria-label="Copy the money ledger for chat">⧉</button></div>
+			<div class="ui-row"><label title="Banks issue credit notes for working capital; the switch stops new issuance and outstanding notes run off"><input id="ui-money-credit" type="checkbox"> Credit notes</label></div>
+			<div id="ui-money-ledger"></div>
 		</section>
 		<div id="ui-survey-panel">
 			<section class="ui-block"><div class="ui-block-head"><h2>party</h2><button id="ui-copy-party" type="button" class="ui-copy" title="Copy party, skills, members, here and victory for chat" aria-label="Copy party, skills, members, here and victory for chat">⧉</button></div><div id="ui-stats"></div></section>
