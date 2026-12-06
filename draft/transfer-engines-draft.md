@@ -13,4 +13,4 @@ items transfer:
 
 workers transfer: (separate selector, can use any combinations of engines)
 - by particles - as in particle transfer engine (default)
-- by diffusion - cell engine (cant keep identity)
+- by diffusion - cell engine (cant keep identity) - probably this also need money diffusion transfer an separate field (agent told 'gradient *advection* of the coin field up the ask gradient' - but i am  not sure)
