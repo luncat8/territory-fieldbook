@@ -26,13 +26,13 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-economy.js` | `mape`, `MAPE_RES`, `MAPE_TRANSFER_MODES`, `mapeSetTransfer` | Shared map-economy fields, settlement/industry pools, independent price/item/worker selectors and ledgers |
 | `map-seed.js` | `mapePlaceSettlement` | Survey seeding: settlement placement (guarded against minting when kernel owners exist), starter town and initial atmosphere |
 | `map-trade.js` | `mapeTrade*` | Player trade at settlement markets: prices, selling, supplies and hiring |
-| `map-transport.js` | `transport`, `mapeFoodFlowMultiplier` | Food haul-speed multiplier, per-cell transport speed, terrain generation counter (`transport.gen`), harmonic-mean edge conductance and travel-time search |
+| `map-transport.js` | `transport`, `mapeFoodFlowMultiplier` | Food haul-speed multiplier, per-cell transport speed, terrain generation counter (`transport.gen`), harmonic-mean edge conductance, travel-time search and multi-source delivered-price propagation |
 | `map-industry.js` | `mapeJobTotals` | Mine/factory pools, deposit locks, workshops and forestry production |
 | `map-farm.js` | `mapeFarm*` | Farm fields: clearing to farmland, one worker per cell, batch harvest and food |
 | `map-kernels.js` | `mapeDiffuse*`, `mapePush*` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push |
 | `map-diffusion.js` | `mapeDiffusionTick`, `mapeStepDiffusion`, `mapeResetMarketFields` | Single mode-parametric tick, signed demand initialization/injection, diffusion haul and worker flow |
-| `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Shared factory placement scan: region need, site choice and kind selection |
-| `map-sites.js` | `mapeSites` | Loaded, non-dispatched Sites reference: delivered-price orders, SoA shipment pool, margin siting |
+| `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Shared factory placement scan: region need, site choice, road-mode delivered-price margins and kind selection |
+| `map-price-road.js` | `mapeRoadPrice`, `mapeRoadDemand` | Stock-based Sites price law, graph-discounted buyer bids and shared stock antidemand; no item transport |
 | `map-intake.js` | `mapeIntake*`, `mapePrepareIntake` | Per-cell facility queue duration (`mape.intakeSeconds`), shared capacity law, preallocated admission ceilings and household service |
 | `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
 | `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, unit-scale/price-ref helpers (`mapeMoneyUnitScale`, `mapeMoneyPriceRef`) and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |

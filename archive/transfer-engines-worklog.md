@@ -34,3 +34,16 @@
 - decisions: capability helpers live on `map-money-particle.js` (`mapeKernelHasOwners`, `mapeKernelHasNotes`) and `map-money-gold.js` (`mapeGoldReady`) so substrate/seed/interface layers never read `mapeKernel` internals.
 - pitfalls: `actionsSellAll` loops `mapeSell` across all cargo slots in one frame; `mapeGoldPlayer` must update `mape.money[idx]` immediately or later slots re-spend a drained town purse (`findings-pitfalls-skills.md`).
 - next step suggestion: E.3 — port the Sites delivered-price law into the shared tick as `priceFlow: 'road'` and retire the Sites SoA shipment pool.
+
+## 2026-12-06 — E.3 shared road-graph prices and Sites retirement
+- plan: E.3; reviewed E.2 comment budgets, worklog placement and draft alignment; no compliance fixes needed.
+- changed: `map-price-road.js`, `map-transport.js` (feature) — Sites stock scarcity law and preallocated multi-source graph bid propagation using harmonic terrain edge travel time; reserved speed 1 costs half a meadow step.
+- changed: `map-diffusion.js`, `map-economy.js` (feature) — road availability, shared tick/warm dispatch, shared signed stock antidemand; CO2, item diffusion, intake, workers and money retain their shared paths.
+- changed: `map-sites.js`, `index.html` (removal/wiring) — deleted Sites orders, SoA shipments, arrival/metabolism/step and margin-scan engine; loaded the price-only owner instead.
+- changed: `map-factory-scan.js` (feature) — merged road net-buyer revenue and reachable delivered-input costs into the shared score, retaining terrain travel, forward-use reserves and disturbance weights.
+- changed: HUD, selector/DOM/view tests, index/scales/plan/findings (feature/test/docs) — exposed Road graph, documented bid-vs-ask signs and graph units, retired diffusion-only selector assumptions.
+- validation: L0 touched JS + `git diff --check` clean; 19 existing game/lab-probe scripts pass; expanded transfer tests 10/10 and money-kernel tests 17/17 pass (money run in two name-filtered batches); frozen lab sources unchanged.
+- validation: road tests cover fast detours, water barriers, multiple buyers, reserved road speed, stock law/antidemand, removed buyers, idle-factory demand, scan margins/reserves, switch no-mass/no-clock effects, replay, CO2 equality and market trade; both layouts conserve goods/population/money through 120 s.
+- decisions: delivered asks add haul, outward buyer bids subtract it; road signals rebuild each tick as max reachable net bid, then take the same local stock decrement as diffusion. No shipment pool or alternative siting dispatcher remains.
+- manual: headless DOM covers Road graph selection and switch preservation; no visual browser pass performed. Existing sequential diffusion tick gate remains green at 1.40 ms (<2 ms).
+- next step suggestion: E.4 — port mass-weighted companion wallets onto the diffusion workforce pools and validate wage/tax/worker-gold conservation.

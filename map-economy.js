@@ -15,7 +15,7 @@ const MAPE_VIEW_DEMAND_IDS = [0, 1, 2, 3, 4, 5, 7, 9, 16, 17, 18, 19, 20];
 const MAPE_VIEW_AMOUNT_NAMES = MAPE_VIEW_AMOUNT_IDS.map(id => MAPE_VIEW_ITEM_NAME[id]);
 const MAPE_VIEW_DEMAND_NAMES = MAPE_VIEW_DEMAND_IDS.map(id => MAPE_VIEW_ITEM_NAME[id]);
 const MAPE_TRANSFER_MODES = {
-	priceFlow: ['diffusion'],
+	priceFlow: ['diffusion', 'road'],
 	itemFlow: ['diffusion'],
 	workerFlow: ['diffusion']
 };
@@ -227,7 +227,6 @@ function mapeInit(fixedResidents = false) {
 	mapeKernelPrepare();
 	mapeReset();
 	transportRebuild();
-	mapeSitesPrepare();
 }
 
 function mapeReset() {
@@ -259,7 +258,6 @@ function mapeReset() {
 	mape.massOut = 0;
 	mape.transit = 0;
 	mape.dissipated = 0;
-	mapeSitesReset();
 	mapeMoneyReset();
 	mapeGoldReset();
 	mapeKernelReset();

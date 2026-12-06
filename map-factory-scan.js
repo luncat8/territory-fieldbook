@@ -1,7 +1,8 @@
-// owns: engine factory placement scan — region need, site choice and kind selection
+// owns: shared factory placement scan — region need, site choice and delivered-price margins
 // edit for: scan cadence, thresholds, siting weights and kind rules
 
 const MAPE_SCAN_SEC = 5;
+const MAPE_SCAN_HOLD_SEC = 10;
 const MAPE_FACTORY_THRESHOLD = 6.0;   // min region score (unmet persons, 1/d²-weighted)
 const MAPE_FACTORY_SPACING = 4;       // min cells between factories
 const MAPE_FACTORY_SNAP = 2;          // cells: centroid snapped to the best buildable cell nearby
@@ -111,7 +112,42 @@ function mapeScanSiteScore(x, y, towns, deposits, kind) {
 		const dy = ((town / size) | 0) - y;
 		score += MAPE_FACTORY_POP_WEIGHT * mape.pop[town] / (1 + Math.sqrt(dx * dx + dy * dy));
 	}
+	if (mape.priceFlow === 'road') score += mapeScanMargin(idx, kind);
 	return score;
+}
+
+function mapeScanProduct(kind) {
+	if (kind === MAPE_FACTORY_KIND.SAWMILL) return MAPE_RES.LOGS;
+	if (kind === MAPE_FACTORY_KIND.CHARCOAL) return MAPE_RES.COAL;
+	if (kind === MAPE_FACTORY_KIND.FARM) return MAPE_RES.FOOD;
+	return MAPE_RES.GOODS;
+}
+
+// Revenue is the best buyer bid net of haul; inputs are the cheapest reachable delivered asks.
+// Keep forward-use buffers out of the seller pool, as in the Sites margin law.
+function mapeScanMargin(idx, kind) {
+	const n = world.n;
+	const product = mapeScanProduct(kind);
+	const revenue = mape.demand[product * n + idx];
+	const first = kind === MAPE_FACTORY_KIND.GENERAL ? MAPE_RES.COAL : MAPE_RES.LOGS;
+	const inputs = kind === MAPE_FACTORY_KIND.GENERAL ? 2 :
+		kind === MAPE_FACTORY_KIND.WOOD || kind === MAPE_FACTORY_KIND.CHARCOAL ? 1 : 0;
+	if (inputs === 0) return revenue;
+	const count = transportTravel(idx, Infinity);
+	let cost = 0;
+	for (let k = 0; k < inputs; k++) {
+		const r = first + k;
+		let best = Infinity;
+		for (let j = 0; j < count; j++) {
+			const cell = transport.order[j];
+			const stock = mape.goods[r * n + cell];
+			if (stock <= mapeIntakeRate(r, cell) * MAPE_SCAN_HOLD_SEC + MAPE_EPS) continue;
+			const ask = mapeRoadPrice(r, stock, transport.time[cell]);
+			if (ask < best) best = ask;
+		}
+		cost += best;
+	}
+	return revenue - cost;
 }
 
 // Scan scratch, refilled per anchor; the scan runs every few seconds, never per frame.

@@ -60,6 +60,10 @@ M.10 Phase C.
 - Port the Sites delivered-price law into the shared tick: buyer demand propagates along the
   walkable transport graph as delivered price (terrain-speed cost per cell, roads reserved at
   1.0); mines and item piles apply the same antidemand as diffusion mode.
+  Delivered ask = base value × reference stock / (stock + 1) + 0.08 × travel time in
+  meadow steps (edge time = 0.5 / conductance). The gradient-facing bid is the maximum
+  buyer stock price minus this haul cost, floored at zero before local stock antidemand;
+  disconnected cells receive no buyer bid. CO2 keeps its shared diffusion law.
 - Items under `'road'` still move by `itemFlow` (diffusion first); the Sites SoA shipment pool
   and its separate step retire. The shared factory scan (`map-factory-scan.js`) remains the one
   siting path; Sites' margin-siting weights merge into it.

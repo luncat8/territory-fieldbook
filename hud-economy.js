@@ -2,7 +2,7 @@
 // edit for: transfer descriptions, fixed display scales and cell readouts
 
 const HUD_TRANSFER = [
-	['priceFlow', 'price transfer', 'Stock pushes down demand at its cell. The signed signal spreads across land.'],
+	['priceFlow', 'price transfer', 'Stock pushes down signed demand at its cell. Diffusion spreads the signal across land; Road graph discounts buyer prices by terrain travel cost (water blocks routes).'],
 	['itemFlow', 'items transfer', 'Items flow cell to cell up the price gradient.'],
 	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted. Density fields cannot keep individual identity.']
 ];

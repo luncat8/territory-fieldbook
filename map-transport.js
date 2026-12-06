@@ -145,9 +145,9 @@ function transportHeapPop(count) {
 	return last;
 }
 
-function transportRelax(count, from, to, c, budget, stamp) {
+function transportRelax(count, from, to, c, budget, stamp, stepCost = TRANSPORT_STEP_REF) {
 	if (c <= 0 || transport.done[to] === stamp) return count;
-	const t = transport.time[from] + TRANSPORT_STEP_REF / c;
+	const t = transport.time[from] + stepCost / c;
 	if (t > budget) return count;
 	if (transport.seen[to] === stamp && transport.time[to] <= t) return count;
 	transport.seen[to] = stamp;
@@ -183,6 +183,35 @@ function transportTravel(start, budget) {
 	return count;
 }
 
+// Multi-source Dijkstra: a buyer's bid is discounted by the cheapest haul back to it.
+// Negative keys let the same min-heap find max(bid - cost), with no per-buyer searches.
+function transportSpreadPrice(field, off, cost) {
+	const stepCost = cost * TRANSPORT_STEP_REF;
+	const size = world.size;
+	const n = world.n;
+	const stamp = ++transport.stamp;
+	let heap = 0;
+	for (let i = 0; i < n; i++) {
+		const price = transport.speed[i] > 0 ? Math.max(0, field[off + i]) : 0;
+		transport.seen[i] = stamp;
+		transport.time[i] = -price;
+		if (price > 0) heap = transportHeapPush(heap, -price, i);
+	}
+	while (heap > 0) {
+		const i = transport.heapCell[0];
+		const t = transport.heapKey[0];
+		heap = transportHeapPop(heap);
+		if (transport.done[i] === stamp || t > transport.time[i]) continue;
+		transport.done[i] = stamp;
+		const x = i % size;
+		if (x > 0) heap = transportRelax(heap, i, i - 1, transport.condR[i - 1], 0, stamp, stepCost);
+		if (x + 1 < size) heap = transportRelax(heap, i, i + 1, transport.condR[i], 0, stamp, stepCost);
+		if (i >= size) heap = transportRelax(heap, i, i - size, transport.condD[i - size], 0, stamp, stepCost);
+		if (i < n - size) heap = transportRelax(heap, i, i + size, transport.condD[i], 0, stamp, stepCost);
+	}
+	for (let i = 0; i < n; i++) field[off + i] = Math.max(0, -transport.time[i]);
+}
+
 if (typeof module !== 'undefined') {
-	module.exports = { transport, transportBuild, transportRebuild, transportEdge, transportTravel, TRANSPORT_SPEED_BY_TERRAIN, TRANSPORT_STEP_REF };
+	module.exports = { transport, transportBuild, transportRebuild, transportEdge, transportTravel, transportSpreadPrice, TRANSPORT_SPEED_BY_TERRAIN, TRANSPORT_STEP_REF };
 }

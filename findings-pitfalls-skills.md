@@ -729,3 +729,11 @@ workforce rather than demand that residents remain on an industry cell. Likewise
 price fields are not bounded 0..1. Retire assertions for removed representations instead of
 keeping compatibility selectors just to make old probes pass. Measure tick budgets without
 concurrent lab suites; shared CPU contention is not a simulation regression.
+
+## Road-price fields are bids, not delivered asks
+
+A delivered seller ask adds haul cost, but a buyer's outward pull must subtract it:
+`max_buyer(local stock price - cheapest graph haul)`. Adding cost outward reverses the
+item gradient. Use terrain conductance for the route, not Euclidean distance; reuse
+preallocated multi-source Dijkstra scratch, then apply local signed stock antidemand.
+Keep graph prices out of inventory/ETA code so changing only `priceFlow` cannot move mass.

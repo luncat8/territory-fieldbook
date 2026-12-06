@@ -1,4 +1,4 @@
-// owns: diffusion map-economy step — demand injection, field updates, haul and worker flow, tick order
+// owns: shared map-economy tick — demand construction, field updates, haul and worker flow
 // edit for: diffusion and decay constants, advection speed, workforce recruitment, scaling kernel
 
 // Diffusion speeds are coefficients in cells²/s; a field fades by its decay rate, and its reach
@@ -103,7 +103,7 @@ function mapeIsMarketItem(r) {
 	return r === MAPE_RES.COAL || r === MAPE_RES.GOODS || r === MAPE_RES.FOOD;
 }
 
-function mapeInjectDemand(dt) {
+function mapeInjectDemand(dt, buyersOnly) {
 	const n = world.n;
 	const size = world.size;
 	const water = TERRAIN.WATER;
@@ -157,7 +157,16 @@ function mapeInjectDemand(dt) {
 			if (st === MAPE_FACTORY_STATE.ACTIVE) demand[co2Off + idx] -= MAPE_FACTORY_CO2 * gain;
 		}
 	}
+	if (!buyersOnly) mapeStockAntidemand(dt);
+}
+
+function mapeStockAntidemand(dt) {
 	if (!mape.surplusFeedback) return;
+	const n = world.n;
+	const goods = mape.goods;
+	const demand = mape.demand;
+	const terrain = world.terrain;
+	const water = TERRAIN.WATER;
 	const stockStep = MAPE_STOCK_SIGNAL * dt;
 	for (let r = 0; r < MAPE_RES.CO2; r++) {
 		const off = r * n;
@@ -169,14 +178,24 @@ function mapeInjectDemand(dt) {
 	}
 }
 
-function mapeDiffuseFields(dt) {
+function mapeDiffuseFields(dt, first = 0) {
 	const size = world.size;
 	const n = world.n;
 	const terrain = world.terrain;
-	for (let r = 0; r < MAPE_R; r++) {
+	for (let r = first; r < MAPE_R; r++) {
 		const landOnly = r !== MAPE_RES.CO2;
 		mape.dissipated += mapeDiffuseSlice(mape.demand, mape.demandNext, r * n, size, terrain, landOnly, MAPE_DIFFUSE, MAPE_DECAY, dt, transport);
 	}
+}
+
+function mapeStepPrices(dt) {
+	if (mape.priceFlow === 'road') {
+		mapeRoadDemand(dt);
+		mapeDiffuseFields(dt, MAPE_RES.CO2);
+		return;
+	}
+	mapeInjectDemand(dt);
+	mapeDiffuseFields(dt);
 }
 
 // Waste dumps outgassen: disturbed ground releases CO2 in proportion to the waste it holds,
@@ -252,10 +271,7 @@ function mapeDiffusionTick(dt) {
 	const workScratch = mape.workforceNext;
 	mapeSyncLocks();
 	mapeSyncCells();
-	if (mape.priceFlow === 'diffusion') {
-		mapeInjectDemand(dt);
-		mapeDiffuseFields(dt);
-	}
+	mapeStepPrices(dt);
 	mapeEmitWasteCo2(dt);
 	goodsNext.set(goods);
 	workScratch.fill(0);
@@ -299,8 +315,7 @@ function mapeWarmDemand(short) {
 	const dissipated = mape.dissipated;
 	const steps = Math.round((short ? MAPE_SWITCH_WARM_SEC : MAPE_WARM_SEC) / SIM_STEP_SEC);
 	for (let s = 0; s < steps; s++) {
-		mapeInjectDemand(SIM_STEP_SEC);
-		mapeDiffuseFields(SIM_STEP_SEC);
+		mapeStepPrices(SIM_STEP_SEC);
 	}
 	mape.dissipated = dissipated;
 }

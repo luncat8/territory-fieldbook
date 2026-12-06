@@ -26,7 +26,7 @@ test('three independent selectors expose only implemented transfers', () => {
 	assert.equal(Object.hasOwn(mape, 'moneyEngine'), false);
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow']) {
 		assert.equal(mape[selector], 'diffusion');
-		assert.deepEqual(MAPE_TRANSFER_MODES[selector], ['diffusion']);
+		assert.deepEqual(MAPE_TRANSFER_MODES[selector], selector === 'priceFlow' ? ['diffusion', 'road'] : ['diffusion']);
 		assert.equal(mapeTransferAvailable(selector, 'diffusion'), true);
 	}
 });
@@ -35,27 +35,27 @@ test('unavailable, repeated and invalid picks are exact no-ops, including inheri
 	const before = snapshot();
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow', 'engine', 'moneyEngine', '__proto__', 'toString']) {
 		for (const mode of ['diffusion', 'road', 'particles', 'residents', 'catchment', 'queue', null, undefined, 0, 99]) {
+			if (selector === 'priceFlow' && mode === 'road') continue;
 			assert.equal(mapeSetTransfer(selector, mode), false);
 			assert.equal(snapshot(), before);
 		}
 	}
 });
 
-test('one tick dispatcher serves both reference layouts and the survey without Sites dispatch', () => {
-	const oldSitesStep = mapeStepSites;
-	mapeStepSites = () => { throw new Error('retired Sites dispatch'); };
-	try {
-		for (const scene of ['', 'a', 'b']) {
+test('both price modes share the tick and conserve goods, population and money', () => {
+	assert.equal(typeof mapeStepSites, 'undefined');
+	assert.equal(typeof mapeSites, 'undefined');
+	for (const scene of ['', 'a', 'b']) {
+		for (const price of MAPE_TRANSFER_MODES.priceFlow) {
 			main.setup(START_SEED, scene);
+			mapeSetTransfer('priceFlow', price);
 			for (let k = 0; k < 200; k++) main.step(SIM_STEP_SEC);
-			assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7, 'goods ledger: ' + scene);
-			assert.ok(Math.abs(mapePopResidual()) < 1e-3, 'population ledger: ' + scene);
-			assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9, 'money ledger: ' + scene);
+			assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7, 'goods ledger: ' + scene + price);
+			assert.ok(Math.abs(mapePopResidual()) < 1e-3, 'population ledger: ' + scene + price);
+			assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9, 'money ledger: ' + scene + price);
 			assert.ok(mape.demand.every(Number.isFinite));
 			assert.ok(mape.goods.every(v => Number.isFinite(v) && v >= 0));
 		}
-	} finally {
-		mapeStepSites = oldSitesStep;
 	}
 });
 
@@ -107,4 +107,163 @@ test('facility queue limits admission without destroying rejected stock', () => 
 	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-12);
 	main.setup(START_SEED, 'a');
 	assert.ok(mape.intakeSeconds.every(v => v === 0), 'replay clears facility intake attributes');
+});
+
+function roadFixture() {
+	main.setup(START_SEED, 'a');
+	world.terrain.fill(TERRAIN.MEADOW);
+	transportRebuild();
+	mape.pop.fill(0);
+	mape.factoryCount = 0;
+	mape.mineCount = 0;
+	mape.workshopCount = 0;
+	mape.goods.fill(0);
+	mape.demand.fill(0);
+	mapeSyncCells();
+	mape.surplusFeedback = true;
+}
+
+function near(actual, expected) {
+	assert.ok(Math.abs(actual - expected) < 1e-4, actual + ' != ' + expected);
+}
+
+test('road pulse uses cheapest terrain time, routes around water, and clears removed buyers', () => {
+	roadFixture();
+	const size = world.size;
+	const town = 20 * size + 20;
+	const target = town + 4;
+	mape.pop[town] = 20;
+	world.terrain[town + 1] = TERRAIN.WATER;
+	// A direct swamp path costs more than the six-step meadow detour.
+	world.terrain[town + 2] = TERRAIN.SWAMP;
+	transportRebuild();
+	mapeRoadDemand(SIM_STEP_SEC);
+	const bid = mapeRoadPrice(MAPE_RES.FOOD, 0, 0);
+	const field = mape.demandView[MAPE_RES.FOOD];
+	near(field[target], bid - 6 * MAPE_ROAD_COST);
+	assert.equal(field[town + 1], 0);
+	// A complete wall is not crossed, however high the buyer's bid.
+	for (let y = 0; y < size; y++) world.terrain[y * size + 21] = TERRAIN.WATER;
+	transportRebuild();
+	mapeRoadDemand(SIM_STEP_SEC);
+	assert.equal(field[target], 0);
+	mape.pop[town] = 0;
+	mapeRoadDemand(SIM_STEP_SEC);
+	assert.ok(field.every(v => v === 0));
+});
+
+test('road envelope selects the best net buyer and reserves speed one for half-cost roads', () => {
+	roadFixture();
+	const left = 20 * world.size + 20;
+	const right = left + 8;
+	const field = mape.demandView[MAPE_RES.GOODS];
+	field[left] = 2;
+	field[right] = 3;
+	transportSpreadPrice(field, 0, MAPE_ROAD_COST);
+	near(field[left + 1], 3 - 7 * MAPE_ROAD_COST);
+	field.fill(0);
+	field[left] = 2;
+	transport.condR.fill(1);
+	transport.condD.fill(1);
+	transportSpreadPrice(field, 0, MAPE_ROAD_COST);
+	near(field[left + 1], 2 - 0.5 * MAPE_ROAD_COST);
+});
+
+test('road uses Sites stock law, shared antidemand and factory input buyers without moving mass', () => {
+	roadFixture();
+	const town = 20 * world.size + 20;
+	const pile = town + 2;
+	mape.pop[town] = 20;
+	mape.goodsView[MAPE_RES.FOOD][town] = 4;
+	mape.goodsView[MAPE_RES.FOOD][pile] = 10;
+	const factory = mapeAddFactory(28, 20, MAPE_FACTORY_STATE.IDLE);
+	mapeSyncCells();
+	const before = mape.goods.slice();
+	mape.surplusFeedback = false;
+	mapeRoadDemand(SIM_STEP_SEC);
+	const without = mape.demand.slice();
+	near(mape.demandView[MAPE_RES.FOOD][town], mapeRoadPrice(MAPE_RES.FOOD, 4, 0));
+	near(mape.demandView[MAPE_RES.IRON][town + 8], mapeRoadPrice(MAPE_RES.IRON, 0, 0));
+	mape.surplusFeedback = true;
+	mapeRoadDemand(SIM_STEP_SEC);
+	near(mape.demandView[MAPE_RES.FOOD][pile], without[MAPE_RES.FOOD * world.n + pile] - 10 * MAPE_STOCK_SIGNAL * SIM_STEP_SEC);
+	assert.deepEqual(mape.goods, before);
+	assert.equal(mape.transit, 0);
+	assert.equal(mape.factoryState[factory], MAPE_FACTORY_STATE.IDLE);
+	mape.pop[town] = 0;
+	mapeRemoveFactory(factory);
+	mapeRoadDemand(SIM_STEP_SEC);
+	assert.ok(mape.demandView[MAPE_RES.FOOD][pile] < 0, 'stock alone is signed antidemand');
+});
+
+test('shared scan margin uses delivered input asks, forward reserves and blocked routes', () => {
+	roadFixture();
+	const at = 20 * world.size + 20;
+	const source = at + 4;
+	mape.goodsView[MAPE_RES.LOGS][source] = 20;
+	mape.demandView[MAPE_RES.GOODS][at] = 10;
+	const expected = 10 - mapeRoadPrice(MAPE_RES.LOGS, 20, 4);
+	near(mapeScanMargin(at, MAPE_FACTORY_KIND.WOOD), expected);
+	mape.pop[source] = 1000;
+	assert.equal(mapeScanMargin(at, MAPE_FACTORY_KIND.WOOD), -Infinity, 'working buffer is not a seller');
+	mape.pop[source] = 0;
+	for (let y = 0; y < world.size; y++) world.terrain[y * world.size + 21] = TERRAIN.WATER;
+	transportRebuild();
+	assert.equal(mapeScanMargin(at, MAPE_FACTORY_KIND.WOOD), -Infinity);
+});
+
+test('price switches rebuild only signals; road replay is deterministic and runs for 120 seconds', () => {
+	for (const scene of ['a', 'b']) {
+		let replay;
+		for (let run = 0; run < 2; run++) {
+			mape.priceFlow = 'diffusion';
+			main.setup(START_SEED, scene);
+			const stocks = mape.goods.slice();
+			const people = mape.pop.slice();
+			const money = mapeKernelTotal();
+			for (const price of ['road', 'diffusion', 'road']) assert.equal(mapeSetTransfer('priceFlow', price), true);
+			assert.deepEqual(mape.goods, stocks);
+			assert.deepEqual(mape.pop, people);
+			assert.equal(mapeKernelTotal(), money);
+			assert.equal(clock.seconds, 0);
+			assert.equal(mape.itemFlow, 'diffusion');
+			assert.equal(mape.workerFlow, 'diffusion');
+			const warmed = snapshot();
+			assert.equal(mapeSetTransfer('priceFlow', 'road'), false);
+			assert.equal(snapshot(), warmed);
+			for (let k = 0; k < 120; k++) main.step(SIM_STEP_SEC);
+			if (run === 0) replay = snapshot();
+			else assert.equal(snapshot(), replay);
+		}
+		for (let k = 120; k < 2400; k++) main.step(SIM_STEP_SEC);
+		assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7);
+		assert.ok(Math.abs(mapePopResidual()) < 1e-3);
+		assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9);
+		assert.ok(mape.goods.every(v => Number.isFinite(v) && v >= 0));
+		assert.ok(mape.demand.every(Number.isFinite));
+		assert.equal(mape.transit, 0);
+		assert.ok(mape.massOut > 0, 'shared stock metabolism consumes deliveries');
+	}
+});
+
+test('road leaves the shared CO2 law and settlement market trade intact', () => {
+	main.setup(START_SEED, 'a');
+	const town = mape.settleCells[0];
+	const co2 = mape.demandView[MAPE_RES.CO2].slice();
+	mape.priceFlow = 'diffusion';
+	mapeStepPrices(SIM_STEP_SEC);
+	const diffused = mape.demandView[MAPE_RES.CO2].slice();
+	mape.demandView[MAPE_RES.CO2].set(co2);
+	mape.priceFlow = 'road';
+	mapeStepPrices(SIM_STEP_SEC);
+	assert.deepEqual(mape.demandView[MAPE_RES.CO2], diffused);
+	near(mapeRoadPrice(MAPE_RES.FOOD, 4, 3), RES_BASE_VALUE[RES.FOOD] * RES_REF_STOCK[RES.FOOD] / 5 + 3 * MAPE_ROAD_COST);
+	economy.inventory[RES.ORE] = 5;
+	assert.ok(mapeSell(RES.ORE, town) > 0);
+	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7);
+	assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9);
+	mapeProduceStock(MAPE_RES.GOODS, town, 2);
+	assert.ok(mapeBuySupplies(town, 5) > 0);
+	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7);
+	assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9);
 });

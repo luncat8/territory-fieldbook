@@ -35,7 +35,8 @@ is g·c / (Σg + ref)), so their magnitude scale is free.
 - Shipped speeds are rates at c = 1 (cells/s): haul 3.6 and workforce flow/return 3.6. A move
   sends at most budget x max(c), so meadow (c = 0.5) runs at half these. Per-tick fractions
   stay under MAPE_STEP_FRAC_MAX. Food stock uses one quarter of the haul speed; price diffusion
-  is unchanged. The loaded, non-dispatched Sites reference retains 2.0 Euclidean transit.
+  is unchanged. Road pricing changes only the demand field; items still follow their own
+  transfer selector.
 
 - Terrain speed is dimensionless: meadow 0.5, desert 0.4, forest 0.2, hills 0.1,
   swamp 0.05, water 0. Edge conductance is the harmonic mean of endpoint speeds;
@@ -45,8 +46,13 @@ is g·c / (Σg + ref)), so their magnitude scale is free.
 - Effective speeds are capped at 1 by normalizing the whole map when tuning pushes
   its maximum above 1. Roads and ships are deferred; the reserved maximum is twice
   meadow. Ordinary terrain tuning below the cap keeps its absolute scale.
-- Factory scans use travel time in meadow steps (edge cost 0.5 / c). Facility queues bound
-  depot room by consumption rate x intake seconds; zero seconds means unmetered. CO2, hydrology
+- Road prices and factory scans use travel time in meadow steps (edge cost 0.5 / c).
+  Road delivered ask = base value × reference stock / (stock + 1) + 0.08 × travel time.
+  The road pull field is max(0, max over buyers of local stock price − 0.08 × travel time),
+  rebuilt by multi-source graph search each tick, then decremented locally by the same
+  stock × MAPE_STOCK_SIGNAL × dt antidemand as diffusion. No reachable buyer gives zero
+  pull before antidemand; water blocks graph edges. CO2 demand still diffuses in either mode.
+- Facility queues bound depot room by consumption rate x intake seconds; zero seconds means unmetered. CO2, hydrology
   and leachate do not use this speed map.
 
 ## diffusion — one Jacobi pass per tick
@@ -87,10 +93,11 @@ MAPE_WF_REST_DECAY 0.02 -> ~9 cells).
 - One pass per field per tick: read src, write dst, then swap. The JS code blits the slice back
   so buffer identities stay stable (demandView subarrays point into mape.demand); a GPU
   implementation swaps pointers instead.
-- No data-dependent iteration counts, no per-field pass branching: the loop trip count is the
-  grid size for every field, so a kernel is one dispatch per field.
-- Exactly two update shapes exist: convex mix (diffusion) and fraction-of-stock transfer
-  (advection). Both are local per-cell operations with fixed coefficients.
+- Diffusion/advection kernels have grid-sized loop counts: one dispatch per field. Road-price
+  graph search is a CPU multi-source Dijkstra exception, reusing preallocated transport scratch;
+  it carries signals only, never inventory.
+- Inventory kernels use two update shapes: convex mix (diffusion) and fraction-of-stock
+  transfer (advection). Both are local per-cell operations with fixed coefficients.
 
 ## capacity numbers
 
