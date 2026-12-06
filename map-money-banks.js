@@ -510,7 +510,7 @@ function mapeKernelSettleNotes(rateScale = 1) {
 
 function mapeKernelNoteDrift(k = 0) {
 	const bank = mapeKernelBankAt(k), n = world.n;
-	let held = bank.noteIssued - bank.noteRetired - mapeKernel.custodyNotes[k];
+	let held = bank.noteIssued - bank.noteRetired - mapeKernel.custodyNotes[k] - mapeSalesHeldNotes(k);
 	for (let o = 1; o < mapeKernel.count; o++) held -= mapeKernel.ownerNotes[k][o];
 	for (let i = 0; i < n; i++) {
 		held -= mapeKernel.townNotes[k][i] + mapeKernel.workerNotes[k][i];
