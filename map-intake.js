@@ -2,9 +2,11 @@
 // edit for: shared intake attributes and room law used by item transports
 
 const MAPE_INTAKE_SERVICE_SEC = 0.1;
+// Parcels need a finite depot: an unmetered buyer holds this much of its own use, the rest passes on.
+const MAPE_INTAKE_PARCEL_SEC = 8;
 
 function mapeIntakeRate(r, idx) {
-	if (!mapeIsIndustry(idx)) return mape.pop[idx] * (r === MAPE_RES.LOGS ? MAPE_NEED_LOGS : mapePopulationRate(r));
+	if (!mapeIsIndustry(idx)) return r === MAPE_RES.IRON ? 0 : mape.pop[idx] * (r === MAPE_RES.LOGS ? MAPE_NEED_LOGS : mapePopulationRate(r));
 	const f = mapeFactoryAt(idx % world.size, (idx / world.size) | 0);
 	if (f < 0) return 0;
 	const state = mape.factoryState[f];
@@ -18,6 +20,11 @@ function mapeIntakeRate(r, idx) {
 function mapeIntakeCapacity(r, idx) {
 	const seconds = mape.intakeSeconds[idx];
 	return seconds > 0 && (mapeIsSettlement(idx) || mapeIsIndustry(idx)) ? mapeIntakeRate(r, idx) * seconds : Infinity;
+}
+
+function mapeIntakeRoom(r, idx) {
+	const seconds = mape.intakeSeconds[idx] > 0 ? mape.intakeSeconds[idx] : MAPE_INTAKE_PARCEL_SEC;
+	return mapeIntakeRate(r, idx) * seconds - mape.goods[r * world.n + idx];
 }
 
 function mapePrepareIntake() {
@@ -40,6 +47,6 @@ function mapeIntakeUse(r, idx, amount, dt) {
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeIntakeRate, mapeIntakeCapacity, mapePrepareIntake, mapeIntakeUse, MAPE_INTAKE_SERVICE_SEC };
+	module.exports = { mapeIntakeRate, mapeIntakeCapacity, mapeIntakeRoom, MAPE_INTAKE_PARCEL_SEC, mapePrepareIntake, mapeIntakeUse, MAPE_INTAKE_SERVICE_SEC };
 }
 
