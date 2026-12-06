@@ -198,6 +198,13 @@ class EconomyDiagnostics {
 		s.cleared = bank.cleared + (b2 ? b2.cleared : 0);
 		s.defaults = bank.defaults + (b2 ? b2.defaults : 0);
 		s.refusals = bank.refusals + (b2 ? b2.refusals : 0);
+		// Per-bank lender character + outcomes so the strategy comparison is readable side by side.
+		s.bankStrategyA = STRATEGIES[bank.strategy] ? STRATEGIES[bank.strategy].name : bank.strategy;
+		s.bankStrategyB = b2 && STRATEGIES[b2.strategy] ? STRATEGIES[b2.strategy].name : (b2 ? b2.strategy : '-');
+		s.bankAIssued = bank.noteIssued;
+		s.bankBIssued = b2 ? b2.noteIssued : 0;
+		s.bankADefaults = bank.defaults;
+		s.bankBDefaults = b2 ? b2.defaults : 0;
 		s.bonuses = m.money.bonuses;
 		s.firmsClosed = m.founding.closed;
 		s.claimWriteOff = m.founding.claimWriteOff;
@@ -467,6 +474,7 @@ class EconomyDiagnostics {
 			`notes_out=${f(s.noteOut)} notes_held=${f(s.noteHeld)} notes_queued=${f(s.noteQueue)} credit=${s.creditState}${s.noteSuspended ? ' (suspended)' : ''} consent=${s.consentMode} transport_preset=${s.transportPreset} currencies=${s.currencies} note_issued=${f(s.noteIssued)} note_retired=${f(s.noteRetired)}`,
 			'## owners & bank',
 			`owners=${s.owners} debt=${f(s.debt)} lent=${f(s.lent)} repaid=${f(s.repaid)} interest=${f(s.interest)} gold_interest=${f(s.goldInterest)} note_interest=${f(s.noteInterest)} written_off=${f(s.writtenOff)} written_down=${f(s.writtenDown)} loans=${s.loans} cleared=${s.cleared} defaults=${s.defaults} refusals=${s.refusals} bank_capital=${f(s.bankCapital)} bank_equity=${f(s.bankEquity)} bank_foreign_notes=${f(s.bankForeignNotes)} bank_sale_income=${f(s.bankSaleIncome)} bonuses=${f(s.bonuses)} depot=${f(s.depot)} firms_closed=${s.firmsClosed} claim_writeoff=${f(s.claimWriteOff)}`,
+			`bank_strategies=${s.bankStrategyA}/${s.bankStrategyB} issued_A=${f(s.bankAIssued)} issued_B=${f(s.bankBIssued)} defaults_A=${s.bankADefaults} defaults_B=${s.bankBDefaults}`,
 			this.ownerRows(),
 			'## wages & taxes',
 			`wage_field_at_firms=${f(s.wageAtFirms, 4)} wage_field_max=${f(s.wageFieldMax, 4)} entry_wage_per_worker=${f(s.entryWage, 4)} pay_per_labor_unit=${f(s.payPerLabor, 4)}`,
@@ -518,6 +526,9 @@ const PANEL_ROWS = [
 		['Lent · repaid', s => `${s.lent.toFixed(2)} · ${s.repaid.toFixed(2)} g`],
 		['Interest (g · n)', s => `${s.goldInterest.toFixed(3)} · ${s.noteInterest.toFixed(3)} g`],
 		['Loans · repaid · defaults', s => `${s.loans} · ${s.cleared} · ${s.defaults}`, s => s.defaults > 0],
+		['Bank strategies', s => `A ${s.bankStrategyA} · B ${s.bankStrategyB}`],
+		['Issued A · B', s => `${s.bankAIssued.toFixed(2)} · ${s.bankBIssued.toFixed(2)} notes`],
+		['Defaults A · B', s => `${s.bankADefaults} · ${s.bankBDefaults}`, s => s.bankADefaults + s.bankBDefaults > 0],
 		['Written off · inv down', s => `${s.writtenOff.toFixed(2)} · ${s.writtenDown.toFixed(2)} g`, s => s.writtenOff > 0],
 		['Refused requests', s => `${s.refusals}`],
 		['Bank-held foreign notes', s => `${s.bankForeignNotes.toFixed(2)} g notes`],

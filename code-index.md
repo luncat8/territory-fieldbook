@@ -88,10 +88,10 @@ Standalone 48×28 rules lab (`node --test` runs `*.test.js` in this folder).
 | `land.js` | `Land` | Terrain, moisture, shoreline flags, wasteland/claim cones, rest factor and site quality |
 | `steering.js` | `Steering` | Edge conductance, full-res & coarse-forage gradient sampling and bounded particle movement |
 | `forage.js` | `ForageSystem` | Half-resolution 4-tick food gradient, regenerating shore/forest wild food and Monastery gardens |
-| `gold.js` | `GoldMoney` | Gold origin ledger, scenario funding, town purses, owner waterfall, claims and transport/custody accounts |
-| `owners.js` | `OwnerRegistry` | Owner and facility identities, shared/isolated cash & debt, per-facility budgets, debt limits and atomic bank resales with issuer-preserving proceeds |
+| `gold.js` | `GoldMoney` | Gold origin ledger, scenario funding, town purses, owner waterfall (routes each owner to its chosen bank), claims and transport/custody accounts |
+| `owners.js` | `OwnerRegistry` | Owner and facility identities, shared/isolated cash & debt, per-facility budgets, debt limits, stable `bankSlot` firm→bank choice and atomic bank resales with issuer-preserving proceeds |
 | `currencies.js` | `Currencies` | Flat SoA paper-note balances (`CURRENCY_CAP = 2`), per-town consent and note conservation drift |
-| `banks.js` | `GoldBank` | Gold (`F1`) and credit-note (`F3`) loans, owner chartering, simple interest, default, FIFO par redemption, suspension, sale receipts and bank-held foreign-note assets |
+| `banks.js` | `GoldBank`, `STRATEGIES` | Gold (`F1`) and credit-note (`F3`) loans, fixed lender-strategy characters (`bold`/`steady`/`cautious`), owner chartering, simple interest, default, FIFO par redemption, suspension, sale receipts and bank-held foreign-note assets |
 | `goods.js` | `GoodsPool` | SoA goods particles, producer spawn buffers, haul/spoilage accrual and buyer room/cash admission |
 | `workforce.js` | `WorkerPolicy`, `walletWeight` | Wallet-weighted Pareto home score (`priceHome` vs `priceRest`) and shelter rest rate |
 | `workers.js` | `WorkerPool` | SoA worker particles, life-cycle states (`WALK_JOB..FORAGE`), shift/pool/room queues and entry wages |

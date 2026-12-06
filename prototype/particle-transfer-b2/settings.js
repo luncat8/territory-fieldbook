@@ -17,6 +17,7 @@ class LabSettings {
 			bankEnabled: true,
 			bankCharter: 'scenario',
 			issuers: 1,
+			bankStrategies: ['steady', 'cautious'],
 			goldPerWorker: 1,
 			decay: true,
 			derived: true,
@@ -25,6 +26,13 @@ class LabSettings {
 			shape: 'triangles',
 			flow: true
 		};
+	}
+
+	static normalizeStrategies(input, fallback) {
+		if (!Array.isArray(input) || input.length !== 2) return fallback.slice();
+		const out = [];
+		for (let k = 0; k < 2; k++) out.push(STRATEGY_IDS.includes(input[k]) ? input[k] : fallback[k]);
+		return out;
 	}
 
 	static normalize(input) {
@@ -45,6 +53,7 @@ class LabSettings {
 			bankEnabled: raw.bankEnabled === undefined ? d.bankEnabled : Boolean(raw.bankEnabled),
 			bankCharter: raw.bankCharter === 'owners' ? 'owners' : 'scenario',
 			issuers: raw.issuers === 2 ? 2 : 1,
+			bankStrategies: LabSettings.normalizeStrategies(raw.bankStrategies, d.bankStrategies),
 			goldPerWorker: Number.isFinite(gpw) && gpw >= 0 ? gpw : d.goldPerWorker,
 			decay: raw.decay === undefined ? d.decay : Boolean(raw.decay),
 			derived: raw.derived === undefined ? d.derived : Boolean(raw.derived),
@@ -66,6 +75,7 @@ class LabSettings {
 			bankEnabled: model.bankEnabled !== false,
 			bankCharter: model.bankCharter === 'owners' ? 'owners' : 'scenario',
 			issuers: model.issuerCount === 2 ? 2 : 1,
+			bankStrategies: (model.bankStrategies || ['bold', 'cautious']).slice(),
 			goldPerWorker: model.scenario.goldPerWorker,
 			decay: Boolean(model.decay),
 			derived: Boolean(model.derived),
@@ -100,6 +110,7 @@ class LabSettings {
 			model.bankEnabled = s.bankEnabled;
 			model.bankCharter = s.bankCharter;
 			model.issuerCount = s.issuers;
+			model.setBankStrategies(s.bankStrategies);
 			model.scenario.goldPerWorker = s.goldPerWorker;
 			if (needReset && opts.reset !== false) {
 				model.reset();
@@ -111,6 +122,7 @@ class LabSettings {
 			model.bankEnabled = s.bankEnabled;
 			model.bankCharter = s.bankCharter;
 			model.issuerCount = s.issuers;
+			model.setBankStrategies(s.bankStrategies);
 		}
 		return s;
 	}

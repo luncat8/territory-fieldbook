@@ -40,6 +40,7 @@ function bootEconomy() {
 	const guide = $('field-guide'), runButton = $('run-button'), runState = $('run-state');
 	const speedSelect = $('speed'), decay = $('price-decay'), derived = $('derived-bid'), suppression = $('stock-suppression'), flow = $('show-flow');
 	const creditBox = $('credit-notes'), consentBox = $('selective-consent'), redeemButton = $('redeem-notes'), creditMessage = $('credit-message');
+	const strategyA = $('strategy-a'), strategyB = $('strategy-b');
 	const goldPreset = $('gold-preset'), transportPreset = $('transport-preset'), shapeSelect = $('particle-shape');
 	const exportSettings = $('export-settings'), resetSettings = $('reset-settings');
 	const toolButtons = document.querySelectorAll('[data-tool]'), clearButton = $('clear-towns');
@@ -65,6 +66,9 @@ function bootEconomy() {
 		suppression.checked = model.suppression;
 		creditBox.checked = model.creditOn;
 		consentBox.checked = Boolean(model.currencies && model.currencies.consentMode === CONSENT_SELECTIVE);
+		const st = model.bankStrategies || ['steady', 'cautious'];
+		strategyA.value = STRATEGIES[st[0]] ? st[0] : 'steady';
+		strategyB.value = STRATEGIES[st[1]] ? st[1] : 'cautious';
 		BenchPrefs.goldPreset(goldPreset,model.scenario.goldPerWorker);
 		transportPreset.value = model.money.transportPreset;
 		if (s) {
@@ -268,6 +272,14 @@ function bootEconomy() {
 			? 'Selective town consent on: Rich towns require gold and trigger par redemption.'
 			: 'Uniform town consent: all towns accept local bank notes while unsuspended.';
 	});
+	const applyStrategies = () => {
+		model.setBankStrategies([strategyA.value, strategyB.value]);
+		saveSettings();
+		texts();
+		creditMessage.textContent = `Bank strategies: Bank A ${STRATEGIES[model.bankStrategies[0]].name}, Bank B ${STRATEGIES[model.bankStrategies[1]].name}.`;
+	};
+	strategyA.addEventListener('change', applyStrategies);
+	strategyB.addEventListener('change', applyStrategies);
 	goldPreset.addEventListener('change', () => {
 		const gpw = Number(goldPreset.value);
 		if (!Number.isFinite(gpw) || gpw < 0) return;

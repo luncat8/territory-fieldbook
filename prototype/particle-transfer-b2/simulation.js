@@ -175,13 +175,16 @@ class PriceEconomy {
 		this.bankEnabled = true;
 		this.bankCharter = 'scenario';
 		this.issuerCount = 1;
+		// Lender-strategy characters (plan M.4): the single-issuer default stays `steady` (the calibrated
+		// baseline); two issuers get distinct characters so they do not mirror each other.
+		this.bankStrategies = ['steady', 'cautious'];
 		this.land = new Land(this);
 		this.steering = new Steering(this);
 		this.forage = new ForageSystem(this);
 		this.currencies = typeof Currencies === 'function' ? new Currencies(this) : null;
 		this.money = new GoldMoney(this);
-		this.bank = new GoldBank(this, 0);
-		this.bankB = this.currencies ? new GoldBank(this, 1) : null;
+		this.bank = new GoldBank(this, 0, this.bankStrategies[0]);
+		this.bankB = this.currencies ? new GoldBank(this, 1, this.bankStrategies[1]) : null;
 		this.owners = new OwnerRegistry(this);
 		this.scenario = { goldPerWorker: START_GOLD_PER_WORKER, shares: START_SHARES, seed: 0 };
 		this.goodsPool = new GoodsPool(this);
@@ -195,6 +198,14 @@ class PriceEconomy {
 		this.founding = new FirmFounding(this);
 		this.tracker = new WorkerTracker(this);
 		this.reset();
+	}
+
+	// Applies lender-strategy characters to the live banks (plan M.4): term/grace stay global, so this only
+	// swaps the declared rate and cover each bank lends at. New terms affect new loans and accrual immediately.
+	setBankStrategies(ids) {
+		this.bankStrategies = [STRATEGY_IDS.includes(ids[0]) ? ids[0] : 'steady', STRATEGY_IDS.includes(ids[1]) ? ids[1] : 'cautious'];
+		if (this.bank) this.bank.strategy = this.bankStrategies[0];
+		if (this.bankB) this.bankB.strategy = this.bankStrategies[1];
 	}
 
 	pricesAt(item) {

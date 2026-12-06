@@ -430,6 +430,29 @@ currency or through an actual funded exchange. Bank lending cannot rescue a real
 Compare fixed versus adaptive rates under identical demand shocks; measure defaults, service reach,
 bank profit, borrower output and volatility together. Keeping every bank profitable is not a simulation rule.
 
+### Bank strategies (characters) — fixed lender characters, firms choose
+
+Banks keep **no service area** and lend to every firm (confirmed: a bank works with all firms, geography does not
+gate lending). To compare which lending character works better, each bank is given one of a small fixed set of
+**strategies** — a declared parameter bundle of rate and working-capital coverage (the plan's "start with declared
+fixed terms" step; adaptive controllers stay a later comparison). The first slice ships three characters:
+
+| Strategy | Rate | Cover | Character |
+|----------|------|-------|-----------|
+| `bold` | low | long | cheap, generous credit; more notes circulate, more default/suspension exposure |
+| `steady` | base | base | the calibrated baseline |
+| `cautious` | high | short | expensive, tight credit; fewer, safer loans |
+
+Each `GoldBank` carries a `strategy` id and uses its rate/cover in `request`/`service`; term, grace and minimum
+stay global so the comparison isolates rate and coverage. Two banks in one scene are assigned **distinct**
+strategies by default so they do not mirror each other.
+
+**Firms choose their bank.** Each owner carries a stable `bankSlot` (which bank it borrows from), replacing the
+old parity assignment. Owners are split across the available banks at creation so both are populated and the
+comparison runs; the assignment is stable and visible in the inspector. A later slice may make the choice adaptive
+(firms pick on terms); the confirmed stance is that it is acceptable if most paper money becomes useless and firms
+drop to prefer one bank — that is an outcome of the comparison, not a defect.
+
 ### Model C: public demand without an adoption deadlock
 
 Publish a small future note obligation only after the authority has spent notes on real services, with a grace
@@ -722,6 +745,10 @@ that draft and are no longer open:
    defer expansion capacity, machinery/fuel, knowledge/ore efficiency and site-purchase dialogs.
 6. **Persistence/transport:** save the settings interface for the prototype; full world save is later.
    Remote settlement stays explicit; physical money couriers via roads or straight lines remain deferred.
+7. **Bank strategies (characters):** banks have no service area and lend to every firm. Each bank runs one of a
+   few fixed lender characters (`bold` / `steady` / `cautious`) differing in rate and coverage, assigned distinct
+   by default so issuers do not mirror. Each owner carries a stable `bankSlot` choosing its bank (split across
+   issuers at creation); it is acceptable if most paper money becomes useless and firms drop to prefer one bank.
 
 Global recommendation: one accounting/settlement kernel and orthogonal small policy presets, not separate
 copies of the economy for every model. Freeze production, geography and transport when comparing monetary

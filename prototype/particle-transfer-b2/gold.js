@@ -40,7 +40,8 @@ class GoldMoney {
 
 	bankForOwner(o) {
 		const m = this.model;
-		return m.issuerCount > 1 && m.bankB && (o & 1) ? m.bankB : m.bank;
+		// The owner's chosen bank (plan M.4 bank strategies): a stable firm choice, not a parity mirror.
+		return m.issuerCount > 1 && m.bankB && m.owners.bankSlot[o] === 1 ? m.bankB : m.bank;
 	}
 
 	workerNotes(w) {

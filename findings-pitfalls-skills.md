@@ -665,3 +665,12 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
 ## Headless browser in the egress-restricted sandbox
 - Playwright browser downloads are blocked. `npm i @sparticuz/chromium playwright-core`, brotli-decompress `bin/al2023.tar.br` (+ `fonts.tar.br`) into `/tmp/al`, then launch with `LD_LIBRARY_PATH=/tmp/al/lib:/tmp` and `executablePath: await require('@sparticuz/chromium').default.executablePath()`.
 - Element screenshots of 4 Hz panels time out on "stable"; pause the lab (Space) and use `page.screenshot({ clip })`.
+
+## Strategy characters and firm→bank choice
+- Route every per-entity policy decision through one accessor keyed on a stable per-entity slot assigned at
+  creation (`bankForOwner(o)` → `owners.bankSlot[o]`). Scattered parity mirrors (`o & 1`) make competing
+  entities behave identically, defeating the comparison the characters exist to run.
+- Keep the comparison axes isolated: term/grace/minimum stay global, only rate and coverage vary per character,
+  so a run measures the character and not an entangled policy bundle.
+- Size a founder's first loan from the bank's own cover (`shift / bank.terms().cover`), not a global constant —
+  a tight-cover character would otherwise fail to finance one shift and block founding, confounding the test.

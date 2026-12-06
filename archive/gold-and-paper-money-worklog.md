@@ -99,4 +99,13 @@
 - validation: `node --check` on all touched `.js` files; `node --test` `prototype/particle-transfer-b2/*.test.js` (`92/92` pass); `smoke` + `dom_smoke` (`0` failures).
 - next: port frozen monetary kernel (`owners`, `currencies`, `banks`, `gold`, `D1` depot) to `map-money-particle.js` under `mape.moneyEngine === 'particle'` (M.10 Phase B).
 
+## M.4 Bank strategies (characters) + firm bank choice, 2026-12-06
+- changed: `plan-gold-and-paper-money.md` — recorded confirmed decision: banks keep no service area and lend to all firms; each bank runs one of three fixed lender characters (`bold`/`steady`/`cautious`, differing in rate and cover); each owner carries a stable `bankSlot` choosing its bank; acceptable if most paper money becomes useless and firms drop to one bank.
+- changed: `prototype/particle-transfer-b2/banks.js` — `STRATEGIES`/`STRATEGY_IDS` table; `GoldBank` takes a `strategy` id and uses its rate/cover in `request`/`service`; term/grace/min stay global.
+- changed: `prototype/particle-transfer-b2/{owners,gold,simulation,founding,settings,app,diagnostics,index.html}.js` — owner `bankSlot` column with round-robin split at creation; `bankForOwner` routes by `bankSlot` (not parity); `setBankStrategies` live swap; founder loan sized from the bank's own cover; settings schema `bankStrategies`; two strategy selectors + per-bank diagnostics rows.
+- decisions: distinct default strategies (`bold`/`cautious`) so two issuers do not mirror; firm choice is a stable assignment split across issuers (adaptive choice deferred); cover/rate are the isolated comparison axes.
+- evidence: new `bank-strategies.test.js` (5 tests) — characters ordered bold<steady<cautious in rate and reversed in cover; request sizes by cover; service accrues by rate; owners split across both banks; settings round-trip preserves strategies; 2-issuer distinct-strategy run conserves gold and both note ledgers.
+- validation: `node --check` on all touched `.js`; `node --test` particle lab → `109/109` (104 existing + 5 new); `smoke` (`0` failures).
+- next: run the M.8 comparison matrix with distinct strategies to measure which character yields better repaid-loan/circulation outcomes, then port the kernel per M.10 Phase B.
+
 

@@ -1,11 +1,9 @@
 // Owns: capital-funded GoldBank — F0/F1 gold loans, F3 credit notes, owner chartering, simple interest, arrears, default, FIFO redemption and suspension.
-// Edit for: lending/redemption policy and issuer-preserving facility-sale receipts; never physical production.
+// Edit for: lending/redemption policy, lender-strategy characters and issuer-preserving facility-sale receipts; never physical production.
 'use strict';
 
-const LOAN_RATE = 0.002;
 const LOAN_TERM_SECONDS = 90;
 const LOAN_GRACE_SECONDS = 30;
-const LOAN_COVER_SECONDS = 24;
 const LOAN_MIN = 0.08;
 const LOAN_SLACK_SECONDS = 4;
 const LOAN_RETRY_SECONDS = 5;
@@ -15,11 +13,21 @@ const REDEEM_OWNER = 0;
 const REDEEM_WORKER = 1;
 const REDEEM_TOWN = 2;
 
+// Fixed lender characters (plan M.4 "bank strategies"): a declared rate + working-capital cover. Term, grace
+// and minimum stay global so a comparison isolates rate and coverage. Two banks in a scene get distinct ids.
+const STRATEGIES = {
+	bold: { name: 'Bold', rate: 0.0015, cover: 36 },
+	steady: { name: 'Steady', rate: 0.002, cover: 24 },
+	cautious: { name: 'Cautious', rate: 0.003, cover: 12 }
+};
+const STRATEGY_IDS = ['bold', 'steady', 'cautious'];
+
 // Lends existing gold (F1) or — with the credit switch on — its own bounded notes matched by a loan asset (F3).
 class GoldBank {
-	constructor(model, slot = 0) {
+	constructor(model, slot = 0, strategy = 'steady') {
 		this.model = model;
 		this.slot = slot;
+		this.strategy = STRATEGY_IDS.includes(strategy) ? strategy : 'steady';
 		this.allocate(OWNER_CAP);
 		this.qKind = new Uint8Array(REDEEM_QUEUE_CAP);
 		this.qRef = new Int32Array(REDEEM_QUEUE_CAP);
@@ -119,6 +127,11 @@ class GoldBank {
 		return Math.max(mEps, this.capital * 1e-12);
 	}
 
+	// The declared lender character: rate and working-capital cover drive request sizing and interest.
+	terms() {
+		return STRATEGIES[this.strategy] || STRATEGIES.steady;
+	}
+
 	// Suspension triggers only on uncovered redemption demand (M.4/M.5), so a 0 g F3 economy can lend until redemption fails.
 	isSuspended() {
 		return this.queuedNotes() > this.eps();
@@ -132,8 +145,8 @@ class GoldBank {
 		return true;
 	}
 
-	// Sized to cover the owner's operating cost for LOAN_COVER_SECONDS, capped by debt headroom; a gold loan
-	// (F1) additionally cannot exceed the actual reserve, while note issuance (F3) is never reserve-bounded.
+	// Sized to cover the owner's operating cost for the strategy's cover horizon, capped by debt headroom; a
+	// gold loan (F1) additionally cannot exceed the actual reserve, while note issuance (F3) is never reserve-bounded.
 	request(o, costRate) {
 		if (this.model.bankEnabled === false) return 0;
 		const now = this.model.ticks * ECONOMY_DT, eps = this.eps();
@@ -153,7 +166,7 @@ class GoldBank {
 		}
 		const owners = this.model.owners;
 		const minLoan = LOAN_MIN * (this.model.money ? this.model.money.unitScale() : 1);
-		const amount = Math.min(costRate * LOAN_COVER_SECONDS, owners.debtHeadroom(o));
+		const amount = Math.min(costRate * this.terms().cover, owners.debtHeadroom(o));
 		const useNotes = this.model.creditOn && !this.model.creditStop;
 		if (amount <= eps || amount < minLoan || (!useNotes && amount > this.reserve)) {
 			if (amount >= minLoan && !useNotes) {
@@ -190,8 +203,9 @@ class GoldBank {
 		const eps = this.eps();
 		if (this.principal[o] <= eps) return 0;
 		const owners = this.model.owners, oNotes = this.ownerSlotNotes();
+		const rate = this.terms().rate;
 		const installment = this.original[o] / LOAN_TERM_SECONDS;
-		this.interestDue[o] += this.principal[o] * LOAN_RATE * ECONOMY_DT;
+		this.interestDue[o] += this.principal[o] * rate * ECONOMY_DT;
 		this.principalDue[o] = Math.min(this.principal[o], this.principalDue[o] + installment * ECONOMY_DT);
 		const purse = this.noteLoan[o] ? owners.cash[o] + oNotes[o] : owners.cash[o];
 		const cap = Math.min(Math.max(0, spendable), purse);
@@ -225,7 +239,7 @@ class GoldBank {
 			this.cleared++;
 			return paid;
 		}
-		const slack = (installment + this.principal[o] * LOAN_RATE) * LOAN_SLACK_SECONDS;
+		const slack = (installment + this.principal[o] * rate) * LOAN_SLACK_SECONDS;
 		this.overdue[o] = this.interestDue[o] + this.principalDue[o] > slack ? this.overdue[o] + ECONOMY_DT : 0;
 		if (this.overdue[o] >= LOAN_GRACE_SECONDS) this.writeOff(o);
 		return paid;
@@ -388,4 +402,4 @@ class GoldBank {
 	}
 }
 
-if (typeof module === 'object') module.exports = { GoldBank, LOAN_RATE, LOAN_TERM_SECONDS, LOAN_GRACE_SECONDS, LOAN_MIN, REDEEM_OWNER, REDEEM_WORKER, REDEEM_TOWN };
+if (typeof module === 'object') module.exports = { GoldBank, STRATEGIES, STRATEGY_IDS, LOAN_TERM_SECONDS, LOAN_GRACE_SECONDS, LOAN_MIN, REDEEM_OWNER, REDEEM_WORKER, REDEEM_TOWN };

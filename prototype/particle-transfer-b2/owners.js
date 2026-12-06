@@ -23,6 +23,7 @@ class OwnerRegistry {
 		// Bank custody flag (plan T.4): a foreclosed site keeps its building and owner link for claim routing
 		// but sits dormant — no hiring, no bids, no deliveries — until a funded buyer takes it over.
 		this.bankOwned = new Uint8Array(ECONOMY_SIZE);
+		this.nextBank = 0;
 		this.allocate(OWNER_CAP);
 	}
 
@@ -37,6 +38,9 @@ class OwnerRegistry {
 		this.debtLimit = growColumn(this.debtLimit, Float64Array, cap);
 		this.reserve = growColumn(this.reserve, Float64Array, cap);
 		this.extracts = growColumn(this.extracts, Uint8Array, cap);
+		// Which bank this owner borrows from (plan M.4 bank strategies): a stable firm choice, split across
+		// issuers at creation so competing banks are both populated and do not mirror each other.
+		this.bankSlot = growColumn(this.bankSlot, Uint8Array, cap);
 		this.cap = cap;
 		if (this.model.bank) this.model.bank.allocate(cap);
 		if (this.model.bankB) this.model.bankB.allocate(cap);
@@ -46,9 +50,10 @@ class OwnerRegistry {
 		this.facilityOwner.fill(OWNER_NONE);
 		this.facilityId.fill(0);
 		this.bankOwned.fill(0);
-		for (const col of [this.cash, this.capital, this.owed, this.notes, this.workerId, this.facilities, this.debtLimit, this.reserve, this.extracts]) col.fill(0);
+		for (const col of [this.cash, this.capital, this.owed, this.notes, this.workerId, this.facilities, this.debtLimit, this.reserve, this.extracts, this.bankSlot]) col.fill(0);
 		this.count = 1;
 		this.nextFacility = 0;
+		this.nextBank = 0;
 	}
 
 	// Owner 0 is the "none" sentinel so an Int32Array default never names a real payee.
@@ -57,6 +62,7 @@ class OwnerRegistry {
 		const o = this.count++;
 		this.workerId[o] = workerId;
 		this.debtLimit[o] = OWNER_DEBT_LIMIT;
+		this.bankSlot[o] = this.nextBank++ % (this.model.issuerCount > 1 ? 2 : 1);
 		return o;
 	}
 

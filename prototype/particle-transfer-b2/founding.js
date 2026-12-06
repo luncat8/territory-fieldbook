@@ -131,8 +131,10 @@ class FirmFounding {
 		const m = this.model, bank = m.money.bankForOwner(o);
 		if (m.bankEnabled === false || bank.defaulted[o] || bank.overdue[o] > bank.eps()) return false;
 		if (m.owners.debtHeadroom(o) < shift) return false;
-		if (m.creditOn && !m.creditStop) return !bank.isSuspended() && bank.request(o, shift / LOAN_COVER_SECONDS) >= shift;
-		return bank.reserve >= shift && bank.request(o, shift / LOAN_COVER_SECONDS) >= shift;
+		// Size the founder loan from the bank's own cover so every strategy can finance one shift.
+		const costRate = shift / bank.terms().cover;
+		if (m.creditOn && !m.creditStop) return !bank.isSuspended() && bank.request(o, costRate) >= shift;
+		return bank.reserve >= shift && bank.request(o, costRate) >= shift;
 	}
 
 	// Worker-owner founding (plan M.1a): no paid initiation and an empty purse; a founder who already owns
