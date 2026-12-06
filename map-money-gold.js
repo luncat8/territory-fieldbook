@@ -88,6 +88,7 @@ function mapeGoldPrepare() {
 	mapeGold.priceLabor = new Float32Array(n); mapeGold.nextPriceLabor = new Float32Array(n);
 	mapeGold.scale = new Float32Array(n); mapeGold.taxMult = new Float32Array(n);
 	mapeGold.scratch = [makeGoldScratch(1 << 1), makeGoldScratch(1 << 2), makeGoldScratch(1 << 3)];
+	mapeWalletPrepare();
 }
 
 function mapeGoldReset() {
@@ -104,6 +105,7 @@ function mapeGoldReset() {
 	mapeGold.scale.fill(0); mapeGold.taxMult.fill(0);
 	mapeGold.seeded = mapeGold.mined = mapeGold.settled = mapeGold.wages = mapeGold.taxes = 0;
 	mapeGold.mineRate = mapeGold.wageRate = mapeGold.taxRate = 0;
+	mapeWalletReset();
 }
 
 function mapeGoldReady() {
@@ -373,6 +375,25 @@ function mapeGoldPaySurplus(i, actor) {
 	mapeGold.wages += payout;
 }
 
+// Diffusion workers take their pay into carried wallets on site; with no crew present the wage
+// coin streams to the towns instead.
+function mapeGoldPayCrew(i) {
+	const wage = mapeGold.coin[GOLD_PAY_WAGE][i];
+	if (wage > 0 && mapeWalletOn() && mapeWalletDeliver(i, 0, wage)) mapeGold.coin[GOLD_PAY_WAGE][i] = 0;
+}
+
+// Wallet crossings happen in the workforce step, outside the money step's view refresh, so the
+// cash and transit views move with the gold (same rule as mapeGoldPlayer).
+function mapeGoldCreditResidents(i, gold) {
+	mapeGold.workerPurse[i] += gold;
+	mape.money[i] += gold;
+}
+
+function mapeGoldRemitWage(i, gold) {
+	mapeGold.coin[GOLD_PAY_WAGE][i] += gold;
+	mapeMoney.pay[world.n + i] += gold;
+}
+
 function mapeGoldSettle(dt) {
 	const actors = mapeGold.actors, list = mapeGold.actorCells, count = mapeGold.actorCount;
 	for (let k = 0; k < count; k++) {
@@ -399,7 +420,9 @@ function mapeGoldSettle(dt) {
 				if (s === GOLD_PAY_WAGE) mapeGold.wages += pay;
 			}
 		}
-		if (a !== 3) mapeGoldPaySurplus(i, a);
+		if (a === 3) continue;
+		mapeGoldPaySurplus(i, a);
+		mapeGoldPayCrew(i);
 	}
 }
 
@@ -556,13 +579,14 @@ function mapeGoldTotal() {
 	let sum = 0;
 	const n = world.n;
 	for (let i = 0; i < n; i++) sum += mapeGold.purse[i] + mapeGold.workerPurse[i] + mapeGold.coin[0][i] + mapeGold.coin[1][i] + mapeGold.coin[2][i];
-	return sum;
+	return sum + mapeWalletTotal(0);
 }
 
 if (typeof module !== 'undefined') {
 	module.exports = {
 		mapeGold, mapeGoldReady, mapeGoldPrepare, mapeGoldReset, mapeGoldSyncActors,
 		mapeGoldUpdateFields, mapeGoldBill, mapeGoldSettle, mapeGoldTransport,
-		mapeGoldWriteInterface, mapeGoldPlayer, mapeGoldSyncActorBooks, mapeGoldTotal
+		mapeGoldWriteInterface, mapeGoldPlayer, mapeGoldSyncActorBooks, mapeGoldTotal,
+		mapeGoldCreditResidents, mapeGoldRemitWage
 	};
 }
