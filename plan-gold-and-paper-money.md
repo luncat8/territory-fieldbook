@@ -663,6 +663,9 @@ named existing owners. Do not give banking scenes extra gold or wood.
 Machine-readable runs record `seed`, `ticks`, `moneyPreset`, `transportPreset`, all policy parameters and the
 M.6 metrics. Use several declared seeds, a warm-up and both normal/stress windows; report min/median/max and
 invariant errors. Judge trade, welfare, inflation and failure exposure together; more nominal money is not success.
+Judge within one economy stage: bootstrap and scarce-money scenes answer whether credit starts the real economy;
+working-economy scenes answer repayment quality, circulation and welfare — never rank bank characters across
+stages, and split each bank's loan/cleared/default ledgers per stage at the source.
 
 ### Automated acceptance tests (introduced with owning slices)
 
@@ -749,6 +752,14 @@ that draft and are no longer open:
    few fixed lender characters (`bold` / `steady` / `cautious`) differing in rate and coverage, assigned distinct
    by default so issuers do not mirror. Each owner carries a stable `bankSlot` choosing its bank (split across
    issuers at creation); it is acceptable if most paper money becomes useless and firms drop to prefer one bank.
+   Bootstrap and similar scarce-money stages get separate behavior (confirmed 2026-12-06): while outstanding
+   credit notes dominate circulating gold — including an untouched zero-gold scene — every bank lends at
+   expansion terms (`bold` rate and cover) regardless of its assigned character, and pre-revenue owners may
+   borrow against their cost horizon instead of proven revenue. Characters are judged only in the
+   working-economy stage: bootstrap scenes measure whether credit starts the real economy, and their defaults
+   are the stage's cost, not book quality. Confirmed defaults: single issuer `steady`; two issuers
+   `bold` + `cautious` — the pair contrasts circulation breadth against repayment quality in the working
+   economy, not bootstrap performance. Nominal loan gates (minimum size) ride the live money frame per worker.
 
 Global recommendation: one accounting/settlement kernel and orthogonal small policy presets, not separate
 copies of the economy for every model. Freeze production, geography and transport when comparing monetary
