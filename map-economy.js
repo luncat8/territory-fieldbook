@@ -16,7 +16,7 @@ const MAPE_VIEW_AMOUNT_NAMES = MAPE_VIEW_AMOUNT_IDS.map(id => MAPE_VIEW_ITEM_NAM
 const MAPE_VIEW_DEMAND_NAMES = MAPE_VIEW_DEMAND_IDS.map(id => MAPE_VIEW_ITEM_NAME[id]);
 const MAPE_TRANSFER_MODES = {
 	priceFlow: ['diffusion', 'road'],
-	itemFlow: ['diffusion'],
+	itemFlow: ['diffusion', 'particles'],
 	workerFlow: ['diffusion']
 };
 const MAPE_FIELD = { DEMAND: 0, GOODS: 1, POP: 2, WORKFORCE: 3 };
@@ -225,6 +225,7 @@ function mapeInit(fixedResidents = false) {
 	mapeMoneyPrepare();
 	mapeGoldPrepare();
 	mapeKernelPrepare();
+	mapeParcelPrepare();
 	mapeReset();
 	transportRebuild();
 }
@@ -261,6 +262,7 @@ function mapeReset() {
 	mapeMoneyReset();
 	mapeGoldReset();
 	mapeKernelReset();
+	mapeParcelReset();
 }
 
 function mapeSeedSurvey() {
@@ -299,6 +301,7 @@ function mapeSetTransfer(selector, mode) {
 	if (!mapeTransferAvailable(selector, mode) || mape[selector] === mode) return false;
 	// Reject unavailable modes before touching stock or wallets.
 	mape[selector] = mode;
+	if (selector === 'itemFlow' && mode === 'diffusion') mapeParcelDrop();
 	if (selector === 'priceFlow') {
 		mapeResetMarketFields(mape.marketFill);
 		mapeWarmDemand(true);
