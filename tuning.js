@@ -89,8 +89,8 @@ function tuneApply() {
 		tune[knob.id] = knob.group ? knob.value * TUNE_KNOBS[TUNE_INDEX[knob.group]].value : knob.value;
 	}
 	if (typeof transportRebuild !== 'function') return;
+	// Conductance and road-graph travel times read the speed map, so they follow every terrain change.
 	transportRebuild();
-	// Catchments are travel-time budgets over the speed map, so they follow every terrain change.
 }
 
 function tuneSet(id, value) {
