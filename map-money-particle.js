@@ -34,7 +34,16 @@ const KERNEL_STRATEGIES = {
 	steady: { name: 'Steady', rate: 0.002, cover: 24 },
 	cautious: { name: 'Cautious', rate: 0.003, cover: 12 }
 };
+// Bootstrap and similar scarce-money stages get separate behavior (plan M.9): while credit, not gold,
+// carries the money supply, every bank lends at expansion terms — tight cover in a moneyless world is
+// absent credit, not a safe book. Characters are judged only in the working-economy stage.
+const KERNEL_BOOT_TERMS = KERNEL_STRATEGIES.bold;
+const KERNEL_BOOT_NOTE_SHARE = 0.5;
 const KERNEL_STRATEGY_IDS = ['bold', 'steady', 'cautious'];
+// Confirmed defaults (plan M.9): single issuer steady, two issuers bold+cautious — the pair contrasts
+// circulation breadth against repayment quality in the working economy.
+const KERNEL_DEFAULT_STRATEGIES = ['steady', 'cautious'];
+const KERNEL_PAIR_STRATEGIES = ['bold', 'cautious'];
 const KERNEL_CONSENT_ALL = 0;
 const KERNEL_CONSENT_SELECTIVE = 1;
 
@@ -42,8 +51,11 @@ const mapeKernel = {
 	creditOn: false,
 	consent: KERNEL_CONSENT_ALL,
 	ownership: 'O2',
-	strategies: ['steady', 'cautious'],
+	strategies: KERNEL_DEFAULT_STRATEGIES,
 	issuers: 1,
+	// Starting gold is a scenario quantity (plan M.1), never a hardcoded grant; 0 seeds a bootstrap scene.
+	startGoldPerWorker: KERNEL_START_GOLD_PER_WORKER,
+	stage: 'bootstrap',
 	now: 0,
 	ownerCash: null,
 	ownerCapital: null,
@@ -124,6 +136,10 @@ function mapeKernelMakeBank(slot) {
 		defaulted: new Uint8Array(KERNEL_OWNER_CAP),
 		retryAt: new Float64Array(KERNEL_OWNER_CAP),
 		noteLoan: new Uint8Array(KERNEL_OWNER_CAP),
+		// Rate and stage are pinned at origination: a later stage flip or strategy swap is a new-loan
+		// policy, never a retroactive contract change (plan M.8).
+		rateOrig: new Float64Array(KERNEL_OWNER_CAP),
+		bootLoan: new Uint8Array(KERNEL_OWNER_CAP),
 		lent: 0,
 		repaid: 0,
 		interest: 0,
@@ -131,6 +147,9 @@ function mapeKernelMakeBank(slot) {
 		loans: 0,
 		cleared: 0,
 		defaults: 0,
+		bootLoans: 0,
+		bootCleared: 0,
+		bootDefaults: 0,
 		refusals: 0,
 		noteIssued: 0,
 		noteRetired: 0,
@@ -161,16 +180,20 @@ function mapeKernelReset() {
 	mapeKernel.factoryOwner.fill(-1);
 	mapeKernel.mineOwner.fill(-1);
 	for (const bank of [mapeKernel.bankA, mapeKernel.bankB]) {
-		for (const col of [bank.principal, bank.original, bank.interestDue, bank.principalDue, bank.overdue, bank.retryAt]) col.fill(0);
+		for (const col of [bank.principal, bank.original, bank.interestDue, bank.principalDue, bank.overdue, bank.retryAt, bank.rateOrig]) col.fill(0);
 		bank.defaulted.fill(0);
 		bank.noteLoan.fill(0);
+		bank.bootLoan.fill(0);
 		bank.reserve = bank.capital = 0;
 		bank.lent = bank.repaid = bank.interest = bank.writtenOff = 0;
 		bank.loans = bank.cleared = bank.defaults = bank.refusals = 0;
+		bank.bootLoans = bank.bootCleared = bank.bootDefaults = 0;
 		bank.noteIssued = bank.noteRetired = bank.noteLiability = 0;
 		bank.queue.length = 0;
 	}
 	mapeKernel.now = 0;
+	mapeKernel.stage = 'bootstrap';
+	mapeKernel.startGoldPerWorker = KERNEL_START_GOLD_PER_WORKER;
 	mapeKernel.redeemAcc = 0;
 	mapeKernel.count = 1;
 	mapeKernel.nextBank = 0;
@@ -201,7 +224,7 @@ function mapeKernelFinishSetup() {
 	const n = world.n;
 	let towns = 0;
 	for (let i = 0; i < n; i++) if (mapeIsSettlement(i)) towns++;
-	const total = mape.totalPop * KERNEL_START_GOLD_PER_WORKER;
+	const total = mape.totalPop * mapeKernel.startGoldPerWorker;
 	const townEach = towns ? total * KERNEL_SHARES.towns / towns : 0;
 	const walletEach = towns ? total * KERNEL_SHARES.wallets / towns : 0;
 	const ownerEach = towns ? total * KERNEL_SHARES.owners / towns : 0;
@@ -228,7 +251,17 @@ function mapeKernelFinishSetup() {
 	mapeMoney.minted = 0;
 	mapeMoney.worn = 0;
 	mapeMoney.mintRate = 0;
+	mapeKernel.stage = mapeKernelStageNow();
 	mapeKernelWriteInterface();
+}
+
+// Issuer count applies the confirmed strategy defaults (plan M.9); explicit ids still override via
+// mapeKernelSetStrategies. Owner bank slots already assigned keep their bank — switch before seeding.
+function mapeKernelSetIssuers(count) {
+	mapeKernel.issuers = count === 2 ? 2 : 1;
+	mapeKernel.strategies = (mapeKernel.issuers > 1 ? KERNEL_PAIR_STRATEGIES : KERNEL_DEFAULT_STRATEGIES).slice();
+	mapeKernel.bankA.strategy = mapeKernel.strategies[0];
+	mapeKernel.bankB.strategy = mapeKernel.strategies[1];
 }
 
 function mapeKernelSetStrategies(ids) {
@@ -260,7 +293,37 @@ function mapeKernelOwnForCell(i) {
 	return o;
 }
 
+// Bootstrap stage: credit notes, not gold, carry the money supply — including an untouched zero-gold
+// scene. Stage-scoped ledgers keep the working economy's book quality a separate judgment (plan M.9).
+function mapeKernelCirculatingGold() {
+	let circ = mapeGoldTotal();
+	for (let o = 1; o < mapeKernel.count; o++) circ += mapeKernel.ownerCash[o];
+	return circ;
+}
+
+function mapeKernelStageNow() {
+	let notes = mapeKernel.bankA.noteLiability;
+	if (mapeKernel.issuers > 1) notes += mapeKernel.bankB.noteLiability;
+	const circ = mapeKernelCirculatingGold();
+	return notes > circ * KERNEL_BOOT_NOTE_SHARE || (circ <= KERNEL_EPS && notes <= KERNEL_EPS) ? 'bootstrap' : 'working';
+}
+
+// Bootstrap credit: notes are the only money and there is no revenue history to judge, so lending
+// overrides the assigned character and rides the cost horizon (the lab's validated 0 g F3 rule).
+function mapeKernelBootCredit() {
+	return mapeKernel.stage === 'bootstrap' && mapeKernel.creditOn;
+}
+
+// Money frame per worker (plan M.1): nominal loan gates ride monetized gold, not a 1 g constant — a
+// fixed minimum strands every borrower at small scenarios. Monetized stock, not circulating: gold
+// parked in a vault still sets the price frame.
+function mapeKernelUnitScale() {
+	const frame = mapeMoney.initial + mapeMoney.minted + mapeMoney.playerIn - mapeMoney.playerOut - mapeMoney.worn;
+	return Math.max(KERNEL_EPS, frame / Math.max(1, mape.totalPop));
+}
+
 function mapeKernelTerms(bank) {
+	if (mapeKernel.stage === 'bootstrap') return KERNEL_BOOT_TERMS;
 	return KERNEL_STRATEGIES[bank.strategy] || KERNEL_STRATEGIES.steady;
 }
 
@@ -284,11 +347,14 @@ function mapeKernelBankRequest(bank, o, costRate, now) {
 		bank.retryAt[o] = now + KERNEL_LOAN_RETRY;
 		return 0;
 	}
-	// Working capital rides proven revenue (plan M.4: projectLimit from a conservative repayment
-	// budget): pre-revenue sites take no loan, because the delivery lag defaults them regardless.
-	const amount = Math.min(costRate * mapeKernelTerms(bank).cover, mapeKernelHeadroom(o),
-		mapeKernel.receiptsRate[o] * KERNEL_BUDGET_SEC);
-	if (amount <= KERNEL_EPS || amount < KERNEL_LOAN_MIN) return 0;
+	// Working capital rides proven revenue in the working economy (plan M.4: projectLimit from a
+	// conservative repayment budget): pre-revenue sites take no loan, because the delivery lag defaults
+	// them regardless. Bootstrap credit has no revenue history — the loan funds the cost horizon, and
+	// its defaults are the stage's cost, judged separately (plan M.9).
+	const cap = mapeKernelBootCredit() ? mapeKernelHeadroom(o)
+		: Math.min(mapeKernelHeadroom(o), mapeKernel.receiptsRate[o] * KERNEL_BUDGET_SEC);
+	const amount = Math.min(costRate * mapeKernelTerms(bank).cover, cap);
+	if (amount <= KERNEL_EPS || amount < KERNEL_LOAN_MIN * mapeKernelUnitScale()) return 0;
 	if (mapeKernel.creditOn) {
 		// F3: the notes are the bank's own liability — expansion adds notes, never gold.
 		mapeKernel.ownerNotes[bank.slot][o] += amount;
@@ -307,15 +373,19 @@ function mapeKernelBankRequest(bank, o, costRate, now) {
 	}
 	bank.principal[o] = bank.original[o] = amount;
 	bank.interestDue[o] = bank.principalDue[o] = bank.overdue[o] = 0;
+	bank.rateOrig[o] = mapeKernelTerms(bank).rate;
+	bank.bootLoan[o] = mapeKernel.stage === 'bootstrap' ? 1 : 0;
 	bank.loans++;
+	if (bank.bootLoan[o]) bank.bootLoans++;
 	return amount;
 }
 
-// Simple interest, interest before principal, arrears after slack, default after grace (plan M.4).
+// Simple interest at the originated rate, interest before principal, arrears after slack, default after
+// grace (plan M.4) — a stage flip or strategy swap never reprices an open loan.
 function mapeKernelBankService(bank, o, dt) {
 	if (bank.principal[o] <= KERNEL_EPS) return;
 	const notes = mapeKernel.ownerNotes[bank.slot];
-	const rate = mapeKernelTerms(bank).rate;
+	const rate = bank.rateOrig[o];
 	bank.interestDue[o] += bank.principal[o] * rate * dt;
 	bank.principalDue[o] = Math.min(bank.principal[o], bank.principalDue[o] + bank.original[o] / KERNEL_LOAN_TERM * dt);
 	const due = bank.interestDue[o] + bank.principalDue[o];
@@ -343,6 +413,10 @@ function mapeKernelBankService(bank, o, dt) {
 		bank.interestDue[o] = bank.principalDue[o] = bank.overdue[o] = 0;
 		bank.noteLoan[o] = 0;
 		bank.cleared++;
+		if (bank.bootLoan[o]) {
+			bank.bootCleared++;
+			bank.bootLoan[o] = 0;
+		}
 		return;
 	}
 	const installment = bank.original[o] / KERNEL_LOAN_TERM;
@@ -356,6 +430,10 @@ function mapeKernelBankService(bank, o, dt) {
 		bank.noteLoan[o] = 0;
 		bank.defaulted[o] = 1;
 		bank.defaults++;
+		if (bank.bootLoan[o]) {
+			bank.bootDefaults++;
+			bank.bootLoan[o] = 0;
+		}
 	}
 }
 
@@ -416,12 +494,13 @@ function mapeKernelAllocate(dt) {
 		mapeKernel.receiptsInflow[o] = 0;
 		const bank = mapeKernelBankFor(o);
 		const keepBack = bank.principal[o] > KERNEL_EPS
-			? (bank.principal[o] * mapeKernelTerms(bank).rate + bank.original[o] / KERNEL_LOAN_TERM) * dt
+			? (bank.principal[o] * bank.rateOrig[o] + bank.original[o] / KERNEL_LOAN_TERM) * dt
 			: 0;
 		let avail = Math.max(0, mapeKernel.ownerCash[o] - keepBack);
 		// Floats ride revenue, not cost: a site whose wage bill outruns its receipts pays what it
 		// earns (settle share) and accrues the rest as claims — the kernel never advances the gap.
-		const want = Math.min(costRate[o], mapeKernel.receiptsRate[o]) * KERNEL_BUDGET_SEC;
+		// In the bootstrap stage there is no revenue to ride; the float funds the full cost horizon.
+		const want = (mapeKernelBootCredit() ? costRate[o] : Math.min(costRate[o], mapeKernel.receiptsRate[o])) * KERNEL_BUDGET_SEC;
 		if (want - avail > KERNEL_EPS && costRate[o] > KERNEL_EPS) {
 			mapeKernelBankRequest(bank, o, (want - avail) / KERNEL_BUDGET_SEC, mapeKernel.now);
 		}
@@ -585,18 +664,20 @@ function mapeKernelReceiveNotes(k) {
 	}
 }
 
-// Redemption window (M.5): holders swap notes for gold at par from the reserve; uncovered demand
-// queues FIFO and suspends new credit until gold returns.
+// Convertibility window (M.5): the bank converts what its reserve actually covers; uncovered demand
+// queues FIFO and suspends new credit until gold returns. The probe never manufactures demand beyond
+// the reserve — the lab redeems on holder demand only, so a 0 g reserve bank is not suspended by the
+// window itself (its notes were accepted as credit, not as gold claims).
 function mapeKernelRedeemPass() {
 	for (let k = 0; k < mapeKernel.issuers; k++) {
 		const bank = k === 1 ? mapeKernel.bankB : mapeKernel.bankA;
 		for (let o = 1; o < mapeKernel.count; o++) {
-			mapeKernelRedeem(bank, k, 0, o, mapeKernel.ownerNotes[k][o] * KERNEL_REDEEM_SHARE);
+			mapeKernelRedeem(bank, k, 0, o, Math.min(mapeKernel.ownerNotes[k][o] * KERNEL_REDEEM_SHARE, bank.reserve));
 		}
 		const n = world.n;
 		for (let i = 0; i < n; i++) {
 			if (mapeGold.actors[i] !== 3) continue;
-			mapeKernelRedeem(bank, k, 1, i, (mapeKernel.workerNotes[k][i] + mapeKernel.townNotes[k][i]) * KERNEL_REDEEM_SHARE);
+			mapeKernelRedeem(bank, k, 1, i, Math.min((mapeKernel.workerNotes[k][i] + mapeKernel.townNotes[k][i]) * KERNEL_REDEEM_SHARE, bank.reserve));
 		}
 	}
 }
@@ -668,6 +749,7 @@ function mapeKernelSweepNotes() {
 function mapeKernelStep(dt) {
 	if (dt <= 0) return;
 	mapeKernel.now += dt;
+	mapeKernel.stage = mapeKernelStageNow();
 	mapeKernelSyncOwners();
 	mapeKernelAllocate(dt);
 	mapeGoldStep(dt);
@@ -725,11 +807,11 @@ function mapeKernelNoteDrift(k) {
 }
 
 function mapeKernelLedger() {
-	const lines = [`gold ${mapeKernelTotal().toFixed(3)} (banked ${mapeKernelBanked().toFixed(3)}, custody ${mapeKernel.custodyGold.toFixed(3)})`];
+	const lines = [`stage ${mapeKernel.stage} · gold ${mapeKernelTotal().toFixed(3)} (banked ${mapeKernelBanked().toFixed(3)}, custody ${mapeKernel.custodyGold.toFixed(3)})`];
 	for (let k = 0; k < mapeKernel.issuers; k++) {
 		const bank = k === 1 ? mapeKernel.bankB : mapeKernel.bankA;
 		const term = mapeKernelTerms(bank);
-		lines.push(`bank${k + 1}[${bank.strategy} r${term.rate} c${term.cover}] reserve ${bank.reserve.toFixed(2)} loans ${bank.loans} cleared ${bank.cleared} defaults ${bank.defaults} notes ${bank.noteIssued.toFixed(2)}/${bank.noteRetired.toFixed(2)} drift ${mapeKernelNoteDrift(k).toExponential(1)}${mapeKernelIsSuspended(bank) ? ' SUSPENDED' : ''}`);
+		lines.push(`bank${k + 1}[${bank.strategy} r${term.rate} c${term.cover}] reserve ${bank.reserve.toFixed(2)} loans ${bank.loans} (boot ${bank.bootLoans}) cleared ${bank.cleared} (boot ${bank.bootCleared}) defaults ${bank.defaults} (boot ${bank.bootDefaults}) notes ${bank.noteIssued.toFixed(2)}/${bank.noteRetired.toFixed(2)} drift ${mapeKernelNoteDrift(k).toExponential(1)}${mapeKernelIsSuspended(bank) ? ' SUSPENDED' : ''}`);
 	}
 	let cash = 0;
 	for (let o = 1; o < mapeKernel.count; o++) cash += mapeKernel.ownerCash[o];
@@ -738,5 +820,5 @@ function mapeKernelLedger() {
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeKernel, mapeKernelPrepare, mapeKernelReset, mapeKernelFinishSetup, mapeKernelStep, mapeKernelSetStrategies, mapeKernelTotal, mapeKernelNoteDrift, mapeKernelLedger, mapeKernelIsSuspended, KERNEL_STRATEGIES, KERNEL_STRATEGY_IDS, KERNEL_SHARES, KERNEL_DEBT_LIMIT };
+	module.exports = { mapeKernel, mapeKernelPrepare, mapeKernelReset, mapeKernelFinishSetup, mapeKernelStep, mapeKernelSetStrategies, mapeKernelSetIssuers, mapeKernelTerms, mapeKernelTotal, mapeKernelNoteDrift, mapeKernelLedger, mapeKernelIsSuspended, KERNEL_STRATEGIES, KERNEL_STRATEGY_IDS, KERNEL_SHARES, KERNEL_DEBT_LIMIT };
 }
