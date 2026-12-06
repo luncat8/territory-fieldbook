@@ -147,6 +147,7 @@ function mapeKernelReset() {
 	mapeKernel.seeded = mapeKernel.custodyGold = 0;
 	mapeKernel.sweeps = mapeKernel.budgets = mapeKernel.payouts = 0;
 	mapeKernel.noteBills = mapeKernel.noteWages = mapeKernel.redeemed = 0;
+	mapeSalesReset();
 }
 
 function mapeKernelHasOwners() {
@@ -477,7 +478,7 @@ function mapeKernelAllocate(dt) {
 }
 
 function mapeKernelBanked() {
-	let sum = mapeKernel.custodyGold + mapeKernel.bankA.reserve + mapeKernel.bankB.reserve;
+	let sum = mapeKernel.custodyGold + mapeKernel.bankA.reserve + mapeKernel.bankB.reserve + mapeSalesHeld();
 	for (let o = 1; o < mapeKernel.count; o++) sum += mapeKernel.ownerCash[o];
 	return sum;
 }
@@ -546,6 +547,7 @@ function mapeParticleStep(dt) {
 		mapeKernel.creditStop = false;
 		mapeKernelSavePrefs();
 	}
+	mapeSalesDrip(dt);
 	mapeKernelFoldBankB();
 	mapeKernel.stage = mapeKernelStageNow();
 	if (fullSweep || mapeKernelActiveNotes() > mapeKernelEps()) {
@@ -584,7 +586,7 @@ function mapeKernelLedger() {
 	for (let i = 0; i < world.n; i++) resident += mapeGold.workerPurse[i];
 	let carriedNotes = 0;
 	for (let k = 0; k < slots; k++) carriedNotes += mapeWalletTotal(1 + k);
-	lines.push(`wallets resident ${resident.toFixed(2)} carried ${mapeWalletTotal(0).toFixed(2)} notes ${carriedNotes.toFixed(2)} · paid ${mapeWallet.paid.toFixed(2)} banked ${mapeWallet.banked.toFixed(2)} remitted ${mapeWallet.remitted.toFixed(2)}`);
+	lines.push(mapeSalesLedgerLine(), `wallets resident ${resident.toFixed(2)} carried ${mapeWalletTotal(0).toFixed(2)} notes ${carriedNotes.toFixed(2)} · paid ${mapeWallet.paid.toFixed(2)} banked ${mapeWallet.banked.toFixed(2)} remitted ${mapeWallet.remitted.toFixed(2)}`);
 	return lines.join('\n');
 }
 
