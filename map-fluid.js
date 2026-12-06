@@ -1,5 +1,5 @@
 // owns: diffusion workforce model — fresh/depleted pools, settlement rest, hamlet spawning
-// edit for: generation, tire and rest rates, advection, spawn threshold
+// edit for: generation, tire and rest rates, advection, spawn threshold; carried money rides via map-wallets.js
 
 const MAPE_WF_GEN = 0.05;
 const MAPE_WF_TIRE = 0.02;
@@ -51,8 +51,10 @@ function mapeFluidAdvect(dt, size, terrain, pull, fresh, freshNext, cond) {
 		const row = y * size;
 		for (let x = 0; x < size; x++) {
 			const i = row + x;
-			if (terrain[i] === water || freshNext[i] <= MAPE_WF_EPS) continue;
+			const before = freshNext[i];
+			if (terrain[i] === water || before <= MAPE_WF_EPS) continue;
 			mapePushUpGradient(x, y, i, i, size, pull, freshNext, fresh[i] * frac, MAPE_WF_GRAD_REF, 0, null, mape.wfFlowX[0], mape.wfFlowY[0], true, cond);
+			mapeWalletShift(mapeWallet.fresh, i, before, size);
 		}
 	}
 	fresh.set(freshNext);
@@ -74,26 +76,30 @@ function mapeFluidTire(dt, fresh, depleted) {
 		depleted[i] += t;
 		mape.fluidTired += t;
 	}
+	mapeWalletTire(drop);
+}
+
+function mapeFluidSpendAt(idx, want, fresh, depleted) {
+	const before = fresh[idx];
+	const take = Math.min(before, want);
+	if (take <= 0) return;
+	fresh[idx] -= take;
+	depleted[idx] += take;
+	mape.fluidSpent += take;
+	mapeWalletHandOff(idx, take / before);
 }
 
 function mapeFluidSpendJobs(dt, fresh, depleted) {
 	const size = world.size;
 	const spend = MAPE_WF_SPEND * dt;
-	const spendAt = (idx, need) => {
-		const take = Math.min(fresh[idx], need * spend);
-		if (take <= 0) return;
-		fresh[idx] -= take;
-		depleted[idx] += take;
-		mape.fluidSpent += take;
-	};
 	for (let m = 0; m < mape.mineCount; m++) {
 		if (!mapeMineActive(m)) continue;
-		spendAt(mape.mineY[m] * size + mape.mineX[m], MAPE_MINE_WORKERS);
+		mapeFluidSpendAt(mape.mineY[m] * size + mape.mineX[m], MAPE_MINE_WORKERS * spend, fresh, depleted);
 	}
 	for (let f = 0; f < mape.factoryCount; f++) {
 		const need = mapeFactoryWorkers(f);
 		if (need === 0) continue;
-		spendAt(mape.factoryY[f] * size + mape.factoryX[f], need);
+		mapeFluidSpendAt(mape.factoryY[f] * size + mape.factoryX[f], need * spend, fresh, depleted);
 	}
 }
 
@@ -165,6 +171,7 @@ function mapeFluidDiffuse(dt, size, terrain, depleted, depletedNext, cond) {
 	if (dt <= 0) return;
 	mapeDepletedPass(depleted, depletedNext, size, terrain, MAPE_WF_DIFFUSE * dt, cond);
 	depleted.set(depletedNext);
+	mapeWalletDiffuse(size, MAPE_WF_DIFFUSE * dt, cond);
 	mapeFluidRecordDiffusionFlow(size, terrain, depleted, cond);
 }
 
@@ -211,8 +218,10 @@ function mapeFluidAdvectDepleted(dt, size, terrain, depleted, depletedNext, cond
 		const row = y * size;
 		for (let x = 0; x < size; x++) {
 			const i = row + x;
-			if (terrain[i] === TERRAIN.WATER || depletedNext[i] <= MAPE_WF_EPS) continue;
+			const before = depletedNext[i];
+			if (terrain[i] === TERRAIN.WATER || before <= MAPE_WF_EPS) continue;
 			mapePushUpGradient(x, y, i, i, size, mape.wfRestPull, depletedNext, depleted[i] * frac, MAPE_WF_REST_GRAD_REF, 0, null, mape.wfFlowX[1], mape.wfFlowY[1], true, cond);
+			mapeWalletShift(mapeWallet.depleted, i, before, size);
 		}
 	}
 	depleted.set(depletedNext);
@@ -224,8 +233,10 @@ function mapeFluidRest(dt, depleted, fresh) {
 		const i = mape.settleCells[k];
 		const free = mapeFluidFreeSpace(i);
 		if (free <= 0) continue;
-		const take = Math.min(depleted[i], MAPE_WF_REST * free * dt);
+		const before = depleted[i];
+		const take = Math.min(before, MAPE_WF_REST * free * dt);
 		if (take <= 0) continue;
+		mapeWalletBank(i, take / before);
 		depleted[i] -= take;
 		fresh[i] += take;
 		rested += take;
@@ -302,6 +313,7 @@ function mapeFluidMigrate(dt) {
 function mapeFluidSpawn(depleted, terrain) {
 	const best = mapeFluidFindSite(depleted, terrain);
 	if (best < 0) return;
+	mapeWalletBank(best, MAPE_WF_SPAWN / depleted[best]);
 	depleted[best] -= MAPE_WF_SPAWN;
 	const x = best % world.size;
 	const y = (best / world.size) | 0;
@@ -381,6 +393,7 @@ function mapeFluidStep(dt) {
 	mapeFluidRest(dt, depleted, fresh);
 	mapeFluidMigrate(dt);
 	mapeFluidSpawn(depleted, terrain);
+	mapeWalletSweep();
 }
 
 if (typeof module !== 'undefined') {
