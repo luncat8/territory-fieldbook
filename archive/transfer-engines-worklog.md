@@ -59,3 +59,11 @@
 - decisions: rest banks with no fee; day-one wallets start empty; wallets ride the diffusion workforce pools only, particle wallets wait for E.6.
 - pitfalls: wallet banking/remit inside `mapeFluidStep` must write `mape.money`/`mapeMoney.pay` immediately; carried float (~40–65 g) lowers taxes ~15% (`findings-pitfalls-skills.md`).
 - next step suggestion: E.5 — items by particles (`itemFlow: 'particles'`).
+
+## 2026-12-06 — tick profile after E.4 (investigation, no code change)
+- plan: E.4 aftermath; `archive/20261206-tick-profile-report.md` + `experiments/probe_tick_profile.js` (new probe, boot checksum matches the gate map).
+- changed: `experiments/probe_tick_profile.js` (test) — nested exclusive-time tick profile; `code-index.md` (docs).
+- validation: gate 1.66–1.83 ms here (2.15 under contention); profile: ~60% dense per-cell field work, ~20% money, wallet A/B 0.05–0.08 ms (2.5–4.5%); kernel bench s64_r4 0.65 → s256_r4 9.37 ms.
+- decisions: budget pressure is the substrate, not E.4; biggest designed lever is E.6 before E.5 (fluid layer ~30% > item push ~13%); render-only flow recording (~5%) is the top no-rule cleanup.
+- pitfalls: wrapper profiling must bench raw BEFORE installing wrappers — wrapping per-cell leaves (~17k calls/tick) triples the tick and reshapes shares; gate readings swing with machine contention (findings already note this).
+- next step suggestion: E.6 — workers by particles (`workerFlow: 'particles'`), reordering ahead of E.5 for the larger tick saving; decide with user.
