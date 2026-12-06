@@ -294,7 +294,6 @@ function mapeParcelStep(dt) {
 	mapeParcelMove(dt);
 	mapeParcelMerge();
 	mapeParcelLaunch(dt);
-	mape.transit = mapeParcelTotal();
 }
 
 // Unsold output still belongs to its source: parcels of r launched within the square around x, y.
@@ -318,13 +317,13 @@ function mapeParcelAntidemand(stockStep) {
 	}
 }
 
-// Leaving particle mode: every parcel joins the stock of the cell it is on.
+// Leaving particle mode: every parcel joins the stock of the cell it is on. Transit itself is
+// recomposed from the in-flight totals after the shared tick — parcels and worker bags share it.
 function mapeParcelDrop() {
 	const P = mapeParcels, n = world.n;
 	for (let p = 0; p < P.count; p++) mape.goods[P.res[p] * n + mapeParcelCell(p)] += P.amount[p];
 	P.count = 0;
 	P.idle.fill(0);
-	mape.transit = 0;
 }
 
 if (typeof module !== 'undefined') {
