@@ -292,6 +292,11 @@ function mapeDiffusionTick(dt) {
 	mapeStepWorkforce(dt);
 	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
 	else if (mape.workerFlow === 'particles') mapeWorkersStep(dt);
+	// Transit is the in-flight ledger shared by both particle engines: recompose it from the
+	// live totals after both have run, so parcels never claim bag mass or the reverse.
+	if (mape.itemFlow === 'particles' || mape.workerFlow === 'particles') {
+		mape.transit = mapeParcelTotal() + mapeWorkersBagTotal();
+	}
 	mapePopulationStep(dt);
 	mapeStepMines(dt);
 	mapeStepFactories(dt);
