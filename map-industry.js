@@ -310,7 +310,8 @@ function mapeForestCover(x, y) {
 	return count > 0 ? sum / count : 0;
 }
 
-// Logs still lying in the cutting patch: nobody hauled them away, so nobody needs more yet.
+// Logs still lying in the cutting patch, or cut there and still unsold on the road: nobody
+// bought them yet, so nobody needs more.
 function mapeSawmillYardLogs(x, y) {
 	const size = world.size;
 	const radius = MAPE_SAWMILL_SEARCH_RADIUS;
@@ -319,7 +320,7 @@ function mapeSawmillYardLogs(x, y) {
 	for (let cy = Math.max(0, y - radius); cy <= Math.min(size - 1, y + radius); cy++) {
 		for (let cx = Math.max(0, x - radius); cx <= Math.min(size - 1, x + radius); cx++) sum += logs[cy * size + cx];
 	}
-	return sum;
+	return mape.itemFlow === 'particles' ? sum + mapeParcelHeldFrom(MAPE_RES.LOGS, x, y, radius) : sum;
 }
 
 function mapeSampleForestCutCell(x, y) {
