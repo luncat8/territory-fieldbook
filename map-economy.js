@@ -82,7 +82,9 @@ const MAPE_VIEW_POOL_MAX = 200;
 
 const mape = {
 	engine: MAPE_ENGINE.CATCHMENT,
-	moneyEngine: 'gold',
+	// M.10 Phase B: the particle kernel (owner/bank/note accounting over the gold substrate) is the
+	// default money engine; 'gold' runs the bare substrate and the legacy stub stays callable.
+	moneyEngine: 'particle',
 	workforceMode: MAPE_WORKFORCE_MODE.FLUID,
 	surplusFeedback: true,
 	localPressure: false,
@@ -226,6 +228,7 @@ function mapeInit(mode, fixedResidents = false) {
 	mape.fixedResidents = fixedResidents;
 	mapeMoneyPrepare();
 	mapeGoldPrepare();
+	mapeKernelPrepare();
 	mapeReset();
 	transportRebuild();
 	mapeMarketFlowPrepare();
@@ -264,6 +267,7 @@ function mapeReset() {
 	mapeSitesReset();
 	mapeMoneyReset();
 	mapeGoldReset();
+	mapeKernelReset();
 }
 
 function mapeSeedSurvey() {
@@ -291,8 +295,11 @@ function mapeFinishSetup(fill, warm) {
 	mape.marketFill = fill;
 	mapeResetMarketFields(fill);
 	if (warm) mapeWarmDemand();
-	mapeMoneyFinishSetup();
-	mapeGoldFinishSetup();
+	if (mape.moneyEngine === 'particle') mapeKernelFinishSetup();
+	else {
+		mapeMoneyFinishSetup();
+		mapeGoldFinishSetup();
+	}
 }
 
 // All four engines are selectable at runtime. Sites is a discrete-shipment engine, so its
@@ -387,10 +394,11 @@ function mapeStep(seconds) {
 	mapeScanStep(seconds);
 }
 
-// Money engine dispatch: the gold economy (price-model-b) is the default; the legacy minted
-// money model stays callable but is separated so it is not stepped unless explicitly selected.
+// Money engine dispatch: the particle kernel rides the gold substrate as the default; the bare
+// gold engine and the archived minted-money stub stay callable but are not stepped by default.
 function mapeStepMoney(dt) {
-	if (mape.moneyEngine === 'gold') mapeGoldStep(dt);
+	if (mape.moneyEngine === 'particle') mapeKernelStep(dt);
+	else if (mape.moneyEngine === 'gold') mapeGoldStep(dt);
 	else mapeMoneyStep(dt);
 }
 
