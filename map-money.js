@@ -111,7 +111,7 @@ function mapeMoneyTotal() {
 	const n = world.n;
 	let sum = mapeMoney.external;
 	for (let i = 0; i < n; i++) sum += money[i] + pay[i] + pay[n + i];
-	return sum + mapeWalletTotal(0);
+	return sum + mapeWalletTotal(0) + mapeWorkersCarried();
 }
 
 function mapeMoneyTransit() {

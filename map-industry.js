@@ -438,19 +438,16 @@ function mapeJobSummary() {
 	t.slots = slots;
 	t.staffed = staffed;
 	t.open = slots > staffed ? slots - staffed : 0;
-	if (mape.workerFlow === 'diffusion') {
-		let fresh = 0;
-		let depleted = 0;
-		for (let i = 0; i < world.n; i++) {
-			fresh += mape.wfFresh[i];
-			depleted += mape.wfDepleted[i];
-		}
-		t.fresh = fresh;
-		t.depleted = depleted;
-	} else {
-		t.fresh = 0;
-		t.depleted = 0;
+	// Both flows publish their workforce in the pool fields: diffusion as the fluid pool,
+	// particles binned from walkers.
+	let fresh = 0;
+	let depleted = 0;
+	for (let i = 0; i < world.n; i++) {
+		fresh += mape.wfFresh[i];
+		depleted += mape.wfDepleted[i];
 	}
+	t.fresh = fresh;
+	t.depleted = depleted;
 	return t;
 }
 

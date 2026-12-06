@@ -291,6 +291,7 @@ function mapeDiffusionTick(dt) {
 	mapeUseDiffusionStock(dt);
 	mapeStepWorkforce(dt);
 	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
+	else if (mape.workerFlow === 'particles') mapeWorkersStep(dt);
 	mapePopulationStep(dt);
 	mapeStepMines(dt);
 	mapeStepFactories(dt);

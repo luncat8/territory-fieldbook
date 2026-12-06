@@ -4,7 +4,7 @@
 const HUD_TRANSFER = [
 	['priceFlow', 'price transfer', 'Stock pushes down signed demand at its cell. Diffusion spreads the signal across land; Road graph discounts buyer prices by terrain travel cost (water blocks routes).'],
 	['itemFlow', 'items transfer', 'Items climb the price gradient. Diffusion spreads stock cell to cell; Particles carry loads from depots to buyers, who pay on delivery.'],
-	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted. Density fields cannot keep individual identity.']
+	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted; walkers bank wage gold at home. Density fields cannot keep individual identity.']
 ];
 const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', road: 'Road graph', particles: 'Particles' };
 

@@ -51,7 +51,7 @@ function mapeSubsistence(i) {
 
 // Industry hosts travelling workforce, not resident households.
 function mapePopCapacity(i) {
-	if (mape.workerFlow === 'diffusion' && mapeIsIndustry(i)) return 0;
+	if (mapeIsIndustry(i)) return 0;
 	return MAPE_POP_CAP * landProductivity(i);
 }
 

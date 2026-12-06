@@ -84,7 +84,9 @@ check('depleted_flow_controls_enabled', !elements.get('ui-flow').disabled && !el
 run('hud.itemRadios[7].click()');
 check('fresh_flow_controls_enabled', !elements.get('ui-flow').disabled);
 run('hudSetTransfer("workerFlow", "particles")');
-check('unavailable_worker_mode_keeps_flow', !elements.get('ui-flow').disabled && run('mape.workerFlow === "diffusion"'));
+check('available_worker_mode_switches_flow', elements.get('ui-flow').disabled && run('mape.workerFlow === "particles"'));
+run('hudSetTransfer("workerFlow", "diffusion")');
+check('worker_mode_switch_back', run('mape.workerFlow === "diffusion"') && !elements.get('ui-flow').disabled);
 check('amount_worker_fields', run('renderItemField(MAPE_VIEW_ITEM.FRESH, false) === mape.wfFresh && renderItemField(MAPE_VIEW_ITEM.DEPLETED, false) === mape.wfDepleted && renderItemField(MAPE_VIEW_ITEM.POPULATION, false) === mape.pop'));
 run('hud.itemRadios[0].click()');
 run('hud.demandItemRadios[6].click()');

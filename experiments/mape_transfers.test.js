@@ -26,7 +26,7 @@ test('three independent selectors expose only implemented transfers', () => {
 	assert.equal(Object.hasOwn(mape, 'moneyEngine'), false);
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow']) {
 		assert.equal(mape[selector], 'diffusion');
-		assert.deepEqual(MAPE_TRANSFER_MODES[selector], { priceFlow: ['diffusion', 'road'], itemFlow: ['diffusion', 'particles'], workerFlow: ['diffusion'] }[selector]);
+		assert.deepEqual(MAPE_TRANSFER_MODES[selector], { priceFlow: ['diffusion', 'road'], itemFlow: ['diffusion', 'particles'], workerFlow: ['diffusion', 'particles'] }[selector]);
 		assert.equal(mapeTransferAvailable(selector, 'diffusion'), true);
 	}
 });
@@ -35,7 +35,7 @@ test('unavailable, repeated and invalid picks are exact no-ops, including inheri
 	const before = snapshot();
 	for (const selector of ['priceFlow', 'itemFlow', 'workerFlow', 'engine', 'moneyEngine', '__proto__', 'toString']) {
 		for (const mode of ['diffusion', 'road', 'particles', 'residents', 'catchment', 'queue', null, undefined, 0, 99]) {
-			if ((selector === 'priceFlow' && mode === 'road') || (selector === 'itemFlow' && mode === 'particles')) continue;
+			if ((selector === 'priceFlow' && mode === 'road') || (selector === 'itemFlow' && mode === 'particles') || (selector === 'workerFlow' && mode === 'particles')) continue;
 			assert.equal(mapeSetTransfer(selector, mode), false);
 			assert.equal(snapshot(), before);
 		}
@@ -266,4 +266,73 @@ test('road leaves the shared CO2 law and settlement market trade intact', () => 
 	assert.ok(mapeBuySupplies(town, 5) > 0);
 	assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7);
 	assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9);
+});
+
+test('both worker modes share the tick and conserve goods, population and money', () => {
+	for (const scene of ['', 'a', 'b']) {
+		for (const flow of MAPE_TRANSFER_MODES.workerFlow) {
+			main.setup(START_SEED, scene);
+			mapeSetTransfer('workerFlow', flow);
+			for (let k = 0; k < 200; k++) main.step(SIM_STEP_SEC);
+			assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7, 'goods ledger: ' + scene + flow);
+			assert.ok(Math.abs(mapePopResidual()) < 1e-3, 'population ledger: ' + scene + flow);
+			assert.ok(Math.abs(mapeMoneyResidual()) < 1e-9, 'money ledger: ' + scene + flow);
+			assert.ok(mape.demand.every(Number.isFinite));
+			assert.ok(mape.goods.every(v => Number.isFinite(v) && v >= 0));
+			if (flow === 'particles') {
+				let binned = 0;
+				for (let i = 0; i < world.n; i++) binned += mape.wfFresh[i] + mape.wfDepleted[i];
+				assert.ok(mapeWorkersTotal() > 0, 'residents seeded as walkers');
+				assert.ok(Math.abs(binned - mapeWorkersTotal()) < 1e-9, 'walker bins account for every worker');
+			}
+		}
+	}
+	mapeSetTransfer('workerFlow', 'diffusion');
+});
+
+test('particle walkers staff a job, carry the wage home and bank it with residents', () => {
+	main.setup(START_SEED, 'a');
+	world.terrain.fill(TERRAIN.MEADOW);
+	transportRebuild();
+	mape.pop.fill(0);
+	mape.factoryCount = mape.mineCount = mape.workshopCount = 0;
+	mape.goods.fill(0);
+	mape.demand.fill(0);
+	const size = world.size, town = 20 * size + 20;
+	mape.pop[town] = 20;
+	mapeAddFactory(22, 20, MAPE_FACTORY_STATE.ACTIVE);
+	mapeSyncCells();
+	mapeRebuildSettlements();
+	assert.equal(mapeSetTransfer('workerFlow', 'particles'), true);
+	assert.equal(mapeWorkersTotal(), 20);
+	const job = town + 2;
+	mape.jobNeed[job] = 4;
+	mape.workforce.fill(0);
+	mape.workforce[job] = 1;
+	mape.workforce[job - 1] = 0.5;
+	for (let k = 0; k < 40; k++) mapeWorkersStep(SIM_STEP_SEC);
+	assert.equal(mapeWorkers.shiftAt[job], 4, 'admission stops at the slot count');
+	assert.ok(mapeWorkPresent(job) >= 4, 'walkers climb the pull and staff the slot');
+	// The bill prices the on-site crew exactly as the fluid pool would.
+	const owedBefore = mapeGold.owed[GOLD_PAY_WAGE][job];
+	mapeGold.priceLabor[job] = 10;
+	mapeGoldBill(SIM_STEP_SEC);
+	near(mapeGold.owed[GOLD_PAY_WAGE][job] - owedBefore, mapeWorkPresent(job) * 10 * SIM_STEP_SEC);
+	// Back a wage from the town purse and hand it to the crew: nothing may be minted or lost.
+	mapeKernelWriteInterface();
+	mapeGoldWriteInterface();
+	const before = mapeMoneyResidual();
+	mapeGold.workerPurse[town] -= 7;
+	mape.money[town] -= 7;
+	mapeGold.coin[GOLD_PAY_WAGE][job] += 7;
+	mapeMoney.pay[world.n + job] += 7;
+	mapeGoldPayCrew(job);
+	mapeGoldWriteInterface();
+	assert.equal(mapeGold.coin[GOLD_PAY_WAGE][job], 0, 'the crew takes the wage coin');
+	assert.ok(Math.abs(mapeWorkersCarried() - 7) < 1e-12, 'carried gold holds the wage');
+	assert.ok(Math.abs(mapeMoneyResidual() - before) < 1e-9, 'the wage moved, nothing minted');
+	mapeWorkersBankAll();
+	assert.equal(mapeWorkersCarried(), 0, 'rest banks every coin with the residents');
+	assert.ok(Math.abs(mapeMoneyResidual() - before) < 1e-9, 'banking keeps the ledger exact');
+	mapeSetTransfer('workerFlow', 'diffusion');
 });

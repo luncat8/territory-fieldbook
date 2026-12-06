@@ -377,11 +377,14 @@ function mapeGoldPaySurplus(i, actor) {
 	mapeGold.wages += payout;
 }
 
-// Diffusion workers take their pay into carried wallets on site; with no crew present the wage
-// coin streams to the towns instead.
+// Diffusion workers take their pay into carried wallets on site; particle walkers take it into
+// carried gold. With no crew present the wage coin streams to the towns instead.
 function mapeGoldPayCrew(i) {
 	const wage = mapeGold.coin[GOLD_PAY_WAGE][i];
-	if (wage > 0 && mapeWalletOn() && mapeWalletDeliver(i, 0, wage)) mapeGold.coin[GOLD_PAY_WAGE][i] = 0;
+	if (wage <= 0) return;
+	if (mapeWalletOn()) {
+		if (mapeWalletDeliver(i, 0, wage)) mapeGold.coin[GOLD_PAY_WAGE][i] = 0;
+	} else if (mapeWorkersDeliverWage(i, wage)) mapeGold.coin[GOLD_PAY_WAGE][i] = 0;
 }
 
 // Wallet crossings happen in the workforce step, outside the money step's view refresh, so the
@@ -581,7 +584,7 @@ function mapeGoldTotal() {
 	let sum = 0;
 	const n = world.n;
 	for (let i = 0; i < n; i++) sum += mapeGold.purse[i] + mapeGold.workerPurse[i] + mapeGold.coin[0][i] + mapeGold.coin[1][i] + mapeGold.coin[2][i];
-	return sum + mapeWalletTotal(0);
+	return sum + mapeWalletTotal(0) + mapeWorkersCarried();
 }
 
 if (typeof module !== 'undefined') {

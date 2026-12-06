@@ -43,6 +43,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-money-particle.js` | `mapeKernel`, `mapeParticleStep` | Shared money kernel (`mapeKernelHasOwners`, `mapeKernelHasNotes`): O2 owner/facility registry, bounded waterfall budgets, earned-surplus bonus guard, M.3 `creditStop` run-off, `localStorage` money prefs, stage-aware conservation ledgers (`mapeKernelLedger`) and `mapeParticleStep` |
 | `map-fluid.js` | `mapeFluid*` | Diffusion workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
 | `map-wallets.js` | `mapeWallet` | Companion wallets on the workforce pools: per-currency carried gold/notes advected with accepted moves, gas-mixed, tired, banked on rest, remitted from emptied cells (`mapeWalletTire`, `mapeWalletTotal`) |
+| `map-workers.js` | `mapeWorkers`, `WORKER_*` | Particle worker substrate: SoA pool with stable ids, walk-job → shift → walk-home → room lifecycle, pull-gradient climbing with slot-capped admission, wage split into carried gold and rest-time banking to the home cell (`mapeWorkersStep`, `mapeWorkersDeliverWage`, `mapeWorkersCarried`) |
 | `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
 | `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
 | `party.js` | `party`, `SKILL`, `UNLOCK_NAME` | Members, condition/morale/funds/supplies, skills, movement, camping and hiring |

@@ -17,7 +17,7 @@ const MAPE_VIEW_DEMAND_NAMES = MAPE_VIEW_DEMAND_IDS.map(id => MAPE_VIEW_ITEM_NAM
 const MAPE_TRANSFER_MODES = {
 	priceFlow: ['diffusion', 'road'],
 	itemFlow: ['diffusion', 'particles'],
-	workerFlow: ['diffusion']
+	workerFlow: ['diffusion', 'particles']
 };
 const MAPE_FIELD = { DEMAND: 0, GOODS: 1, POP: 2, WORKFORCE: 3 };
 const MAPE_FACTORY_STATE = { GONE: 0, BUILDING: 1, ACTIVE: 2, IDLE: 3 };
@@ -226,6 +226,7 @@ function mapeInit(fixedResidents = false) {
 	mapeGoldPrepare();
 	mapeKernelPrepare();
 	mapeParcelPrepare();
+	mapeWorkersPrepare();
 	mapeReset();
 	transportRebuild();
 }
@@ -263,6 +264,7 @@ function mapeReset() {
 	mapeGoldReset();
 	mapeKernelReset();
 	mapeParcelReset();
+	mapeWorkersReset();
 }
 
 function mapeSeedSurvey() {
@@ -278,7 +280,10 @@ function mapeSeedSurvey() {
 }
 
 function mapeFinishSetup(fill, warm) {
-	if (mape.workerFlow === 'diffusion') {
+	if (mape.workerFlow === 'particles') {
+		// Day one opens with every workforce resident walking out of its settlement.
+		mapeWorkersSeed();
+	} else {
 		// Day one opens with the workforce residents already are.
 		const pop = mape.pop;
 		const fresh = mape.wfFresh;
@@ -306,9 +311,25 @@ function mapeSetTransfer(selector, mode) {
 		mapeResetMarketFields(mape.marketFill);
 		mapeWarmDemand(true);
 	}
+	if (selector === 'workerFlow') {
+		if (mode === 'particles') mapeWorkersSeed();
+		else {
+			// Walkers bank their carried gold with residents, then the field pool reopens as
+			// the workforce residents already are.
+			mapeWorkersBankAll();
+			mapeWorkersReset();
+			const fresh = mape.wfFresh;
+			for (let i = 0; i < world.n; i++) {
+				fresh[i] = mape.pop[i];
+				mape.wfDepleted[i] = 0;
+			}
+		}
+	}
 	return true;
 }
 
+// Both flows publish on-site workforce in wfFresh: diffusion diffuses the pool, particles bin
+// walkers onto their current cell.
 function mapeWorkPresent(idx) {
 	return mape.wfFresh[idx];
 }

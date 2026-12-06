@@ -56,7 +56,7 @@ if (!bootError) {
 		result.startsOnSupply = run('render.view === VIEW.AMOUNT && mape.viewItem === MAPE_RES.GOODS') && !result.itemGroup.hidden;
 		result.viewGroup.children[0].children[0].click();
 		result.itemHiddenOnTerrain = result.itemGroup.hidden === true;
-		result.transferControls = result.transferGroups.every((group, index) => group.children.length === (index === 2 ? 1 : 2) && group.children[0].children[0].checked && !group.children[0].children[0].disabled && group.attributes['role'] === 'radiogroup');
+		result.transferControls = result.transferGroups.every(group => group.children.length === 2 && group.children[0].children[0].checked && !group.children[0].children[0].disabled && group.attributes['role'] === 'radiogroup');
 		result.workforceStats = elements.get('ui-workforce-stats').textContent;
 		result.actionButtons = run('$("ui-actions").children.length');
 		result.siteText = run('$("ui-site").textContent');
@@ -213,8 +213,8 @@ if (!bootError) {
 			radio.click();
 		}
 		run('hudSetTransfer("priceFlow", "road"); hudSetTransfer("itemFlow", "particles"); hudSetTransfer("workerFlow", "particles")');
-		result.roadSelected = run('mape.priceFlow === "road" && mape.itemFlow === "particles" && mape.workerFlow === "diffusion"') && result.transferGroups[0].children[1].children[0].checked && result.transferGroups[1].children[1].children[0].checked;
-		run('hudSetTransfer("priceFlow", "diffusion"); hudSetTransfer("itemFlow", "diffusion")');
+		result.roadSelected = run('mape.priceFlow === "road" && mape.itemFlow === "particles" && mape.workerFlow === "particles"') && result.transferGroups[0].children[1].children[0].checked && result.transferGroups[1].children[1].children[0].checked && result.transferGroups[2].children[1].children[0].checked;
+		run('hudSetTransfer("priceFlow", "diffusion"); hudSetTransfer("itemFlow", "diffusion"); hudSetTransfer("workerFlow", "diffusion")');
 		result.switchKeptProgress = beforeSwitch === run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem, mapeMoneyResidual()].join(":")');
 		result.transferNotes = /signed/.test(elements.get('ui-priceFlow-note').textContent) && /gradient/.test(elements.get('ui-itemFlow-note').textContent) && /identity/.test(elements.get('ui-workerFlow-note').textContent);
 		const feedback = elements.get('ui-surplus');

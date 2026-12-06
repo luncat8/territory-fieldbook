@@ -171,6 +171,11 @@ diffusion workers need no separately diffusing money field: their money is the c
 - Gate: worker money conservation across shifts/splits; population ledger (births + intake −
   deaths = Δ workers); both worker modes pass the same monetary signature checks with different
   magnitudes (the `prototype/shared/credit-parity.test.js` pattern, game-side).
+- Minimal slice first (user decision 2026-12-06): SoA substrate, walk-job → shift → walk-home
+  lifecycle, tick dispatch, wage billing into carried gold with rest-time banking, walker bins
+  feeding `mapeWorkPresent`, both modes green on the standing suite. Founding, foraging, splits,
+  identity panels and the population-on-particles rewrite defer to the rest of E.6; the full
+  gate above lands with them.
 
 ## E.7 Combination matrix and close-out
 
