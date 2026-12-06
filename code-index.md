@@ -38,7 +38,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
 | `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, read/access helpers and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |
 | `map-money-gold.js` | `mapeGold` | Cell gold money engine (`price-model-b` port): conserved gold, bids, price diffusion, wages, taxes and payment flow |
-| `map-money-particle.js` | `mapeKernel` | Particle money engine (M.10 Phase B kernel port, the `mape.moneyEngine = 'particle'` default): owner/facility registry with shared cash and bounded budgets, strategy banks (`bold`/`steady`/`cautious`) with F1 gold and F3 credit-note lending, note settlement over the gold flow fields, redemption queues, gold/note conservation ledgers (`mapeKernelLedger`) |
+| `map-money-particle.js` | `mapeKernel` | Particle money engine (M.10 Phase B kernel port, the `mape.moneyEngine = 'particle'` default): owner/facility registry with shared cash and bounded budgets, strategy banks (`bold`/`steady`/`cautious`) with F1 gold and F3 credit-note lending, bootstrap stage (`mapeKernelStageNow`: expansion terms + cost-horizon credit while notes dominate circulating gold, stage-split `bootLoans`/`bootCleared`/`bootDefaults` ledgers, per-loan `rateOrig` pinning), note settlement over the gold flow fields, reserve-capped convertibility window with redemption queues, gold/note conservation ledgers (`mapeKernelLedger`), scenario start-gold knob + money-frame unit scale |
 | `map-fluid.js` | `mapeFluid*` | Optional fluid workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
 | `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
 | `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
@@ -51,7 +51,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `render-markers.js` | `renderMarkers` | Settlement/industry markers and cached actor labels |
 | `input.js` | `input` | Canvas clicks, hover target and keyboard bindings |
 | `hud.js` | `hud` | Side panel, view/item switches, around-list, context actions and feed |
-| `hud-economy.js` | `hudEconomy` | Economy engine picker, legends and cell/jobsite inspector |
+| `hud-economy.js` | `hudEconomy` | Economy engine picker, legends and cell/jobsite inspector, money panel (credit-notes toggle + kernel ledger) |
 | `hud-display.js` | `hudDisplay` | Look radios, overlay controls and paired-map layout |
 | `hud-scenes.js` | `hudScene` | Scene playback controls, actor tools and coal readouts |
 | `hud-tune.js` | `hudTune` | Left tuning panel: sliders, copy/apply settings text and saved knobs |
