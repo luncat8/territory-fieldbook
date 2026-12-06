@@ -67,3 +67,16 @@
 - decisions: budget pressure is the substrate, not E.4; biggest designed lever is E.6 before E.5 (fluid layer ~30% > item push ~13%); render-only flow recording (~5%) is the top no-rule cleanup.
 - pitfalls: wrapper profiling must bench raw BEFORE installing wrappers — wrapping per-cell leaves (~17k calls/tick) triples the tick and reshapes shares; gate readings swing with machine contention (findings already note this).
 - next step suggestion: E.6 — workers by particles (`workerFlow: 'particles'`), reordering ahead of E.5 for the larger tick saving; decide with user.
+
+## 2026-12-06 — E.5 particle items
+- plan: E.5 (taken before E.6: the parcel kernel was ready; E.6 still holds the larger tick saving); plan now has the per-combination money table and the shipped E.5 mapping.
+- changed: `map-parcels.js`, `map-money-sales.js`, `index.html` (feature/wiring) — SoA parcel pool, depot launch, gradient climb with haul effort, doorstep handover, coalescing, food spoilage, parcel antidemand; admission settlement (haul → transport account, rest → owner or nearest town), shortfall billed as `owed`, 10 s drip.
+- changed: `map-economy.js`, `map-diffusion.js`, `map-money-gold.js`, `map-money-particle.js`, `map-money-banks.js` (wiring) — selector mode, tick slot, no double billing, banked total + note drift include the transport account.
+- changed: `map-intake.js` (fix) — towns never take iron; parcel room 8 s for unmetered buyers. `map-industry.js` — sawmill yard counts its unsold logs on the road.
+- changed: `render-economy.js`, `hud-economy.js` (UI) — parcel dots, inspector loads, item note covers both modes.
+- changed: `experiments/mape_parcels.test.js` (new), transfers/dom_smoke/map_views/forest (test) — particles now a valid item mode.
+- validation: L2 — smoke, dom_smoke, map_views 81/0, transfers 10/10, wallets 6/6, money kernel 17/17, parcels 5/5, scenes, forest, spread (1.67 ms), transport/factory/forestry/farm/co2/population/fluid/diffusion_speed pass.
+- results: survey 60–180 s diffusion → particles: coal 261 → 244, goods 189 → 308, food 2065 → 1966; tick 2.4 → 1.9 ms; residuals ≤ 1e-8 goods, ≤ 1e-11 money.
+- decisions: no hard cash gate on demand (it cut survey coal to 52% — earning towns sit near zero purse between income drips); parcels deliver across the last edge because a buyer's own stock digs its demand cell below its neighbours.
+- pitfalls: antidemand only on resting parcels let crawling loads stall on plateaus; merging only resting parcels filled the 6144 pool with food convoys; `mapeMoney.external` refreshes once per tick, so a mid-tick money check needs `mapeKernelWriteInterface()`.
+- next step suggestion: E.6 — workers by particles (removes the fluid layer, ~30% of tick), then E.7 matrix.
