@@ -1,6 +1,10 @@
 // owns: settlement intake, satisfaction, subsistence, population growth, migration and household waste
 // edit for: population dynamics and metabolism
 
+// Particle workers batch food through personal bags, so food security reads as pantry cover
+// (seconds of per-resident need the settlement holds) instead of an instantaneous flow.
+const MAPE_FOOD_COVER_SEC = 6;
+
 function mapePopulationBeginStep() {
 	mape.usedGoods.fill(0);
 	mape.usedCoal.fill(0);
@@ -32,7 +36,8 @@ function mapeUseDiffusionStock(dt) {
 		mapeIntakeUse(MAPE_RES.GOODS, i, p * MAPE_NEED_GOODS * dt, dt);
 		mapeIntakeUse(MAPE_RES.COAL, i, p * MAPE_NEED_COAL * dt, dt);
 		mapeIntakeUse(MAPE_RES.LOGS, i, p * MAPE_NEED_LOGS * dt, dt);
-		mapeIntakeUse(MAPE_RES.FOOD, i, p * MAPE_NEED_FOOD * dt, dt);
+		// Particle workers eat from bags filled at their home cell (map-workers.js).
+		if (mape.workerFlow !== 'particles') mapeIntakeUse(MAPE_RES.FOOD, i, p * MAPE_NEED_FOOD * dt, dt);
 	}
 }
 
@@ -96,7 +101,9 @@ function mapePopulationStep(dt) {
 		const food = mape.usedFood[i];
 		const g = Math.min(1, goods / (p * goodsRate * dt));
 		const c = Math.min(1, coal / (p * coalRate * dt));
-		const f = Math.min(1, food / (p * foodRate * dt));
+		const f = mape.workerFlow === 'particles'
+			? Math.min(1, mape.goods[MAPE_RES.FOOD * world.n + i] / (p * foodRate * MAPE_FOOD_COVER_SEC))
+			: Math.min(1, food / (p * foodRate * dt));
 		satGoods[i] += (g - satGoods[i]) * blend;
 		satCoal[i] += (c - satCoal[i]) * blend;
 		satFood[i] += (f - satFood[i]) * blend;
@@ -106,6 +113,12 @@ function mapePopulationStep(dt) {
 		const before = mape.goods[slot];
 		mape.goods[slot] += coal;
 		mape.massIn += mape.goods[slot] - before;
+	}
+	// Workers own population in particles mode: splits birth it, starvation removes it and
+	// founding re-homes it — the continuous growth and clamp paths would fight the pool.
+	if (mape.workerFlow === 'particles') {
+		mapeRebuildSettlements();
+		return;
 	}
 	if (mapePopulationClamp()) mapeRebuildSettlements();
 	// Reference layouts pin households; the survey lets food decide.
