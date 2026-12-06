@@ -1,11 +1,5 @@
-// owns: money — the shared money interface the whole game reads and the active engine writes.
-// edit for: the money container, price slot layout, and the read/access helpers.
-//
-// This file keeps only what every consumer needs: the mapeMoney container, its allocation/reset,
-// the price-slot constants, and the accessors the HUD, trade, industry and render call. Engines
-// own their steps: map-money-gold.js is the cell gold substrate, map-money-particle.js the kernel
-// port riding it (mape.moneyEngine 'particle', the default). The old minted-money engine is
-// separated and preserved in archive/map-money-legacy.js; mapeMoneyStep is a no-op stub.
+// owns: money — the shared money container, price-slot layout, unit scale and read/access helpers
+// edit for: mapeMoney fields, price-slot constants, player-trade ledger crossing and residual reads
 
 const MAPE_PAY = { BUY: 0, WAGE: 1 };
 const MAPE_PRICE_SLOTS = 6;
@@ -16,10 +10,8 @@ const MAPE_PRICE_MIN = 0.2;
 const MAPE_PRICE_MAX = 4;
 const MAPE_VIEW_MONEY_MAX = 4000;
 
-// Shared money container. The active engine (gold, or the particle kernel riding it) writes
-// price/buy/hire/view/pay/money; the HUD, trade and render read them. These fields are the contract
-// between the engine and the world. `external` holds engine-owned gold outside the per-cell books
-// (bank reserves, owner accounts, custody) so the residual identity covers every bucket exactly once.
+// `external` holds engine-owned gold outside per-cell books (bank reserves, owner accounts, custody)
+// so mapeMoneyTotal and mapeMoneyResidual cover every gram exactly once.
 const mapeMoney = {
 	price: null,
 	priceView: null,
@@ -47,7 +39,7 @@ function mapeMoneyPrepare() {
 	for (let s = 0; s < MAPE_PRICE_SLOTS; s++) mapeMoney.priceView[s] = mapeMoney.price.subarray(s * n, (s + 1) * n);
 	mapeMoney.pay = new Float64Array(2 * n);
 	mapeMoney.earn = new Float32Array(2 * n);
-	mapeMoney.earnAcc = new Float64Array(2 * n);
+	mapeMoney.earnAcc = new Float32Array(2 * n);
 	mapeMoney.buy = new Float32Array(n);
 	mapeMoney.hire = new Float32Array(n);
 	mapeMoney.view = new Float32Array(n);
@@ -64,6 +56,22 @@ function mapeMoneyReset() {
 
 function mapeMoneyFinishSetup() {
 	mapeMoney.initial = mapeMoneyTotal();
+}
+
+// Live [g] per worker: tracks monetized gold when positive and stays >= 1 in a zero-gold note frame
+// so the first single-firm credit loan never collapses the continent-wide unit scale.
+function mapeMoneyUnitScale() {
+	const pop = Math.max(1, mape.totalPop);
+	const gold = mapeMoney.initial + mapeMoney.minted + mapeMoney.playerIn - mapeMoney.playerOut - mapeMoney.worn;
+	if (gold > 0) return gold / pop;
+	if (mape.moneyEngine === 'particle' && typeof mapeKernelActiveNotes === 'function') {
+		return Math.max(1, mapeKernelActiveNotes() / pop);
+	}
+	return 1;
+}
+
+function mapeMoneyPriceRef(r) {
+	return MAPE_PRICE_BASE[r] * mapeMoneyUnitScale();
 }
 
 function mapeMoneyBuy(i) {
@@ -83,19 +91,16 @@ function mapeMoneyPriceSlot(item) {
 
 function mapeMoneyPriceRatio(r, i) {
 	const price = mapeMoney.price[r * world.n + i];
-	return price > 0 ? price / MAPE_PRICE_BASE[r] : 1;
+	const base = mapeMoneyPriceRef(r);
+	return price > 0 && base > 0 ? price / base : 1;
 }
 
-// Output is a claim, not cash: the site is owed what it made at today's local price. The gold
-// engine bills from real consumption instead, but industry/farm still post this claim; it is
-// accumulated harmlessly (the legacy pull that consumed it is archived).
+// Output claims accumulated for legacy compatibility; conserved engines bill from consumption instead.
 function mapeMoneyEarn(site, r, units) {
 	if (units <= 0) return;
 	mapeMoney.earnAcc[MAPE_PAY.BUY * world.n + site] += units * mapeMoney.price[r * world.n + site];
 }
 
-// Cash crossing the map edge to the player's party: trade is the only external money flow. The
-// active cell engine settles it against its own books; the legacy stub keeps the display delta.
 function mapeMoneyPlayer(idx, delta) {
 	if (delta > 0) mapeMoney.playerIn += delta;
 	else mapeMoney.playerOut -= delta;
@@ -124,14 +129,13 @@ function mapeMoneyResidual() {
 	return mapeMoneyTotal() - (m.initial + m.minted + m.playerIn - m.playerOut - m.worn);
 }
 
-// No-op: the legacy minted-money engine is archived in archive/map-money-legacy.js. The default
-// gold engine (map-money-gold.js) is dispatched by map-economy.js's mapeStepMoney.
 function mapeMoneyStep(dt) {
 }
 
 if (typeof module !== 'undefined') {
 	module.exports = {
 		mapeMoney, mapeMoneyStep, mapeMoneyEarn, mapeMoneyPlayer, mapeMoneyResidual, mapeMoneyTotal, mapeMoneyTransit,
-		mapeMoneyPriceRatio, mapeMoneyBuy, mapeMoneyHire, MAPE_PAY, mapeMoneyPriceSlot, MAPE_PRICE_BASE, MAPE_PRICE_LABOUR, MAPE_PRICE_MIN, MAPE_PRICE_MAX
+		mapeMoneyUnitScale, mapeMoneyPriceRef, mapeMoneyPriceRatio, mapeMoneyBuy, mapeMoneyHire, MAPE_PAY,
+		mapeMoneyPriceSlot, MAPE_PRICE_BASE, MAPE_PRICE_LABOUR, MAPE_PRICE_MIN, MAPE_PRICE_MAX
 	};
 }

@@ -142,10 +142,9 @@ function renderItemNorm(item, value, demand) {
 	return -1;
 }
 
-// Prices read signed around their base on a log scale: cheap paints like surplus, dear like pull.
-// A one-sided ramp put the neutral 1× in its bright midtones and the whole map read as dear.
+// Prices read signed around their unit-scaled base on a log scale: cheap paints like surplus, dear like pull.
 function renderPriceSigned(item, value) {
-	const ratio = value / MAPE_PRICE_BASE[mapeMoneyPriceSlot(item)];
+	const ratio = value / mapeMoneyPriceRef(mapeMoneyPriceSlot(item));
 	if (ratio <= 0) return 0;
 	const k = Math.log(ratio) / RENDER_PRICE_LOG;
 	return k > 1 ? 1 : k < -1 ? -1 : k;

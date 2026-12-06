@@ -397,7 +397,7 @@ function mapeStep(seconds) {
 // Money engine dispatch: the particle kernel rides the gold substrate as the default; the bare
 // gold engine and the archived minted-money stub stay callable but are not stepped by default.
 function mapeStepMoney(dt) {
-	if (mape.moneyEngine === 'particle') mapeKernelStep(dt);
+	if (mape.moneyEngine === 'particle') mapeParticleStep(dt);
 	else if (mape.moneyEngine === 'gold') mapeGoldStep(dt);
 	else mapeMoneyStep(dt);
 }

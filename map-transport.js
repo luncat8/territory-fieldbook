@@ -21,6 +21,7 @@ const transport = {
 	seen: null,
 	done: null,
 	stamp: 0,
+	gen: 0,
 	heapKey: null,
 	heapCell: null
 };
@@ -89,6 +90,7 @@ function transportRebuild() {
 	transport.condD.set(built.condD);
 	transport.maxSpeed = built.maxSpeed;
 	transport.maxCond = built.maxCond;
+	transport.gen++;
 	if (transport.time && transport.time.length === n) return;
 	transport.time = new Float64Array(n);
 	transport.order = new Int32Array(n);

@@ -24,9 +24,9 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `economy.js` | `economy`, `RES` | Party resources, field recipe, biosphere and party conservation ledger |
 | `sites.js` | `sites`, `SITE`, `SITE_STATE` | Site pool, discovery, claims, extraction and payouts |
 | `map-economy.js` | `mape`, `MAPE_RES`, `MAPE_ENGINE` | Shared map-economy fields, settlement/industry pools, engine selection and ledgers |
-| `map-seed.js` | `mapePlaceSettlement` | Survey seeding: settlement placement, starter town and initial atmosphere |
+| `map-seed.js` | `mapePlaceSettlement` | Survey seeding: settlement placement (guarded against minting on conserved engines), starter town and initial atmosphere |
 | `map-trade.js` | `mapeTrade*` | Player trade at settlement markets: prices, selling, supplies and hiring |
-| `map-transport.js` | `transport` | Per-cell transport speed, harmonic-mean edge conductance and travel-time search |
+| `map-transport.js` | `transport` | Per-cell transport speed, terrain generation counter (`transport.gen`), harmonic-mean edge conductance and travel-time search |
 | `map-industry.js` | `mapeJobTotals` | Mine/factory pools, deposit locks, workshops and forestry production |
 | `map-farm.js` | `mapeFarm*` | Farm fields: clearing to farmland, one worker per cell, batch harvest and food |
 | `map-kernels.js` | `mapeDiffuse*`, `mapePush*` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push |
@@ -36,9 +36,10 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-market-flow.js` | `mapeMarketFlow` | Walkable market stencil, catchment reach and joint intake admission |
 | `map-market-demand.js` | `mapeMarket*` | Bounded A/B pull, stock feedback and household uptake |
 | `map-population.js` | `mapePopulation*` | Settlement intake, satisfaction, subsistence, population dynamics and waste |
-| `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, read/access helpers and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |
-| `map-money-gold.js` | `mapeGold` | Cell gold money engine (`price-model-b` port): conserved gold, bids, price diffusion, wages, taxes and payment flow |
-| `map-money-particle.js` | `mapeKernel` | Particle money engine (M.10 Phase B kernel port, the `mape.moneyEngine = 'particle'` default): owner/facility registry with shared cash and bounded budgets, strategy banks (`bold`/`steady`/`cautious`) with F1 gold and F3 credit-note lending, bootstrap stage (`mapeKernelStageNow`: expansion terms + cost-horizon credit while notes dominate circulating gold, stage-split `bootLoans`/`bootCleared`/`bootDefaults` ledgers, per-loan `rateOrig` pinning), note settlement over the gold flow fields, reserve-capped convertibility window with redemption queues, gold/note conservation ledgers (`mapeKernelLedger`), scenario start-gold knob + money-frame unit scale |
+| `map-money.js` | `mapeMoney`, `MAPE_PAY` | Shared money container, price-slot layout, unit-scale/price-ref helpers (`mapeMoneyUnitScale`, `mapeMoneyPriceRef`) and the `external` engine-held gold bucket (legacy minted engine in `archive/map-money-legacy.js`) |
+| `map-money-gold.js` | `mapeGold` | Cell gold money engine (`price-model-b` port): conserved gold, terrain-synced `landCells`/`innerCells`/`coastCells`/`actorCells`, unit-relative & credit-discovery bids, price diffusion, wages, comfort-gated taxes and unrolled payment transport |
+| `map-money-banks.js` | `KERNEL_STRATEGIES`, `mapeKernelBank*` | Strategy banks (`bold`/`steady`/`cautious`), per-loan pinned terms (`rateOrig`, `coverOrig`, `termOrig`, `graceOrig`), live `1<->2` issuer chartering/run-off, F1/F3 lending & debt service, preallocated SoA redemption queue and multi-issuer note channel settlement |
+| `map-money-particle.js` | `mapeKernel`, `mapeParticleStep` | Particle money kernel (`mape.moneyEngine = 'particle'` default): O2 owner/facility registry, bounded waterfall budgets, earned-surplus bonus guard, M.3 `creditStop` run-off, `localStorage` money prefs, stage-aware conservation ledgers (`mapeKernelLedger`) and `mapeParticleStep` |
 | `map-fluid.js` | `mapeFluid*` | Optional fluid workforce model: fresh/depleted pools, settlement rest and hamlet spawn |
 | `map-scenes.js` | `mapScene`, `MAPE_SCENE_LAYOUTS` | Seeded coal scenes and scene-only actor placement tools |
 | `investigate.js` | `investigation` | Investigation progress, float radius, Euclidean falloff, survey sweep and nearby list |
@@ -51,11 +52,11 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `render-markers.js` | `renderMarkers` | Settlement/industry markers and cached actor labels |
 | `input.js` | `input` | Canvas clicks, hover target and keyboard bindings |
 | `hud.js` | `hud` | Side panel, view/item switches, around-list, context actions and feed |
-| `hud-economy.js` | `hudEconomy` | Economy engine picker, legends and cell/jobsite inspector, money panel (credit-notes toggle + kernel ledger) |
+| `hud-economy.js` | `hudEconomy` | Economy engine picker, legends, cell/jobsite inspector and money panel (credit toggle with `creditStop` hold, `1/2` bank issuer & strategy selectors, kernel ledger) |
 | `hud-display.js` | `hudDisplay` | Look radios, overlay controls and paired-map layout |
 | `hud-scenes.js` | `hudScene` | Scene playback controls, actor tools and coal readouts |
 | `hud-tune.js` | `hudTune` | Left tuning panel: sliders, copy/apply settings text and saved knobs |
-| `hud-copy.js` | `hudCopy*` | ⧉ copy buttons on inspector, site, workforce, party, around and events panels |
+| `hud-copy.js` | `hudCopy*` | ⧉ copy buttons on inspector, site, workforce, money ledger, party, around and events panels |
 | `actions.js` | `actions*` | Player verbs spanning features (move, work, sell, hire, restore, declare) |
 | `main.js` | `main`, `clock`, `$` | Composer: boot, wiring, shared clock and fixed-step tick order |
 

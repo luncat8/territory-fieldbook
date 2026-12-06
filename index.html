@@ -400,7 +400,11 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 		</section>
 		<section class="ui-block" aria-labelledby="ui-money-title">
 			<div class="ui-block-head"><h2 id="ui-money-title">money</h2><button id="ui-copy-money" type="button" class="ui-copy" title="Copy the money ledger for chat" aria-label="Copy the money ledger for chat">⧉</button></div>
-			<div class="ui-row"><label title="Banks issue credit notes for working capital; the switch stops new issuance and outstanding notes run off"><input id="ui-money-credit" type="checkbox"> Credit notes</label></div>
+			<div class="ui-economy-toggles"><label title="Banks issue credit notes for working capital; unchecking stops new issuance while outstanding notes run off"><input id="ui-money-credit" type="checkbox"> Credit notes</label></div>
+			<div class="ui-scene-controls"><span>Banks</span><div id="ui-money-issuers"></div></div>
+			<div class="ui-scene-controls"><span>Bank 1</span><div id="ui-money-bank-a"></div></div>
+			<div class="ui-scene-controls" id="ui-money-bank-b-row" hidden><span>Bank 2</span><div id="ui-money-bank-b"></div></div>
+			<p id="ui-money-note" class="ui-help" aria-live="polite"></p>
 			<div id="ui-money-ledger"></div>
 		</section>
 		<div id="ui-survey-panel">
@@ -442,6 +446,7 @@ button.ui-copy:focus-visible { outline: 2px solid var(--ui-accent-line); outline
 <script src="map-population.js"></script>
 <script src="map-money.js"></script>
 <script src="map-money-gold.js"></script>
+<script src="map-money-banks.js"></script>
 <script src="map-money-particle.js"></script>
 <script src="map-fluid.js"></script>
 <script src="map-scenes.js"></script>

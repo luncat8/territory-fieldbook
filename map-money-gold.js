@@ -1,176 +1,109 @@
 // owns: gold money economy — conserved gold, optimizing buy bids, price diffusion, wages, taxes and payment flow
-// edit for: starting gold, bid calibration, payment speed and gold seeding. Replaces map-money.js as the default.
+// edit for: starting gold, bid calibration, living-tax recirculation, payment speed and gold seeding
 'use strict';
 
-// Gold is the universal money: it is seeded into towns, conserved across bills, wages and taxes,
-// and the only external flow is player trade. Prices are not minted from scarcity — firms and
-// towns bid a margin-preserving share of marginal value, the bid diffuses and decays, and gold
-// payments climb the sellers' asks exactly like goods climb the buyers' bids.
-const GOLD_START_GOLD_PER_WORKER = 1;
-const GOLD_PURSE_SEC = 15;
-const GOLD_WORKER_SEC = 10;
-const GOLD_RESERVE_SEC = 4;
-const GOLD_INPUT_SHARE = 0.65;
-const GOLD_BUFFER_SEC = 1.5;
-const GOLD_COAL_COMFORT = 0.2;
-const GOLD_GOODS_COMFORT = 0.8;
-const GOLD_TOWN_COAL_NEED = 0.02;
-const GOLD_TOWN_GOODS_NEED = 0.03;
-const GOLD_SAT_RATE = 1.8;
-const GOLD_PROFIT_RATE = 1.5;
-const GOLD_DIFFUSE = 15;
-const GOLD_DECAY = 0.08;
-const GOLD_GATE = 0.01;
-const GOLD_NEED_RESPONSE = 2;
-const GOLD_FLOW_RATE = 7;
-const GOLD_GRADIENT_KNEE = 0.006;
-const GOLD_STEERING = 1 / 60 / (0.18 + 1 / 60);
-const GOLD_MINE_LABOR = 0.25;
-const GOLD_FACTORY_LABOR = 0.25;
-const GOLD_FACTORY_YIELD = 1;
-const GOLD_BUY_FLOOR = 0.4;
-const GOLD_HIRE_FLOOR = 0.35;
-const GOLD_HIRE_MAX = 1.5;
-const GOLD_ASK_LEVEL = 1;
-const GOLD_PAYOUT_RATE = 1;
-const GOLD_PAY_COAL = 0;
-const GOLD_PAY_GOODS = 1;
-const GOLD_PAY_WAGE = 2;
-const GOLD_DEGREE = 8;
-const GOLD_DIR = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]
-	.map(([x, y]) => {
-		const inv = x && y ? Math.SQRT1_2 : 1;
-		return { x, y, inv, ux: x * inv, uy: y * inv, weight: x && y ? 1 : 4 };
-	});
-const GOLD_NEIGHBORS = buildGoldNeighbors();
-
-function buildGoldNeighbors() {
-	const size = world.size, n = world.n, terrain = world.terrain, water = TERRAIN.WATER;
-	const result = new Int16Array(n * GOLD_DEGREE).fill(-1);
-	for (let i = 0; i < n; i++) {
-		if (terrain[i] === water) continue;
-		const x = i % size, y = (i / size) | 0;
-		for (let k = 0; k < GOLD_DEGREE; k++) {
-			const nx = x + GOLD_DIR[k].x, ny = y + GOLD_DIR[k].y;
-			if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-			const ni = ny * size + nx;
-			if (terrain[ni] === water) continue;
-			result[i * GOLD_DEGREE + k] = ni;
-		}
-	}
-	return result;
-}
+// Gold is seeded into towns, conserved across bills, wages and taxes, and only player trade
+// crosses the map edge. Firms and towns bid a margin-preserving share of marginal value, bids
+// diffuse and decay over land, and coin payments climb sellers' asks.
+const GOLD_START_GOLD_PER_WORKER = 1, GOLD_PURSE_SEC = 15, GOLD_WORKER_SEC = 10, GOLD_RESERVE_SEC = 4;
+const GOLD_INPUT_SHARE = 0.65, GOLD_COAL_COMFORT = 0.2, GOLD_GOODS_COMFORT = 0.8;
+const GOLD_TOWN_COAL_NEED = 0.02, GOLD_TOWN_GOODS_NEED = 0.03;
+const GOLD_DIFFUSE = 15, GOLD_DECAY = 0.08, GOLD_NEED_RESPONSE = 2;
+const GOLD_FLOW_RATE = 7, GOLD_GRADIENT_KNEE = 0.006, GOLD_STEERING = 1 / 60 / (0.18 + 1 / 60);
+const GOLD_MINE_LABOR = 0.25, GOLD_FACTORY_LABOR = 0.25, GOLD_FACTORY_YIELD = 1;
+const GOLD_BUY_FLOOR = 0.4, GOLD_HIRE_FLOOR = 0.35, GOLD_HIRE_MAX = 1.5;
+const GOLD_ASK_LEVEL = 1, GOLD_PAYOUT_RATE = 1;
+const GOLD_PAY_COAL = 0, GOLD_PAY_GOODS = 1, GOLD_PAY_WAGE = 2, GOLD_DEGREE = 8;
+const GOLD_DX = new Int8Array([1, 0, -1, 0, 1, -1, -1, 1]);
+const GOLD_DY = new Int8Array([0, 1, 0, -1, 1, 1, -1, -1]);
 
 const mapeGold = {
-	actors: null,
-	purse: null,
-	workerPurse: null,
-	coin: null,
-	owed: null,
-	ask: null,
-	nextAsk: null,
-	priceCoal: null,
-	priceGoods: null,
-	priceLabor: null,
-	nextPriceCoal: null,
-	nextPriceGoods: null,
-	nextPriceLabor: null,
-	satCoal: null,
-	satGoods: null,
-	profit: null,
-	earned: null,
-	scale: null,
-	taxMult: null,
-	scratch: null,
-	seeded: 0,
-	mined: 0,
-	settled: 0,
-	wages: 0,
-	taxes: 0,
-	mineRate: 0,
-	wageRate: 0,
-	taxRate: 0
+	actors: null, actorCells: null, actorCount: 0,
+	neighbors: null, landCells: null, landCount: 0,
+	innerCells: null, innerCount: 0, coastCells: null, coastCount: 0, terrainGen: -1, askTick: 0,
+	purse: null, workerPurse: null,
+	coin: null, owed: null, ask: null, nextAsk: null, askMax: null,
+	priceCoal: null, priceGoods: null, priceLabor: null,
+	nextPriceCoal: null, nextPriceGoods: null, nextPriceLabor: null,
+	scale: null, taxMult: null, scratch: null,
+	seeded: 0, mined: 0, settled: 0, wages: 0, taxes: 0,
+	mineRate: 0, wageRate: 0, taxRate: 0
 };
 
+function mapeGoldBuildNeighbors(out, landCells) {
+	const size = world.size, n = world.n, terrain = world.terrain, water = TERRAIN.WATER;
+	const inner = mapeGold.innerCells, coast = mapeGold.coastCells;
+	out.fill(-1);
+	let count = 0, ic = 0, cc = 0;
+	for (let i = 0; i < n; i++) {
+		if (terrain[i] === water) continue;
+		landCells[count++] = i;
+		const x = i % size, y = (i / size) | 0;
+		let all = true;
+		for (let k = 0; k < GOLD_DEGREE; k++) {
+			const nx = x + GOLD_DX[k], ny = y + GOLD_DY[k];
+			if (nx < 0 || ny < 0 || nx >= size || ny >= size) { all = false; continue; }
+			const ni = ny * size + nx;
+			if (terrain[ni] === water) { all = false; continue; }
+			out[i * GOLD_DEGREE + k] = ni;
+		}
+		if (all) inner[ic++] = i;
+		else coast[cc++] = i;
+	}
+	mapeGold.landCount = count;
+	mapeGold.innerCount = ic;
+	mapeGold.coastCount = cc;
+	mapeGold.terrainGen = typeof transport !== 'undefined' ? transport.gen : 0;
+}
+
+function mapeGoldEnsureTerrain() {
+	if (typeof transport !== 'undefined' && mapeGold.terrainGen !== transport.gen) {
+		mapeGoldBuildNeighbors(mapeGold.neighbors, mapeGold.landCells);
+	}
+}
+
 function makeGoldScratch(buyers) {
-	return {
-		buyers,
-		cap: new Float64Array(world.n).fill(Infinity),
-		requests: new Float64Array(world.n * GOLD_DEGREE),
-		room: new Float64Array(world.n),
-		receiving: new Float64Array(world.n),
-		delta: new Float64Array(world.n),
-		headX: new Float64Array(world.n),
-		headY: new Float64Array(world.n),
-		flowX: new Float64Array(world.n),
-		flowY: new Float64Array(world.n),
-		flowRate: new Float64Array(world.n)
-	};
+	return { buyers, delta: new Float64Array(world.n), headX: new Float32Array(world.n), headY: new Float32Array(world.n) };
+}
+
+function clearGoldScratch(scratch) {
+	scratch.delta.fill(0); scratch.headX.fill(0); scratch.headY.fill(0);
 }
 
 function mapeGoldPrepare() {
 	const n = world.n;
 	if (mapeGold.actors && mapeGold.actors.length === n) return;
-	mapeGold.actors = new Uint8Array(n);
-	mapeGold.purse = new Float64Array(n);
-	mapeGold.workerPurse = new Float64Array(n);
+	mapeGold.actors = new Uint8Array(n); mapeGold.actorCells = new Int32Array(n);
+	mapeGold.neighbors = new Int16Array(n * GOLD_DEGREE);
+	mapeGold.landCells = new Int32Array(n); mapeGold.innerCells = new Int32Array(n); mapeGold.coastCells = new Int32Array(n);
+	mapeGoldBuildNeighbors(mapeGold.neighbors, mapeGold.landCells);
+	mapeGold.purse = new Float64Array(n); mapeGold.workerPurse = new Float64Array(n);
 	mapeGold.coin = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
 	mapeGold.owed = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-	mapeGold.ask = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-	mapeGold.nextAsk = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-	mapeGold.priceCoal = new Float64Array(n);
-	mapeGold.priceGoods = new Float64Array(n);
-	mapeGold.priceLabor = new Float64Array(n);
-	mapeGold.nextPriceCoal = new Float64Array(n);
-	mapeGold.nextPriceGoods = new Float64Array(n);
-	mapeGold.nextPriceLabor = new Float64Array(n);
-	mapeGold.satCoal = new Float64Array(n);
-	mapeGold.satGoods = new Float64Array(n);
-	mapeGold.profit = new Float64Array(n);
-	mapeGold.earned = new Float64Array(n);
-	mapeGold.scale = new Float64Array(n);
-	mapeGold.taxMult = new Float64Array(n);
-	mapeGold.scratch = [
-		makeGoldScratch(1 << 1),   // coal coin → mines
-		makeGoldScratch(1 << 2),   // goods coin → factories
-		makeGoldScratch(1 << 3)    // wage coin → towns
-	];
+	mapeGold.ask = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+	mapeGold.nextAsk = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+	mapeGold.askMax = new Float32Array(3);
+	mapeGold.priceCoal = new Float32Array(n); mapeGold.nextPriceCoal = new Float32Array(n);
+	mapeGold.priceGoods = new Float32Array(n); mapeGold.nextPriceGoods = new Float32Array(n);
+	mapeGold.priceLabor = new Float32Array(n); mapeGold.nextPriceLabor = new Float32Array(n);
+	mapeGold.scale = new Float32Array(n); mapeGold.taxMult = new Float32Array(n);
+	mapeGold.scratch = [makeGoldScratch(1 << 1), makeGoldScratch(1 << 2), makeGoldScratch(1 << 3)];
 }
 
 function mapeGoldReset() {
-	const n = world.n;
-	mapeGold.actors.fill(0);
-	mapeGold.purse.fill(0);
-	mapeGold.workerPurse.fill(0);
+	mapeGoldBuildNeighbors(mapeGold.neighbors, mapeGold.landCells);
+	mapeGold.actors.fill(0); mapeGold.actorCount = 0;
+	mapeGold.purse.fill(0); mapeGold.workerPurse.fill(0);
 	for (let s = 0; s < 3; s++) {
-		mapeGold.coin[s].fill(0);
-		mapeGold.owed[s].fill(0);
-		mapeGold.ask[s].fill(0);
+		mapeGold.coin[s].fill(0); mapeGold.owed[s].fill(0); mapeGold.ask[s].fill(0);
 		clearGoldScratch(mapeGold.scratch[s]);
 	}
-	mapeGold.priceCoal.fill(0);
-	mapeGold.priceGoods.fill(0);
-	mapeGold.priceLabor.fill(0);
-	mapeGold.nextPriceCoal.fill(0);
-	mapeGold.nextPriceGoods.fill(0);
-	mapeGold.nextPriceLabor.fill(0);
-	mapeGold.satCoal.fill(0);
-	mapeGold.satGoods.fill(0);
-	mapeGold.profit.fill(0);
-	mapeGold.earned.fill(0);
-	mapeGold.scale.fill(0);
-	mapeGold.taxMult.fill(0);
+	mapeGold.askMax.fill(0); mapeGold.askTick = 0;
+	mapeGold.priceCoal.fill(0); mapeGold.priceGoods.fill(0); mapeGold.priceLabor.fill(0);
+	mapeGold.nextPriceCoal.fill(0); mapeGold.nextPriceGoods.fill(0); mapeGold.nextPriceLabor.fill(0);
+	mapeGold.scale.fill(0); mapeGold.taxMult.fill(0);
 	mapeGold.seeded = mapeGold.mined = mapeGold.settled = mapeGold.wages = mapeGold.taxes = 0;
 	mapeGold.mineRate = mapeGold.wageRate = mapeGold.taxRate = 0;
-}
-
-function clearGoldScratch(scratch) {
-	scratch.cap.fill(Infinity);
-	scratch.headX.fill(0);
-	scratch.headY.fill(0);
-	scratch.flowX.fill(0);
-	scratch.flowY.fill(0);
-	scratch.flowRate.fill(0);
 }
 
 // Split scenario gold by budget horizons, never by a target price.
@@ -186,40 +119,47 @@ function mapeGoldSeed(i, pop, perWorker = GOLD_START_GOLD_PER_WORKER) {
 function mapeGoldFinishSetup(perWorker = GOLD_START_GOLD_PER_WORKER) {
 	mapeGoldReset();
 	const n = world.n;
+	let count = 0;
 	for (let i = 0; i < n; i++) {
 		if (mapeIsSettlement(i)) {
 			mapeGold.actors[i] = 3;
+			mapeGold.actorCells[count++] = i;
 			mapeGold.scale[i] = 1;
 			mapeGold.taxMult[i] = 1;
 			mapeGoldSeed(i, mape.pop[i] > 0 ? mape.pop[i] : 1, perWorker);
 		}
 	}
+	mapeGold.actorCount = count;
 	mape.money.set(mapeGold.purse);
 	for (let i = 0; i < n; i++) mape.money[i] += mapeGold.workerPurse[i];
 	mapeMoney.initial = mapeGold.seeded;
-	mapeMoney.minted = 0;
-	mapeMoney.worn = 0;
-	mapeMoney.mintRate = 0;
+	mapeMoney.minted = mapeMoney.worn = mapeMoney.mintRate = 0;
 }
 
-// Per-cell actor map from the game's settlements and industry sites, refreshed each tick.
+// Per-cell actor map and compact actor index list from the game's settlements and industry sites.
 function mapeGoldSyncActors() {
-	const actors = mapeGold.actors;
-	actors.fill(0);
+	const actors = mapeGold.actors, list = mapeGold.actorCells, prevCount = mapeGold.actorCount;
+	for (let k = 0; k < prevCount; k++) actors[list[k]] = 0;
+	let count = 0;
 	const size = world.size;
 	for (let k = 0; k < mape.settleCount; k++) {
 		const i = mape.settleCells[k];
+		if (!actors[i]) list[count++] = i;
 		actors[i] = 3;
 	}
 	for (let m = 0; m < mape.mineCount; m++) {
 		if (!mapeMineActive(m)) continue;
-		actors[mape.mineY[m] * size + mape.mineX[m]] = 1;
+		const i = mape.mineY[m] * size + mape.mineX[m];
+		if (!actors[i]) list[count++] = i;
+		actors[i] = 1;
 	}
 	for (let f = 0; f < mape.factoryCount; f++) {
-		const st = mape.factoryState[f];
-		if (st === MAPE_FACTORY_STATE.GONE) continue;
-		actors[mape.factoryY[f] * size + mape.factoryX[f]] = 2;
+		if (mape.factoryState[f] === MAPE_FACTORY_STATE.GONE) continue;
+		const i = mape.factoryY[f] * size + mape.factoryX[f];
+		if (!actors[i]) list[count++] = i;
+		actors[i] = 2;
 	}
+	mapeGold.actorCount = count;
 }
 
 function optimalBid(value, stock, target, cool, suppress) {
@@ -228,9 +168,55 @@ function optimalBid(value, stock, target, cool, suppress) {
 	return GOLD_INPUT_SHARE * value * need / cool;
 }
 
+function mapeGoldUnitScale() {
+	if (typeof mapeMoneyUnitScale === 'function') return mapeMoneyUnitScale();
+	let pop = mape.totalPop || 0;
+	if (pop <= 0) for (let i = 0; i < world.n; i++) pop += mape.pop[i];
+	const gold = mapeGold.seeded + mapeGold.mined;
+	return gold > 0 ? gold / Math.max(1, pop) : 1;
+}
+
+function mapeGoldEps() {
+	const supply = mapeMoney.initial !== undefined ? mapeMoney.initial + (mapeMoney.minted || 0) : mapeGold.seeded + mapeGold.mined;
+	const notes = mape.moneyEngine === 'particle' && typeof mapeKernelActiveNotes === 'function' ? mapeKernelActiveNotes() : 0;
+	return Math.max(1e-30, Math.max(supply, notes) * 1e-12);
+}
+
+function mapeGoldOwed(i) {
+	return mapeGold.owed[GOLD_PAY_COAL][i] + mapeGold.owed[GOLD_PAY_GOODS][i] + mapeGold.owed[GOLD_PAY_WAGE][i];
+}
+
+function mapeGoldTownSpend(i) {
+	const notes = mape.moneyEngine === 'particle' ? mapeKernelTownPurseNotes(i) + mapeKernelTownWalletNotes(i) : 0;
+	return Math.max(0, mapeGold.purse[i] + notes - mapeGoldOwed(i));
+}
+
+// Unit-relative town tax base: reads resident gold and accepted notes, and during an active credit
+// bootstrap emits a cooled discovery frame until the first notes arrive at the settlement.
 function mapeGoldTownTax(i) {
 	const mult = mapeGold.taxMult[i] || 1;
-	return (mapeGold.workerPurse[i] / GOLD_WORKER_SEC) * mult / Math.max(1, mape.pop[i]);
+	const pop = Math.max(1, mape.pop[i]);
+	const notes = mape.moneyEngine === 'particle' ? mapeKernelTownWalletNotes(i) : 0;
+	let wallet = mapeGold.workerPurse[i] + notes;
+	if (wallet <= 0 && mape.moneyEngine === 'particle' && mapeKernelCreditDiscovery(i)) {
+		if (mapeGold.purse[i] + mapeKernelTownPurseNotes(i) <= 0) wallet = pop * 0.2 * mapeGoldUnitScale();
+	}
+	const walletFlow = (wallet / GOLD_WORKER_SEC) / pop;
+	const purseFlow = mapeGoldTownSpend(i) / (GOLD_INPUT_SHARE * GOLD_PURSE_SEC * pop);
+	return Math.max(walletFlow, purseFlow) * mult;
+}
+
+function mapeGoldCreditCool(i, budget) {
+	const owed = mapeGoldOwed(i);
+	if (owed <= 0) return 1;
+	return budget > 0 ? 1 + owed / budget : Infinity;
+}
+
+function mapeGoldTownCool(i, budget) {
+	const spend = mapeGoldTownSpend(i);
+	if (spend <= 0) return mape.moneyEngine === 'particle' && mapeKernelCreditDiscovery(i) ? 6 : Infinity;
+	if (budget <= 0) return 1;
+	return (spend >= budget ? 1 : budget / spend) * mapeGoldCreditCool(i, budget);
 }
 
 function mapeGoldTownGoodsBid(i) {
@@ -265,131 +251,143 @@ function mapeGoldMineLaborBid(i) {
 	return optimalBid(out / GOLD_MINE_LABOR, 0, 1, cool, false);
 }
 
-function mapeGoldCreditCool(i, budget) {
-	return 1 + mapeGoldOwed(i) / (budget + 1e-9);
+function goldDiffuseSlice(field, next) {
+	const kDiff = (1 / 60) * (GOLD_DIFFUSE / 6), kKeep = 1 - (1 / 60) * GOLD_DECAY;
+	const size = world.size, s1 = size + 1, s2 = size - 1;
+	const inner = mapeGold.innerCells, ic = mapeGold.innerCount;
+	const coast = mapeGold.coastCells, cc = mapeGold.coastCount, neighbors = mapeGold.neighbors;
+	for (let idx = 0; idx < ic; idx++) {
+		const i = inner[idx], h = field[i];
+		const lap = 4 * (field[i + 1] + field[i - 1] + field[i + size] + field[i - size]) +
+			field[i + s1] + field[i - s1] + field[i + s2] + field[i - s2] - 20 * h;
+		const raw = h * kKeep + kDiff * lap;
+		next[i] = raw > 0 ? raw : 0;
+	}
+	for (let idx = 0; idx < cc; idx++) {
+		const i = coast[idx], h = field[i], b = i << 3;
+		const n0 = neighbors[b], n1 = neighbors[b + 1], n2 = neighbors[b + 2], n3 = neighbors[b + 3];
+		const n4 = neighbors[b + 4], n5 = neighbors[b + 5], n6 = neighbors[b + 6], n7 = neighbors[b + 7];
+		let lap = 0;
+		if (n0 >= 0) lap += 4 * (field[n0] - h);
+		if (n1 >= 0) lap += 4 * (field[n1] - h);
+		if (n2 >= 0) lap += 4 * (field[n2] - h);
+		if (n3 >= 0) lap += 4 * (field[n3] - h);
+		if (n4 >= 0) lap += field[n4] - h;
+		if (n5 >= 0) lap += field[n5] - h;
+		if (n6 >= 0) lap += field[n6] - h;
+		if (n7 >= 0) lap += field[n7] - h;
+		const raw = h * kKeep + kDiff * lap;
+		next[i] = raw > 0 ? raw : 0;
+	}
 }
 
-function mapeGoldTownCool(i, budget) {
-	const spend = Math.max(0, mapeGold.purse[i] - mapeGoldOwed(i));
-	if (spend <= 0) return Infinity;
-	return (spend >= budget ? 1 : budget / spend) * mapeGoldCreditCool(i, budget);
+function goldRelaxBid(field, next, i, bid) {
+	const here = field[i], ambient = next[i];
+	const relaxed = here + (1 / 60) * GOLD_NEED_RESPONSE * (bid - here);
+	const v = ambient > here && ambient > relaxed ? ambient : relaxed;
+	next[i] = v;
+	return v;
 }
 
-function mapeGoldOwed(i) {
-	return mapeGold.owed[GOLD_PAY_COAL][i] + mapeGold.owed[GOLD_PAY_GOODS][i] + mapeGold.owed[GOLD_PAY_WAGE][i];
+function mapeGoldUpdateFields(withAsks) {
+	mapeGoldEnsureTerrain();
+	const actors = mapeGold.actors, actorList = mapeGold.actorCells, actorCount = mapeGold.actorCount, pop = mape.pop;
+	const pc = mapeGold.priceCoal, pg = mapeGold.priceGoods, pl = mapeGold.priceLabor;
+	const npc = mapeGold.nextPriceCoal, npg = mapeGold.nextPriceGoods, npl = mapeGold.nextPriceLabor;
+	goldDiffuseSlice(pc, npc);
+	goldDiffuseSlice(pg, npg);
+	goldDiffuseSlice(pl, npl);
+	let has1 = false, has2 = false, has3 = false;
+	for (let k = 0; k < actorCount; k++) {
+		const i = actorList[k], a = actors[i];
+		if (a === 3) {
+			has3 = true;
+			goldRelaxBid(pc, npc, i, mapeGoldTownCoalBid(i));
+			goldRelaxBid(pg, npg, i, mapeGoldTownGoodsBid(i));
+		} else if (a === 2) {
+			has2 = true;
+			goldRelaxBid(pc, npc, i, mapeGoldFactoryCoalBid(i));
+			goldRelaxBid(pl, npl, i, mapeGoldFactoryLaborBid(i));
+		} else if (a === 1) {
+			has1 = true;
+			goldRelaxBid(pl, npl, i, mapeGoldMineLaborBid(i));
+		}
+	}
+	mapeGold.priceCoal = npc; mapeGold.nextPriceCoal = pc;
+	mapeGold.priceGoods = npg; mapeGold.nextPriceGoods = pg;
+	mapeGold.priceLabor = npl; mapeGold.nextPriceLabor = pl;
+	if (!withAsks) return;
+	mapeGold.askTick ^= 1;
+	if (!mapeGold.askTick && mapeGold.askMax[2] > 0) return;
+	for (let s = 0; s < 3; s++) {
+		const has = s === 0 ? has1 : s === 1 ? has2 : has3;
+		if (!has && mapeGold.askMax[s] <= 0) continue;
+		const receiver = s === 0 ? 1 : s === 1 ? 2 : 3;
+		const ask = mapeGold.ask[s], next = mapeGold.nextAsk[s];
+		goldDiffuseSlice(ask, next);
+		let peak = mapeGold.askMax[s] * 0.98;
+		if (has) {
+			for (let k = 0; k < actorCount; k++) {
+				const i = actorList[k];
+				if (actors[i] !== receiver) continue;
+				const v = goldRelaxBid(ask, next, i, receiver === 3 ? GOLD_ASK_LEVEL * (pop[i] / 10) : GOLD_ASK_LEVEL);
+				if (v > peak) peak = v;
+			}
+		}
+		mapeGold.askMax[s] = peak > 1e-12 ? peak : 0;
+		mapeGold.ask[s] = next; mapeGold.nextAsk[s] = ask;
+	}
 }
 
 function mapeGoldUpdatePrices() {
-	const n = world.n;
-	const actors = mapeGold.actors;
-	const decay = GOLD_DECAY;
-	for (let i = 0; i < n; i++) {
-		const a = actors[i];
-		let bCoal = -1, bGoods = -1, bLabor = -1;
-		if (a === 3) {
-			bCoal = mapeGoldTownCoalBid(i);
-			bGoods = mapeGoldTownGoodsBid(i);
-		} else if (a === 2) {
-			bCoal = mapeGoldFactoryCoalBid(i);
-			bLabor = mapeGoldFactoryLaborBid(i);
-		} else if (a === 1) {
-			bLabor = mapeGoldMineLaborBid(i);
-		}
-		mapeGold.nextPriceCoal[i] = goldStepBid(mapeGold.priceCoal, i, mapeGold.priceCoal[i], bCoal, decay);
-		mapeGold.nextPriceGoods[i] = goldStepBid(mapeGold.priceGoods, i, mapeGold.priceGoods[i], bGoods, decay);
-		mapeGold.nextPriceLabor[i] = goldStepBid(mapeGold.priceLabor, i, mapeGold.priceLabor[i], bLabor, decay);
-	}
-	const tmp = mapeGold.priceCoal; mapeGold.priceCoal = mapeGold.nextPriceCoal; mapeGold.nextPriceCoal = tmp;
-	const tg = mapeGold.priceGoods; mapeGold.priceGoods = mapeGold.nextPriceGoods; mapeGold.nextPriceGoods = tg;
-	const tl = mapeGold.priceLabor; mapeGold.priceLabor = mapeGold.nextPriceLabor; mapeGold.nextPriceLabor = tl;
+	mapeGoldUpdateFields(false);
 }
 
-function goldDiffuse(field, i, here, decay) {
-	let laplacian = 0;
-	const base = i * GOLD_DEGREE;
-	for (let k = 0; k < GOLD_DEGREE; k++) {
-		const to = GOLD_NEIGHBORS[base + k];
-		if (to >= 0) laplacian += GOLD_DIR[k].weight * (field[to] - here);
-	}
-	const value = here + (1 / 60) * (GOLD_DIFFUSE / 6 * laplacian - decay * here);
-	return value < 0 ? 0 : value;
-}
-
-function goldStepBid(field, i, here, bid, decay) {
-	const ambient = goldDiffuse(field, i, here, decay);
-	if (bid < 0) return ambient;
-	const relaxed = here + (1 / 60) * GOLD_NEED_RESPONSE * (bid - here);
-	return ambient > here && ambient > relaxed ? ambient : relaxed;
-}
-
-// Bills come from the game's own consumption and staffing: towns pay for the coal and goods they
-// ate, factories pay for their coal input, and every firm pays its crew. Gold then moves to the
-// sellers and workers through the coin streams.
 function mapeGoldBill(dt) {
-	const n = world.n;
 	const size = world.size;
-	const price = mapeMoney.price;
-	for (let i = 0; i < n; i++) {
-		if (mapeGold.actors[i] === 3) {
-			const pc = mapeGold.priceCoal[i], pg = mapeGold.priceGoods[i];
-			const coal = mape.usedCoal[i] * pc;
-			const goods = mape.usedGoods[i] * pg;
-			if (coal > 0) mapeGold.owed[GOLD_PAY_COAL][i] += coal;
-			if (goods > 0) mapeGold.owed[GOLD_PAY_GOODS][i] += goods;
-		}
+	const settleCount = mape.settleCount, settleCells = mape.settleCells;
+	for (let k = 0; k < settleCount; k++) {
+		const i = settleCells[k];
+		const coal = mape.usedCoal[i] * mapeGold.priceCoal[i];
+		const goods = mape.usedGoods[i] * mapeGold.priceGoods[i];
+		if (coal > 0) mapeGold.owed[GOLD_PAY_COAL][i] += coal;
+		if (goods > 0) mapeGold.owed[GOLD_PAY_GOODS][i] += goods;
 	}
 	for (let f = 0; f < mape.factoryCount; f++) {
-		const st = mape.factoryState[f];
-		if (st === MAPE_FACTORY_STATE.GONE) continue;
+		if (mape.factoryState[f] === MAPE_FACTORY_STATE.GONE) continue;
 		const i = mape.factoryY[f] * size + mape.factoryX[f];
 		const coal = mape.factoryCoal[f] * dt * mapeGold.priceCoal[i];
 		if (coal > 0) mapeGold.owed[GOLD_PAY_COAL][i] += coal;
-		const present = mapeWorkPresent(i);
-		const wage = present * mapeGold.priceLabor[i] * dt;
+		const wage = mapeWorkPresent(i) * mapeGold.priceLabor[i] * dt;
 		if (wage > 0) mapeGold.owed[GOLD_PAY_WAGE][i] += wage;
 	}
 	for (let m = 0; m < mape.mineCount; m++) {
 		if (!mapeMineActive(m)) continue;
 		const i = mape.mineY[m] * size + mape.mineX[m];
-		const present = mapeWorkPresent(i);
-		const wage = present * mapeGold.priceLabor[i] * dt;
+		const wage = mapeWorkPresent(i) * mapeGold.priceLabor[i] * dt;
 		if (wage > 0) mapeGold.owed[GOLD_PAY_WAGE][i] += wage;
 	}
 }
 
-function mapeGoldSettle() {
-	const n = world.n;
-	const actors = mapeGold.actors;
-	const inbound = [GOLD_PAY_COAL, GOLD_PAY_GOODS, GOLD_PAY_WAGE];
-	for (let i = 0; i < n; i++) {
-		const a = actors[i];
-		if (!a) continue;
-		const recv = a === 3 ? GOLD_PAY_WAGE : a === 2 ? GOLD_PAY_GOODS : GOLD_PAY_COAL;
-		if (mapeGold.coin[recv][i] > 0) {
-			if (a === 3) mapeGold.workerPurse[i] += mapeGold.coin[recv][i];
-			else mapeGold.purse[i] += mapeGold.coin[recv][i];
-			mapeGold.coin[recv][i] = 0;
-		}
-		const owed = mapeGoldOwed(i);
-		if (owed > 0 && mapeGold.purse[i] > 0) {
-			const share = Math.min(1, mapeGold.purse[i] / owed);
-			for (let s = 0; s < 3; s++) {
-				const pay = mapeGold.owed[s][i] * share;
-				mapeGold.purse[i] -= pay;
-				mapeGold.owed[s][i] -= pay;
-				mapeGold.coin[s][i] += pay;
-				mapeGold.settled += pay;
-				if (s === GOLD_PAY_WAGE) mapeGold.wages += pay;
-			}
-			if (mapeGold.purse[i] < 1e-14) mapeGold.purse[i] = 0;
-		}
-		if (a !== 3) mapeGoldPaySurplus(i, a);
-	}
+// Supplied settlements recycle resident wages into municipal treasuries proportional to comfort;
+// cooling above 2.5x reserve keeps flush vaults from draining resident wallets.
+function mapeGoldCollectTax(i, dt) {
+	if (!mape.satCoal || !mape.satGoods) return;
+	const comfort = Math.min(1, GOLD_COAL_COMFORT * mape.satCoal[i] + GOLD_GOODS_COMFORT * mape.satGoods[i]);
+	if (comfort <= 0) return;
+	const mult = mapeGold.taxMult[i] || 1;
+	const reserve = GOLD_INPUT_SHARE * (mapeGold.workerPurse[i] / GOLD_WORKER_SEC) * mult * GOLD_PURSE_SEC;
+	const cool = reserve > 0 && mapeGold.purse[i] > 2.5 * reserve ? 1 / (1 + 0.55 * (mapeGold.purse[i] / reserve - 2.5)) : 1;
+	const share = Math.min(0.5, (1 - Math.exp(-dt / GOLD_WORKER_SEC)) * mult * cool) * comfort;
+	const tax = mapeGold.workerPurse[i] * share;
+	mapeGold.workerPurse[i] -= tax;
+	mapeGold.purse[i] += tax;
+	mapeGold.taxes += tax;
+	if (mape.moneyEngine === 'particle') mapeKernelCollectNoteTax(i, share);
 }
 
 function mapeGoldPaySurplus(i, actor) {
-	const scale = mapeGold.scale[i] || 1;
-	const unitRate = (actor === 2 ? 0.34 : 0.34) * scale;
+	const unitRate = 0.34 * (mapeGold.scale[i] || 1);
 	const costRate = actor === 2
 		? (mapeGold.priceCoal[i] / GOLD_FACTORY_YIELD + mapeGold.priceLabor[i] * GOLD_FACTORY_LABOR) * unitRate
 		: mapeGold.priceLabor[i] * unitRate * GOLD_MINE_LABOR;
@@ -400,113 +398,110 @@ function mapeGoldPaySurplus(i, actor) {
 	mapeGold.wages += payout;
 }
 
-function mapeGoldUpdateAsks() {
-	const n = world.n;
-	const actors = mapeGold.actors;
-	const pop = mape.pop;
-	const decay = GOLD_DECAY;
-	for (let s = 0; s < 3; s++) {
-		const receiver = s === GOLD_PAY_COAL ? 1 : s === GOLD_PAY_GOODS ? 2 : 3;
-		const ask = mapeGold.ask[s], next = mapeGold.nextAsk[s];
-		for (let i = 0; i < n; i++) {
-			const level = actors[i] === receiver ? (receiver === 3 ? GOLD_ASK_LEVEL * (pop[i] / 10) : GOLD_ASK_LEVEL) : -1;
-			next[i] = goldStepBid(ask, i, ask[i], level, decay);
+function mapeGoldSettle(dt) {
+	const actors = mapeGold.actors, list = mapeGold.actorCells, count = mapeGold.actorCount;
+	for (let k = 0; k < count; k++) {
+		const i = list[k];
+		const a = actors[i];
+		if (!a) continue;
+		const recv = a === 3 ? GOLD_PAY_WAGE : a === 2 ? GOLD_PAY_GOODS : GOLD_PAY_COAL;
+		if (mapeGold.coin[recv][i] > 0) {
+			if (a === 3) mapeGold.workerPurse[i] += mapeGold.coin[recv][i];
+			else mapeGold.purse[i] += mapeGold.coin[recv][i];
+			mapeGold.coin[recv][i] = 0;
 		}
-		const t = ask; mapeGold.ask[s] = next; mapeGold.nextAsk[s] = t;
+		if (a === 3) mapeGoldCollectTax(i, dt);
+		const owed = mapeGoldOwed(i);
+		if (owed > 0 && mapeGold.purse[i] > 0) {
+			const full = mapeGold.purse[i] >= owed;
+			const share = full ? 1 : mapeGold.purse[i] / owed;
+			for (let s = 0; s < 3; s++) {
+				const pay = full ? mapeGold.owed[s][i] : Math.min(mapeGold.purse[i], mapeGold.owed[s][i] * share);
+				mapeGold.purse[i] = Math.max(0, mapeGold.purse[i] - pay);
+				mapeGold.owed[s][i] = Math.max(0, mapeGold.owed[s][i] - pay);
+				mapeGold.coin[s][i] += pay;
+				mapeGold.settled += pay;
+				if (s === GOLD_PAY_WAGE) mapeGold.wages += pay;
+			}
+		}
+		if (a !== 3) mapeGoldPaySurplus(i, a);
 	}
 }
 
-function mapeGoldTransport(scratch, stock, price) {
-	const n = world.n;
-	const { requests, room, receiving, delta, buyers, cap } = scratch;
-	requests.fill(0);
-	receiving.fill(0);
-	delta.fill(0);
-	scratch.flowX.fill(0);
-	scratch.flowY.fill(0);
-	scratch.flowRate.fill(0);
-	for (let i = 0; i < n; i++) room[i] = Math.max(0, cap[i] - stock[i]);
-	for (let i = 0; i < n; i++) {
-		if (stock[i] > 1e-12 && !(buyers & (1 << mapeGold.actors[i]))) goldPlanOutflow(scratch, stock, price, i);
+function mapeGoldTransport(scratch, stock, price, rateScale = 1) {
+	const eps = mapeGoldEps(), dust = mapeGoldUnitScale() * 2e-3, invD = Math.SQRT1_2;
+	const flowStep = GOLD_FLOW_RATE * (1 / 60) * rateScale;
+	const land = mapeGold.landCells, landCount = mapeGold.landCount;
+	const neighbors = mapeGold.neighbors, actors = mapeGold.actors;
+	const { delta, buyers, headX, headY } = scratch;
+	let moved = false;
+	for (let idx = 0; idx < landCount; idx++) {
+		const i = land[idx], s = stock[i];
+		if (s <= eps || (buyers & (1 << actors[i]))) continue;
+		const b = i << 3, here = price[i];
+		const n0 = neighbors[b], n1 = neighbors[b + 1], n2 = neighbors[b + 2], n3 = neighbors[b + 3];
+		const n4 = neighbors[b + 4], n5 = neighbors[b + 5], n6 = neighbors[b + 6], n7 = neighbors[b + 7];
+		if (s <= dust) {
+			let best = -1, bs = 0;
+			if (n0 >= 0 && price[n0] - here > bs) { bs = price[n0] - here; best = n0; }
+			if (n1 >= 0 && price[n1] - here > bs) { bs = price[n1] - here; best = n1; }
+			if (n2 >= 0 && price[n2] - here > bs) { bs = price[n2] - here; best = n2; }
+			if (n3 >= 0 && price[n3] - here > bs) { bs = price[n3] - here; best = n3; }
+			if (n4 >= 0 && (price[n4] - here) * invD > bs) { bs = (price[n4] - here) * invD; best = n4; }
+			if (n5 >= 0 && (price[n5] - here) * invD > bs) { bs = (price[n5] - here) * invD; best = n5; }
+			if (n6 >= 0 && (price[n6] - here) * invD > bs) { bs = (price[n6] - here) * invD; best = n6; }
+			if (n7 >= 0 && (price[n7] - here) * invD > bs) best = n7;
+			if (best >= 0) { delta[best] += s; delta[i] -= s; moved = true; }
+			continue;
+		}
+		const r0 = n0 >= 0 && price[n0] > here ? price[n0] - here : 0;
+		const r1 = n1 >= 0 && price[n1] > here ? price[n1] - here : 0;
+		const r2 = n2 >= 0 && price[n2] > here ? price[n2] - here : 0;
+		const r3 = n3 >= 0 && price[n3] > here ? price[n3] - here : 0;
+		const r4 = n4 >= 0 && price[n4] > here ? (price[n4] - here) * invD : 0;
+		const r5 = n5 >= 0 && price[n5] > here ? (price[n5] - here) * invD : 0;
+		const r6 = n6 >= 0 && price[n6] > here ? (price[n6] - here) * invD : 0;
+		const r7 = n7 >= 0 && price[n7] > here ? (price[n7] - here) * invD : 0;
+		const steepest = Math.max(r0, r1, r2, r3, r4, r5, r6, r7);
+		const gx = r0 - r2 + (r4 - r5 - r6 + r7) * invD;
+		const gy = r1 - r3 + (r4 + r5 - r6 - r7) * invD;
+		const hxi = headX[i] + GOLD_STEERING * (gx - headX[i]);
+		const hyi = headY[i] + GOLD_STEERING * (gy - headY[i]);
+		headX[i] = hxi; headY[i] = hyi;
+		if (steepest <= 0) continue;
+		const invLen = 1 / (Math.sqrt(hxi * hxi + hyi * hyi) || 1);
+		const hx = hxi * invLen, hy = hyi * invLen, hxd = hx * invD, hyd = hy * invD;
+		const d4 = hxd + hyd, d5 = -hxd + hyd, d6 = -hxd - hyd, d7 = hxd - hyd;
+		const w0 = r0 ? r0 * (0.25 + 0.75 * (hx > 0 ? hx : 0)) : 0;
+		const w1 = r1 ? r1 * (0.25 + 0.75 * (hy > 0 ? hy : 0)) : 0;
+		const w2 = r2 ? r2 * (0.25 + 0.75 * (-hx > 0 ? -hx : 0)) : 0;
+		const w3 = r3 ? r3 * (0.25 + 0.75 * (-hy > 0 ? -hy : 0)) : 0;
+		const w4 = r4 ? r4 * (0.25 + 0.75 * (d4 > 0 ? d4 : 0)) : 0;
+		const w5 = r5 ? r5 * (0.25 + 0.75 * (d5 > 0 ? d5 : 0)) : 0;
+		const w6 = r6 ? r6 * (0.25 + 0.75 * (d6 > 0 ? d6 : 0)) : 0;
+		const w7 = r7 ? r7 * (0.25 + 0.75 * (d7 > 0 ? d7 : 0)) : 0;
+		const sum = w0 + w1 + w2 + w3 + w4 + w5 + w6 + w7;
+		const scale = (s * flowStep * steepest / (steepest + GOLD_GRADIENT_KNEE)) / sum;
+		let out = 0;
+		if (w0) { const a = w0 * scale; delta[n0] += a; out += a; }
+		if (w1) { const a = w1 * scale; delta[n1] += a; out += a; }
+		if (w2) { const a = w2 * scale; delta[n2] += a; out += a; }
+		if (w3) { const a = w3 * scale; delta[n3] += a; out += a; }
+		if (w4) { const a = w4 * scale; delta[n4] += a; out += a; }
+		if (w5) { const a = w5 * scale; delta[n5] += a; out += a; }
+		if (w6) { const a = w6 * scale; delta[n6] += a; out += a; }
+		if (w7) { const a = w7 * scale; delta[n7] += a; out += a; }
+		delta[i] -= out;
+		moved = true;
 	}
-	for (let i = 0; i < n; i++) if (receiving[i] > 0) receiving[i] = Math.min(1, room[i] / receiving[i]);
-	for (let i = 0; i < n; i++) {
-		if (stock[i] > 1e-12 && !(buyers & (1 << mapeGold.actors[i]))) goldAccept(scratch, stock, i);
+	if (!moved) return;
+	for (let idx = 0; idx < landCount; idx++) {
+		const i = land[idx], d = delta[i];
+		if (d !== 0) {
+			stock[i] = Math.max(0, stock[i] + d);
+			delta[i] = 0;
+		}
 	}
-	for (let i = 0; i < n; i++) stock[i] = Math.max(0, stock[i] + delta[i]);
-}
-
-function goldPlanOutflow(scratch, stock, price, i) {
-	const { requests, room } = scratch;
-	const base = i * GOLD_DEGREE;
-	const here = price[i];
-	let gx = 0, gy = 0, steepest = 0;
-	for (let k = 0; k < GOLD_DEGREE; k++) {
-		const to = GOLD_NEIGHBORS[base + k];
-		if (to < 0 || price[to] <= here || room[to] <= 0) continue;
-		const dir = GOLD_DIR[k];
-		const slope = (price[to] - here) * dir.inv;
-		requests[base + k] = slope;
-		steepest = Math.max(steepest, slope);
-		gx += dir.ux * slope;
-		gy += dir.uy * slope;
-	}
-	scratch.headX[i] += GOLD_STEERING * (gx - scratch.headX[i]);
-	scratch.headY[i] += GOLD_STEERING * (gy - scratch.headY[i]);
-	if (steepest > 0) goldRoute(scratch, stock, i, steepest);
-}
-
-function goldRoute(scratch, stock, i, steepest) {
-	const { requests, receiving, flowRate } = scratch;
-	const base = i * GOLD_DEGREE;
-	const length = Math.hypot(scratch.headX[i], scratch.headY[i]) || 1;
-	const gx = scratch.headX[i] / length, gy = scratch.headY[i] / length;
-	let sum = 0;
-	for (let k = 0; k < GOLD_DEGREE; k++) {
-		const edge = base + k;
-		if (!requests[edge]) continue;
-		const dir = GOLD_DIR[k];
-		requests[edge] *= 0.25 + 0.75 * Math.max(0, gx * dir.ux + gy * dir.uy);
-		sum += requests[edge];
-	}
-	const outflow = stock[i] * GOLD_FLOW_RATE * (1 / 60) * steepest / (steepest + GOLD_GRADIENT_KNEE);
-	for (let k = 0; k < GOLD_DEGREE; k++) {
-		const edge = base + k;
-		if (!requests[edge]) continue;
-		requests[edge] *= outflow / sum;
-		receiving[GOLD_NEIGHBORS[edge]] += requests[edge];
-	}
-}
-
-function goldAccept(scratch, stock, i) {
-	const { requests, receiving, delta } = scratch;
-	const base = i * GOLD_DEGREE;
-	let amountOut = 0, vx = 0, vy = 0;
-	for (let k = 0; k < GOLD_DEGREE; k++) {
-		const edge = base + k;
-		if (!requests[edge]) continue;
-		const to = GOLD_NEIGHBORS[edge];
-		const amount = requests[edge] * receiving[to];
-		delta[to] += amount;
-		amountOut += amount;
-		vx += GOLD_DIR[k].ux * amount;
-		vy += GOLD_DIR[k].uy * amount;
-	}
-	delta[i] -= amountOut;
-	scratch.flowRate[i] = amountOut / (1 / 60);
-	scratch.flowX[i] = vx / (1 / 60);
-	scratch.flowY[i] = vy / (1 / 60);
-}
-
-function mapeGoldStep(dt) {
-	if (dt <= 0) return;
-	mapeGoldSyncActors();
-	mapeGoldUpdatePrices();
-	mapeGoldBill(dt);
-	mapeGoldUpdateAsks();
-	mapeGoldSettle();
-	for (let s = 0; s < 3; s++) mapeGoldTransport(mapeGold.scratch[s], mapeGold.coin[s], mapeGold.ask[s]);
-	mapeGoldWriteInterface();
 }
 
 function mapeGoldFill(cash, full) {
@@ -516,45 +511,73 @@ function mapeGoldFill(cash, full) {
 
 function mapeGoldWriteInterface() {
 	const n = world.n;
-	const price = mapeMoney.price;
+	const actors = mapeGold.actors, actorList = mapeGold.actorCells, actorCount = mapeGold.actorCount;
+	const price = mapeMoney.price, view = mapeMoney.view, pull = mapeMoney.pullView, pay = mapeMoney.pay, money = mape.money;
+	const pc = mapeGold.priceCoal, pg = mapeGold.priceGoods, pl = mapeGold.priceLabor;
+	const purse = mapeGold.purse, workerPurse = mapeGold.workerPurse;
+	const c0 = mapeGold.coin[0], c1 = mapeGold.coin[1], c2 = mapeGold.coin[2];
+	const o0 = mapeGold.owed[0], o1 = mapeGold.owed[1], o2 = mapeGold.owed[2];
+	price.set(pc, 0);
+	price.set(pc, MAPE_RES.IRON * n);
+	price.set(pg, MAPE_RES.GOODS * n);
+	price.set(pg, MAPE_RES.LOGS * n);
+	price.set(pg, MAPE_RES.FOOD * n);
+	price.set(pl, MAPE_PRICE_LABOUR * n);
 	for (let i = 0; i < n; i++) {
-		price[MAPE_RES.COAL * n + i] = mapeGold.priceCoal[i];
-		price[MAPE_RES.IRON * n + i] = mapeGold.priceCoal[i];
-		price[MAPE_RES.GOODS * n + i] = mapeGold.priceGoods[i];
-		price[MAPE_RES.LOGS * n + i] = mapeGold.priceGoods[i];
-		price[MAPE_RES.FOOD * n + i] = mapeGold.priceGoods[i];
-		price[MAPE_PRICE_LABOUR * n + i] = mapeGold.priceLabor[i];
+		const local = purse[i] + workerPurse[i], tradeCoin = c0[i] + c1[i], wageCoin = c2[i];
+		view[i] = local + tradeCoin + wageCoin;
+		pull[i] = o0[i] + o1[i] + o2[i];
+		pay[i] = tradeCoin;
+		pay[n + i] = wageCoin;
+		money[i] = local;
 	}
-	for (let i = 0; i < n; i++) {
-		const a = mapeGold.actors[i];
+	for (let k = 0; k < actorCount; k++) {
+		const i = actorList[k], a = actors[i];
 		if (a === 3) {
-			const full = mape.pop[i] * (GOLD_TOWN_GOODS_NEED * mapeGold.priceGoods[i] + GOLD_TOWN_COAL_NEED * mapeGold.priceCoal[i]) * GOLD_PURSE_SEC;
-			mapeMoney.buy[i] = GOLD_BUY_FLOOR + (1 - GOLD_BUY_FLOOR) * mapeGoldFill(mapeGold.purse[i] + mapeGold.workerPurse[i], full);
+			const full = mape.pop[i] * (GOLD_TOWN_GOODS_NEED * pg[i] + GOLD_TOWN_COAL_NEED * pc[i]) * GOLD_PURSE_SEC;
+			mapeMoney.buy[i] = GOLD_BUY_FLOOR + (1 - GOLD_BUY_FLOOR) * mapeGoldFill(purse[i] + workerPurse[i], full);
 		} else if (a === 1 || a === 2) {
-			const wage = mapeGold.priceLabor[i];
-			const need = a === 2 ? 32 : 12;
-			const full = need * wage * GOLD_PURSE_SEC;
-			mapeMoney.hire[i] = GOLD_HIRE_FLOOR + (GOLD_HIRE_MAX - GOLD_HIRE_FLOOR) * mapeGoldFill(mapeGold.purse[i], full);
+			const full = (a === 2 ? 32 : 12) * pl[i] * GOLD_PURSE_SEC;
+			mapeMoney.hire[i] = GOLD_HIRE_FLOOR + (GOLD_HIRE_MAX - GOLD_HIRE_FLOOR) * mapeGoldFill(purse[i], full);
 		}
-		mapeMoney.view[i] = mapeGold.purse[i] + mapeGold.workerPurse[i] + mapeGold.coin[0][i] + mapeGold.coin[1][i] + mapeGold.coin[2][i];
-		mapeMoney.pullView[i] = mapeGoldOwed(i);
-		mapeMoney.pay[i] = mapeGold.coin[GOLD_PAY_COAL][i] + mapeGold.coin[GOLD_PAY_GOODS][i];
-		mapeMoney.pay[n + i] = mapeGold.coin[GOLD_PAY_WAGE][i];
-		mape.money[i] = mapeGold.purse[i] + mapeGold.workerPurse[i];
 	}
+}
+
+function mapeGoldStep(dt) {
+	if (dt <= 0) return;
+	mapeGoldSyncActors();
+	mapeGoldUpdateFields(true);
+	mapeGoldBill(dt);
+	mapeGoldSettle(dt);
+	for (let s = 0; s < 3; s++) {
+		if (mapeGold.askMax[s] > 0) mapeGoldTransport(mapeGold.scratch[s], mapeGold.coin[s], mapeGold.ask[s]);
+	}
+	mapeGoldWriteInterface();
 }
 
 // Player trade crosses the map edge against the town purse first, then workforce wallets, so the
 // traded gold leaves the conserved books exactly once (mapeMoneyPlayer books the crossing itself).
 function mapeGoldPlayer(idx, delta) {
-	if (delta >= 0) {
-		mapeGold.purse[idx] += delta;
-		return;
-	}
-	const want = -delta;
-	const fromTown = Math.min(mapeGold.purse[idx], want);
+	if (delta >= 0) { mapeGold.purse[idx] += delta; return; }
+	const want = -delta, fromTown = Math.min(mapeGold.purse[idx], want);
 	mapeGold.purse[idx] -= fromTown;
 	mapeGold.workerPurse[idx] -= Math.min(mapeGold.workerPurse[idx], want - fromTown);
+}
+
+function mapeGoldSyncActorBooks() {
+	const n = world.n, list = mapeGold.actorCells, count = mapeGold.actorCount;
+	const purse = mapeGold.purse, workerPurse = mapeGold.workerPurse;
+	const c0 = mapeGold.coin[0], c1 = mapeGold.coin[1], c2 = mapeGold.coin[2];
+	const o0 = mapeGold.owed[0], o1 = mapeGold.owed[1], o2 = mapeGold.owed[2];
+	const view = mapeMoney.view, pull = mapeMoney.pullView, pay = mapeMoney.pay, money = mape.money;
+	for (let k = 0; k < count; k++) {
+		const i = list[k], local = purse[i] + workerPurse[i], trade = c0[i] + c1[i], wage = c2[i];
+		view[i] = local + trade + wage;
+		pull[i] = o0[i] + o1[i] + o2[i];
+		pay[i] = trade;
+		pay[n + i] = wage;
+		money[i] = local;
+	}
 }
 
 function mapeGoldTotal() {

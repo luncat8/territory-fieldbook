@@ -1,5 +1,5 @@
 // owns: particle money engine gates — gold/note conservation, owner identity stability, strategy lending,
-// F1/F3 lifecycle and no-minting, ported from the particle lab's conservation and identity suites (M.10 Phase B).
+// exact-0g bootstrap, [g] scale invariance, live issuer/credit run-off and SoA redemption queue (M.10 Phase B).
 // run: node --test experiments/mape_particle_money.test.js
 'use strict';
 
@@ -10,12 +10,11 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const context = vm.createContext({});
 for (const [, file] of fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"><\/script>/g)) {
-	vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
+	vm.runInThisContext(fs.readFileSync(path.join(root, file), 'utf8'), { filename: file });
 }
 
-const run = code => vm.runInContext(code, context);
+const run = code => vm.runInThisContext(code);
 const near = (a, b, eps = 1e-7) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 
 // One shared world: the default boot already runs the particle engine (M.10 Phase B default flip).
@@ -32,7 +31,7 @@ function ledgerSnapshot() {
 		residual: run('mapeMoneyResidual()'),
 		total: run('mapeKernelTotal()'),
 		noteDrift0: run('mapeKernelNoteDrift(0)'),
-		noteDrift1: run('mapeKernel.issuers > 1 ? mapeKernelNoteDrift(1) : 0'),
+		noteDrift1: run('mapeKernelSlotCount() > 1 ? mapeKernelNoteDrift(1) : 0'),
 		owners: run('Array.from(mapeKernel.ownerCash).slice(0, mapeKernel.count)'),
 		factoryOwners: run('Array.from(mapeKernel.factoryOwner)'),
 		mineOwners: run('Array.from(mapeKernel.mineOwner)')
@@ -61,7 +60,6 @@ test('facilities keep stable owners across ticks and closures never drop owner g
 	const again = ledgerSnapshot();
 	assert.deepEqual(again.factoryOwners, snap.factoryOwners);
 	assert.deepEqual(again.mineOwners, snap.mineOwners);
-	// Close and reopen one factory: the owner account survives untouched (M.7 O2 gate).
 	const count = run('mape.factoryCount');
 	run(`mape.factoryState[${count - 1}] = MAPE_FACTORY_STATE.GONE; mapeGoldSyncActors();`);
 	const owner = run(`mapeKernel.factoryOwner[${count - 1}]`);
@@ -77,8 +75,6 @@ test('facilities keep stable owners across ticks and closures never drop owner g
 test('player trade settles against the books: selling and buying keep the residual at zero', () => {
 	const i = run('mape.settleCells[0]');
 	run(`economy.inventory[RES.ORE] = 5; mapeSell(RES.ORE, ${i});`);
-	// The display fields (mape.money, pay) refresh on the next write-interface pass, so the
-	// residual identity is checked on stepped frames only.
 	advance(1);
 	near(run('mapeMoneyResidual()'), 0, 1e-6);
 	advance(60);
@@ -105,7 +101,6 @@ test('owners borrow from their own bank only and two issuers get distinct strate
 });
 
 test('F1 gold lending: revenue-backed working capital draws the reserve and services debt', () => {
-	// A fresh scene, credit off: working capital comes from the bank reserve (plan M.4 sequencing).
 	reseed(false);
 	const reserve0 = run('mapeKernel.bankA.reserve');
 	advance(120);
@@ -136,7 +131,7 @@ test('credit-off towns never hold notes; enabling credit mid-run mints nothing',
 	advance(10);
 	assert.equal(run('mapeKernel.bankA.noteIssued'), 0);
 	const gold0 = run('mapeKernelTotal()');
-	run('mapeKernel.creditOn = true');
+	run('mapeKernelSetCredit(true)');
 	advance(2);
 	assert.equal(run('mapeKernel.bankA.noteIssued'), 0, 'the switch itself issues nothing');
 	near(run('mapeKernelTotal()'), gold0, 1e-6);
@@ -151,7 +146,6 @@ test('bootstrap stage separates behavior: expansion terms override the assigned 
 	run('mapeKernelSetStrategies(["cautious", "steady"])');
 	assert.equal(run('mapeKernelTerms(mapeKernel.bankA)'), run('KERNEL_STRATEGIES.bold'), 'the override is stage behavior, not a character');
 	assert.ok(run('mapeKernelLedger()').includes('stage bootstrap'), 'the ledger names the stage');
-	// Scenario funding recorded once (plan M.1): gold carrying the money supply ends the bootstrap.
 	run('(function () { mapeGold.purse[mape.settleCells[0]] += 100; mapeMoney.initial += 100; })()');
 	advance(1);
 	near(run('mapeMoneyResidual()'), 0, 1e-6);
@@ -159,49 +153,169 @@ test('bootstrap stage separates behavior: expansion terms override the assigned 
 	assert.equal(run('mapeKernelTerms(mapeKernel.bankA)'), run('KERNEL_STRATEGIES.cautious'), 'the working economy judges the assigned character');
 });
 
-test('bootstrap credit lends against the cost horizon and pins the expansion rate', () => {
+test('bootstrap credit lends against the cost horizon and pins contract terms', () => {
 	reseedGold(0, true);
-	// Direct contract call: a zero-gold scene has no revenue history to judge (substrate prices stay 0
-	// until the price-frame port), so the boot request rides the cost rate, not receipts (plan M.9).
 	const made = run('(function () { const owner = mapeKernelCreateOwner(); return { owner, amount: mapeKernelBankRequest(mapeKernel.bankA, owner, 0.5, mapeKernel.now) }; })()');
 	near(made.amount, 0.5 * run('KERNEL_STRATEGIES.bold.cover'), 1e-9);
 	assert.equal(run(`mapeKernel.bankA.rateOrig[${made.owner}]`), run('KERNEL_STRATEGIES.bold.rate'), 'the boot loan pins the expansion rate');
+	assert.equal(run(`mapeKernel.bankA.coverOrig[${made.owner}]`), run('KERNEL_STRATEGIES.bold.cover'), 'the boot loan pins the expansion cover');
+	assert.equal(run(`mapeKernel.bankA.termOrig[${made.owner}]`), run('KERNEL_LOAN_TERM'), 'the boot loan pins the loan term');
+	assert.equal(run(`mapeKernel.bankA.graceOrig[${made.owner}]`), run('KERNEL_LOAN_GRACE'), 'the boot loan pins the grace window');
 	assert.equal(run('mapeKernel.bankA.bootLoans'), 1);
 	assert.ok(run('mapeKernel.bankA.noteIssued') > 0, 'bootstrap credit is F3 notes, never gold');
 	near(run('mapeKernelTotal()'), 0, 1e-9);
-	advance(1);
-	// One second of accrual on the amortizing balance: below the flat 18 g × rate ceiling, well above zero.
+	run(`for (let t = 0; t < Math.round(1 / SIM_STEP_SEC); t++) mapeKernelBankService(mapeKernel.bankA, ${made.owner}, SIM_STEP_SEC);`);
 	const rate = run('KERNEL_STRATEGIES.bold.rate');
 	const interest = run('mapeKernel.bankA.interest');
 	assert.ok(interest > 0.95 * 18 * rate && interest <= 18 * rate + 1e-9, 'accrual rides the pinned expansion rate');
+	advance(1);
 	near(run('mapeKernelNoteDrift(0)'), 0, 1e-9);
 	assert.equal(run('mapeKernelIsSuspended(mapeKernel.bankA)'), false, 'the convertibility window never manufactures suspension demand');
 });
 
-test('nominal loan gates ride the money frame: a 0.05 g/worker scenario still lends and conserves', () => {
-	reseedGold(0.05, true);
-	advance(120);
-	assert.ok(run('mapeKernel.bankA.loans') > 0, 'a small frame still originates working capital');
-	assert.ok(run('mapeKernel.noteWages') > 0, 'notes pay wages at the small frame');
-	near(run('mapeMoneyResidual()'), 0, 1e-6);
+test('exact-0 g game bootstrap discovers unit-relative prices and circulates F3 notes while 0 g credit-off stays idle', () => {
+	reseedGold(0, false);
+	advance(30);
+	assert.equal(run('mapeKernel.bankA.loans'), 0, '0 g credit-off originates no loans');
+	assert.equal(run('mapeKernel.bankA.noteIssued'), 0, '0 g credit-off issues no notes');
+	near(run('mapeKernelTotal()'), 0, 1e-9);
+
+	reseedGold(0, true);
+	advance(90);
+	const settle0 = run('mape.settleCells[0]');
+	assert.ok(run(`mapeGold.priceGoods[${settle0}]`) > 0, '0 g credit-on discovers positive goods bids');
+	assert.ok(run('mapeKernel.bankA.bootLoans') > 0, '0 g credit-on originates bootstrap F3 loans');
+	assert.ok(run('mapeKernel.noteWages') > 0, '0 g credit-on pays workforce wages in notes');
+	assert.ok(run('mapeKernel.noteBills') > 0, '0 g credit-on settles town/input bills in notes');
+	near(run('mapeKernelTotal()'), 0, 1e-9);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
 	near(run('mapeKernelNoteDrift(0)'), 0, 1e-9);
 });
 
-test('originated rates survive a live strategy swap: new rates affect new loans only (plan M.8)', () => {
-	const pinned = () => run('(function () { const b = mapeKernel.bankA, out = {}; for (let o = 1; o < mapeKernel.count; o++) if (b.rateOrig[o] > 0) out[o] = b.rateOrig[o]; return JSON.stringify(out); })()');
-	const before = pinned();
-	assert.notEqual(before, '{}', 'a pinned rate exists');
-	run('mapeKernelSetStrategies(["bold", "steady"])');
-	assert.equal(pinned(), before, 'service reads the originated rate only');
-	run('mapeKernelSetStrategies(["steady", "cautious"])');
+test('nominal loan gates and debt caps scale across 0.05 g, 1 g and 10 g scenarios', () => {
+	for (const gpw of [0.05, 1, 10]) {
+		reseedGold(gpw, true);
+		near(run('mapeMoneyUnitScale()'), gpw, 1e-9);
+		advance(90);
+		assert.ok(run('mapeKernel.bankA.loans') > 0, `${gpw} g/worker originates working capital`);
+		assert.ok(run('mapeKernel.noteWages') > 0, `${gpw} g/worker pays note wages`);
+		near(run('mapeMoneyResidual()'), 0, 1e-6 * Math.max(1, gpw));
+		near(run('mapeKernelNoteDrift(0)'), 0, 1e-8 * Math.max(1, gpw));
+	}
 });
 
-test('issuer count applies the confirmed strategy defaults (M.9: single steady, pair bold+cautious)', () => {
-	run('mapeMoneyReset(); mapeGoldReset(); mapeKernelReset(); mapeKernelSetIssuers(2); mapeKernelFinishSetup();');
-	assert.equal(run('mapeKernel.bankA.strategy'), 'bold');
-	assert.equal(run('mapeKernel.bankB.strategy'), 'cautious');
-	assert.ok(run('mapeKernel.bankB.capital') > 0, 'both issuers hold scenario capital');
-	run('mapeMoneyReset(); mapeGoldReset(); mapeKernelReset(); mapeKernelSetIssuers(1); mapeKernelFinishSetup();');
+test('originated contract terms survive live strategy and 1<->2 issuer switches without minting', () => {
+	reseedGold(1, true);
+	run('mapeKernelSetStrategies(["bold", "cautious"])');
+	advance(60);
+	const gold0 = run('mapeKernelTotal()');
+	const snapLoanA = () => run('(function () { const b = mapeKernel.bankA, out = {}; for (let o = 1; o < mapeKernel.count; o++) if (b.principal[o] > 0) out[o] = [b.rateOrig[o], b.coverOrig[o], b.termOrig[o], b.graceOrig[o]]; return JSON.stringify(out); })()');
+	const beforeA = snapLoanA();
+	assert.notEqual(beforeA, '{}', 'open loans exist on bankA');
+	run('mapeKernelSetStrategies(["cautious", "steady"])');
+	assert.equal(snapLoanA(), beforeA, 'strategy swap leaves open contracts untouched');
+
+	run('mapeKernelSetIssuers(2)');
+	near(run('mapeKernelTotal()'), gold0, 1e-6);
+	assert.equal(snapLoanA(), beforeA, '1->2 issuer split leaves open bankA contracts untouched');
+	assert.ok(run('mapeKernel.bankB.reserve') > 0, 'uncommitted reserve splits to bankB');
+
+	const bLoan = run('(function () { const o = mapeKernelCreateOwner(0, 1); mapeKernel.receiptsRate[o] = 10; return { o, amt: mapeKernelBankRequest(mapeKernel.bankB, o, 1, mapeKernel.now), rate: mapeKernel.bankB.rateOrig[o] }; })()');
+	assert.ok(bLoan.amt > 0, 'bankB originates a loan under 2-issuer mode');
+	run('mapeKernelSetIssuers(1)');
+	assert.equal(run('mapeKernelSlotCount()'), 2, 'bankB stays in run-off while its loan/notes remain open');
+	assert.equal(run(`mapeKernel.bankB.rateOrig[${bLoan.o}]`), bLoan.rate, '2->1 switch preserves open bankB contract rate');
+	near(run('mapeKernelTotal()'), gold0, 1e-6);
+	near(run('mapeKernelNoteDrift(0)'), 0, 1e-9);
+	near(run('mapeKernelNoteDrift(1)'), 0, 1e-9);
+});
+
+test('SoA redemption queue suspends lending on shortfall and clears after partial-fill recovery', () => {
+	reseedGold(1, true);
+	const gold0 = run('mapeKernelTotal()');
+	const setup = run(`(function () {
+		const b = mapeKernel.bankA;
+		const moved = b.reserve - 4;
+		mapeKernel.custodyGold += moved;
+		b.reserve = 4;
+		const o = mapeKernelCreateOwner(0, 0);
+		mapeKernel.ownerNotes[0][o] = 10;
+		b.noteIssued += 10;
+		b.noteLiability += 10;
+		const filled = mapeKernelRedeem(b, 0, o, 10);
+		return { o, filled, qCount: b.qCount, qAmt: b.qAmt[0], suspended: mapeKernelIsSuspended(b) };
+	})()`);
+	near(setup.filled, 4, 1e-9);
+	assert.equal(setup.qCount, 1);
+	near(setup.qAmt, 6, 1e-9);
+	assert.equal(setup.suspended, true, 'uncovered redemption suspends the issuer');
+
+	const blocked = run('(function () { const o2 = mapeKernelCreateOwner(0, 0); mapeKernel.receiptsRate[o2] = 20; return mapeKernelBankRequest(mapeKernel.bankA, o2, 1, mapeKernel.now); })()');
+	assert.equal(blocked, 0, 'suspended issuer refuses new loans');
+
+	const partial = run(`(function () {
+		const b = mapeKernel.bankA;
+		mapeKernel.custodyGold -= 2.5;
+		b.reserve += 2.5;
+		mapeKernelDrainQueue(b);
+		return { qCount: b.qCount, qAmt: b.qAmt[0], suspended: mapeKernelIsSuspended(b) };
+	})()`);
+	assert.equal(partial.qCount, 1, 'partial refill keeps remaining claim queued');
+	near(partial.qAmt, 3.5, 1e-9);
+	assert.equal(partial.suspended, true);
+
+	const cleared = run(`(function () {
+		const b = mapeKernel.bankA;
+		mapeKernel.custodyGold -= 5;
+		b.reserve += 5;
+		mapeKernelDrainQueue(b);
+		return { qCount: b.qCount, suspended: mapeKernelIsSuspended(b), reserve: b.reserve };
+	})()`);
+	assert.equal(cleared.qCount, 0, 'full refill clears the SoA queue');
+	assert.equal(cleared.suspended, false);
+	near(cleared.reserve, 1.5, 1e-9);
+	near(run('mapeKernelTotal()'), gold0, 1e-6);
+	near(run('mapeKernelNoteDrift(0)'), 0, 1e-9);
+});
+
+test('M.3 creditStop drains outstanding notes before disabling credit and prefs survive denied storage', () => {
+	reseedGold(1, true);
+	run('(function () { const o = mapeKernelCreateOwner(0, 0); mapeKernel.receiptsRate[o] = 20; mapeKernelBankRequest(mapeKernel.bankA, o, 1, mapeKernel.now); mapeKernel.ownerCash[o] += 50; mapeKernel.custodyGold -= 50; })()');
+	assert.ok(run('mapeKernelActiveNotes()') > 0, 'notes are outstanding');
+	assert.equal(run('mapeKernelSetCredit(false)'), false, 'turning credit off enters creditStop run-off');
+	assert.equal(run('mapeKernel.creditOn'), true);
+	assert.equal(run('mapeKernel.creditStop'), true);
+
+	const noteBefore = run('mapeKernel.bankA.noteIssued');
+	advance(300);
+	assert.equal(run('mapeKernel.bankA.noteIssued'), noteBefore, 'no new notes are issued during creditStop');
+	assert.equal(run('mapeKernel.creditOn'), false, 'creditOn flips false once open note loans settle');
+	assert.equal(run('mapeKernel.creditStop'), false);
+
+	const saved = run(`(function () {
+		const bag = {};
+		globalThis.localStorage = { getItem: k => bag[k] || null, setItem: (k, v) => { bag[k] = v; } };
+		mapeKernelSetIssuers(2);
+		mapeKernelSetStrategies(['cautious', 'bold']);
+		mapeKernelSetCredit(true);
+		mapeKernelSavePrefs();
+		mapeKernelSetIssuers(1);
+		mapeKernelSetCredit(false);
+		mapeKernel.prefsLoaded = false;
+		mapeKernelLoadPrefs();
+		const loaded = { issuers: mapeKernel.issuers, strategies: mapeKernel.strategies.slice(), creditOn: mapeKernel.creditOn };
+		globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+		mapeKernelSavePrefs();
+		mapeKernel.prefsLoaded = false;
+		mapeKernelLoadPrefs();
+		delete globalThis.localStorage;
+		return loaded;
+	})()`);
+	assert.equal(saved.issuers, 2);
+	assert.deepEqual(saved.strategies, ['cautious', 'bold']);
+	assert.equal(saved.creditOn, true);
+
+	run('mapeMoneyReset(); mapeGoldReset(); mapeKernelReset(); mapeKernelSetIssuers(1); mapeKernelSetCredit(false); mapeKernelFinishSetup();');
 	assert.equal(run('mapeKernel.bankA.strategy'), 'steady');
 	near(run('mapeKernel.bankA.capital'), run('mapeKernel.seeded * KERNEL_SHARES.bank'), 1e-9);
 	near(run('mapeKernel.bankB.capital'), 0, 1e-9);

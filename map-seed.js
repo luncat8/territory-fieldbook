@@ -4,7 +4,7 @@
 function mapePlaceSettlement(idx, p = randomRange(MAPE_POP_SEED_MIN, MAPE_POP_SEED_MAX), stock = true) {
 	const n = world.n;
 	mape.pop[idx] = p;
-	mape.money[idx] = p * MAPE_MONEY_PER_POP;
+	if (mape.moneyEngine !== 'gold' && mape.moneyEngine !== 'particle') mape.money[idx] = p * MAPE_MONEY_PER_POP;
 	if (!stock) {
 		const pCoal = MAPE_RES.COAL * n + idx;
 		const pGoods = MAPE_RES.GOODS * n + idx;

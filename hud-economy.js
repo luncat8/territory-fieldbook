@@ -13,7 +13,15 @@ const MAPE_WORKFORCE_NOTE = [
 	'Fresh workforce travels to jobs and returns exhausted. Towns gain or lose population gradually with the balance; full towns stop accepting it.'
 ];
 
-const hudEconomy = { radios: [], workforceRadios: [], noteEl: null, workforceNoteEl: null, inspectEl: null, pressureEl: null, primary: null, secondary: null, statsEl: null, jobsiteEl: null, moneyEl: null, creditEl: null };
+const HUD_MONEY_ISSUER_NAMES = ['1 bank', '2 banks'];
+const HUD_MONEY_STRATEGY_NAMES = ['Bold', 'Steady', 'Cautious'];
+
+const hudEconomy = {
+	radios: [], workforceRadios: [], issuerRadios: [], bankARadios: [], bankBRadios: [],
+	noteEl: null, workforceNoteEl: null, inspectEl: null, pressureEl: null,
+	primary: null, secondary: null, statsEl: null, jobsiteEl: null,
+	moneyEl: null, creditEl: null, moneyNoteEl: null, bankBRowEl: null, moneyStopping: false
+};
 
 function hudEconomyInit() {
 	hudEconomy.noteEl = $('ui-engine-note');
@@ -24,11 +32,9 @@ function hudEconomyInit() {
 	hudEconomy.workforceNoteEl = $('ui-workforce-note');
 	hudEconomy.moneyEl = $('ui-money-ledger');
 	hudEconomy.creditEl = $('ui-money-credit');
-	hudEconomy.creditEl.checked = mapeKernel.creditOn;
-	hudEconomy.creditEl.addEventListener('change', () => {
-		mapeKernel.creditOn = hudEconomy.creditEl.checked;
-		hudUpdateMoney();
-	});
+	hudEconomy.moneyNoteEl = $('ui-money-note');
+	hudEconomy.bankBRowEl = $('ui-money-bank-b-row');
+	hudBuildMoney();
 	hudEconomy.primary = hudLegendRefs('ui-map');
 	hudEconomy.secondary = hudLegendRefs('ui-demand');
 	hudBuildEngine();
@@ -44,6 +50,81 @@ function hudEconomyInit() {
 	const pressure = hudEconomy.pressureEl;
 	pressure.checked = mape.localPressure;
 	pressure.addEventListener('change', () => { mape.localPressure = pressure.checked; });
+}
+
+function hudBuildMoney() {
+	const issuers = hudMakeSeg('ui-money-issuers-mode', 'bank issuers', HUD_MONEY_ISSUER_NAMES, mapeKernel.issuers, hudEconomy.issuerRadios, hudSetMoneyIssuers, false, [1, 2]);
+	$('ui-money-issuers').appendChild(issuers);
+	const stratA = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[0]));
+	const stratB = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[1]));
+	$('ui-money-bank-a').appendChild(hudMakeSeg('ui-money-strat-a', 'bank 1 strategy', HUD_MONEY_STRATEGY_NAMES, stratA, hudEconomy.bankARadios, i => hudSetBankStrategy(0, i), false));
+	$('ui-money-bank-b').appendChild(hudMakeSeg('ui-money-strat-b', 'bank 2 strategy', HUD_MONEY_STRATEGY_NAMES, stratB, hudEconomy.bankBRadios, i => hudSetBankStrategy(1, i), false));
+	hudEconomy.creditEl.addEventListener('change', hudToggleMoneyCredit);
+	hudSyncMoneyControls();
+}
+
+function hudToggleMoneyCredit() {
+	if (hudEconomy.creditEl.checked) {
+		mapeKernelSetCredit(true);
+		mapeKernelSavePrefs();
+		hudEconomy.moneyStopping = false;
+		hudEconomy.moneyNoteEl.textContent = 'Credit notes on: banks lend notes; expansion never mints gold.';
+		hudUpdateMoney();
+		return;
+	}
+	if (!mapeKernelSetCredit(false)) {
+		hudEconomy.creditEl.checked = true;
+		hudEconomy.moneyStopping = true;
+		hudEconomy.moneyNoteEl.textContent = 'Stopping: ' + mapeKernelActiveNotes().toFixed(2) + ' notes still circulating; new loans use gold until notes settle.';
+		hudUpdateMoney();
+		return;
+	}
+	mapeKernelSavePrefs();
+	hudEconomy.moneyStopping = false;
+	hudEconomy.moneyNoteEl.textContent = 'Credit notes off: banks lend gold reserves.';
+	hudUpdateMoney();
+}
+
+function hudSetMoneyIssuers(count) {
+	mapeKernelSetIssuers(count);
+	mapeKernelSavePrefs();
+	hudSyncMoneyControls();
+	hudEconomy.moneyNoteEl.textContent = count > 1
+		? 'Two banks active: new loans use ' + KERNEL_STRATEGIES[mapeKernel.strategies[0]].name + ' and ' + KERNEL_STRATEGIES[mapeKernel.strategies[1]].name + '.'
+		: 'Single bank active: open Bank 2 loans keep their contract terms until settled.';
+	hudUpdateMoney();
+}
+
+function hudSetBankStrategy(slot, idx) {
+	const next = [mapeKernel.strategies[0], mapeKernel.strategies[1]];
+	next[slot] = KERNEL_STRATEGY_IDS[idx] || KERNEL_STRATEGY_IDS[1];
+	mapeKernelSetStrategies(next);
+	mapeKernelSavePrefs();
+	hudSyncMoneyControls();
+	hudEconomy.moneyNoteEl.textContent = 'Bank ' + (slot + 1) + ' set to ' + KERNEL_STRATEGIES[next[slot]].name + ' for new loans.';
+	hudUpdateMoney();
+}
+
+function hudSyncMoneyControls() {
+	const particle = mape.moneyEngine === 'particle';
+	hudEconomy.creditEl.disabled = !particle;
+	hudEconomy.creditEl.checked = mapeKernel.creditOn;
+	for (let k = 0; k < hudEconomy.issuerRadios.length; k++) {
+		hudEconomy.issuerRadios[k].disabled = !particle;
+		hudEconomy.issuerRadios[k].checked = mapeKernel.issuers === k + 1;
+	}
+	const idxA = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[0]));
+	const idxB = Math.max(0, KERNEL_STRATEGY_IDS.indexOf(mapeKernel.strategies[1]));
+	for (let i = 0; i < hudEconomy.bankARadios.length; i++) {
+		hudEconomy.bankARadios[i].disabled = !particle;
+		hudEconomy.bankARadios[i].checked = i === idxA;
+	}
+	const showB = particle && mapeKernelSlotCount() > 1;
+	if (hudEconomy.bankBRowEl) hudEconomy.bankBRowEl.hidden = !showB;
+	for (let i = 0; i < hudEconomy.bankBRadios.length; i++) {
+		hudEconomy.bankBRadios[i].disabled = !particle || mapeKernel.issuers < 2;
+		hudEconomy.bankBRadios[i].checked = i === idxB;
+	}
 }
 
 function hudLegendRefs(prefix) {
@@ -330,7 +411,7 @@ function hudUpdateWorkforce() {
 	const el = hudEconomy.statsEl;
 	if (!el) return;
 	const t = mapeJobSummary();
-		let text = 'Workforce ' + t.staffed.toFixed(1) + '/' + Math.round(t.slots) + ' staffed · open ' + t.open.toFixed(1);
+	let text = 'Workforce ' + t.staffed.toFixed(1) + '/' + Math.round(t.slots) + ' staffed · open ' + t.open.toFixed(1);
 	if (mape.workforceMode === MAPE_WORKFORCE_MODE.FLUID) {
 		text += '\nfresh ' + t.fresh.toFixed(1) + ' · depleted ' + t.depleted.toFixed(1);
 		text += '\nrested ' + mape.fluidRested.toFixed(1) + ' · spawned ' + mape.fluidSpawned;
@@ -344,8 +425,11 @@ function hudUpdateWorkforce() {
 function hudUpdateMoney() {
 	const el = hudEconomy.moneyEl;
 	if (!el) return;
-	hudEconomy.creditEl.disabled = mape.moneyEngine !== 'particle';
-	hudEconomy.creditEl.checked = mapeKernel.creditOn;
+	if (hudEconomy.moneyStopping && !mapeKernel.creditStop && !mapeKernel.creditOn) {
+		hudEconomy.moneyStopping = false;
+		hudEconomy.moneyNoteEl.textContent = 'Credit notes settled and off.';
+	}
+	hudSyncMoneyControls();
 	el.textContent = mape.moneyEngine === 'particle' ? mapeKernelLedger()
 		: 'gold engine · total ' + mapeMoneyTotal().toFixed(1);
 }

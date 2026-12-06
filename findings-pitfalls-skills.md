@@ -690,8 +690,28 @@ Traps found closing the last six cell-lab (`prototype/cell-diffusion-B2/`) econo
 - A periodic convertibility sweep manufactures redemption demand the lab never had — the lab redeems on holder
   demand only, so a 0 g reserve bank is never suspended by a sweep there. Cap a sweep at the reserve, or a
   zero-gold credit bootstrap suspends permanently on its first window.
-- A money-frame-relative unit (`monetized gold / workers`, lab `unitScale()` falling back to 1 at zero) must
-  gate nominal loan minima: a fixed `KERNEL_LOAN_MIN = 1.6` is 32× the whole per-worker frame at 0.05 g/worker
-  and strands every borrower. The same frame cannot rescue absolute price fields: the game substrate starts
-  prices at 0 and derives bids from purses, so an exact-0 g scene has no cost to borrow against until the
-  substrate gains the lab's unit-relative price frame.
+- A money-frame-relative unit (`monetized gold / workers`, lab `unitScale()` falling back to `Math.max(1, activeNotes / pop)` at zero) must
+  gate nominal loan minima, debt caps and render price references: a fixed `KERNEL_LOAN_MIN = 1.6` is 32× the
+  whole per-worker frame at 0.05 g/worker and strands every borrower, while omitting the `1` floor at `0 g`
+  collapses `unitScale` 730× on the first single-firm note loan. For exact-`0 g` game bootstrap, settlements
+  with zero gold and zero notes emit a cooled discovery bid (`mapeKernelCreditDiscovery`) only while `creditOn`
+  is active, and owner-held notes back facility `hire` + coal bills so `0 g` credit-off stays strictly zero.
+
+## Game money kernel port: global collisions, terrain invalidation and stencil register pressure
+
+- Classic `<script>` globals share one namespace: `map-money-particle.js` originally defined `mapeKernelStep`,
+  silently shadowing `map-kernels.js`'s helper of the same name. Audit top-level `function`/`const` declarations
+  across `index.html` script order whenever adding or splitting a module (`mapeParticleStep`).
+- `map-money-gold.js` previously built `GOLD_NEIGHBORS` at script-load time before `world.terrain` existed and
+  never filtered `TERRAIN.WATER`. Rebuild land/inner/coast neighbor tables lazily against `transport.gen` so
+  both initial setup and post-setup terrain edits (`blankMap` in `mape_spread.js`, scenes) stay water-safe.
+- Never write directly to `mapeGold.actors[i]` before `mapeGoldSyncActors()` runs: incremental `actorCells`
+  population (`if (!actors[i]) list[count++] = i`) skips pre-marked cells and leaves `actorCount === 0`. Also
+  guard `mapePlaceSettlement` against minting legacy display cash on `'gold'`/`'particle'` engines (`t=0`
+  residual `-2.9e+4` → `-2.3e-13`).
+- Replace `Array.push`/`shift` redemption queues with preallocated SoA (`qKind`/`qRef`/`qAmt`/`qCount`) and
+  decrement `qAmt[head]` in place on partial reserve fills so a partial refill never drops the remaining claim.
+- In V8, calling an 11-arg scalar stencil helper `6 × 3,287` times/tick cost `0.62 ms`, while fusing 3 arrays
+  into one 8-neighbor loop spilled registers (`0.26 ms` vs `0.16 ms` single-field `innerCells`/`coastCells`
+  pass). Unrolling `mapeGoldTransport` into stack locals (`n0..n7`, `r0..r7`, `w0..w7`) plus a zero-sum
+  steepest-neighbor `dust` snap (`unitScale * 2e-3`) cut transport cost `5×` while keeping exact conservation.

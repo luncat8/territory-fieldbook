@@ -759,7 +759,11 @@ that draft and are no longer open:
    working-economy stage: bootstrap scenes measure whether credit starts the real economy, and their defaults
    are the stage's cost, not book quality. Confirmed defaults: single issuer `steady`; two issuers
    `bold` + `cautious` — the pair contrasts circulation breadth against repayment quality in the working
-   economy, not bootstrap performance. Nominal loan gates (minimum size) ride the live money frame per worker.
+   economy, not bootstrap performance. Each loan pins its contract terms (`rateOrig`, `coverOrig`, `termOrig`,
+   `graceOrig`, `noteLoan`, `bootLoan`) at origination so stage flips, strategy swaps and live `1 <-> 2` issuer
+   changes affect new loans only. Nominal loan gates, debt caps, dust snaps and render price references ride the
+   live money frame per worker (`mapeMoneyUnitScale`), with cooled credit-discovery bids enabling exact-`0 g`
+   F3 bootstrap in the main game.
 
 Global recommendation: one accounting/settlement kernel and orthogonal small policy presets, not separate
 copies of the economy for every model. Freeze production, geography and transport when comparing monetary
@@ -802,10 +806,11 @@ particle engine as default, the lab is archived; its tests move to the game's `e
 
 **Phases after the gate.**
 
-- **Phase A (now):** finish the money prototype to the M.7 end-to-end gate. No transport staffing, no science.
-- **Phase B:** port the validated monetary kernel to the game; flip the default engine; port the lab's
-  conservation/identity tests into `experiments/`.
-- **Phase C:** build game-side features (transport companies/depots, science/tech tree, and the rest of the
+- **Phase A (complete):** finished the money prototype to the M.7/M.8 end-to-end and strategy-matrix gates.
+- **Phase B (complete):** ported the validated monetary kernel to `map-money-banks.js` + `map-money-particle.js`
+  over `map-money-gold.js`, flipped `mape.moneyEngine` default to `'particle'`, wired live credit/issuer/strategy
+  HUD controls + `localStorage` prefs, and ported conservation/identity/bootstrap/scale gates to `experiments/`.
+- **Phase C (next):** build game-side features (transport companies/depots, science/tech tree, and the rest of the
   deferred list) directly in the game on the ported engine. The prototype is not reopened for these.
 
 This keeps one product: the lab answers "does the rule work?", the game answers "does the game play well?".
