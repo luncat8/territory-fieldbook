@@ -94,6 +94,7 @@ class EconomyDiagnostics {
 		s.people = fresh + labor + depleted;
 		s.suppliedLabor = m.suppliedLabor;
 		s.workedLabor = m.workedLabor;
+		s.walkedLabor = m.walkedLabor;
 		s.emittedDepleted = m.emittedDepleted;
 		s.restedDepleted = m.restedDepleted;
 		s.seededWorkers = m.seededWorkers;
@@ -232,7 +233,7 @@ class EconomyDiagnostics {
 			'## actors & towns',
 			`mines=${s.mines} factories=${s.factories} towns=${s.towns} sawmills=${s.sawmills} farms=${s.farms} pop=${f(s.pop, 1)}/${f(s.rooms, 1)} town_food=${f(s.townFood)} town_coal=${f(s.townCoal)} town_goods=${f(s.townGoods)}`,
 			'## people',
-			`fresh=${f(s.fresh)} labor=${f(s.labor)} depleted=${f(s.depleted)} away=${f(s.away)} total=${f(s.people)} supplied=${f(s.suppliedLabor)} worked=${f(s.workedLabor)} emitted=${f(s.emittedDepleted)} rested=${f(s.restedDepleted)}`,
+			`fresh=${f(s.fresh)} labor=${f(s.labor)} depleted=${f(s.depleted)} away=${f(s.away)} total=${f(s.people)} supplied=${f(s.suppliedLabor)} worked=${f(s.workedLabor)} walkTired=${f(s.walkedLabor)} emitted=${f(s.emittedDepleted)} rested=${f(s.restedDepleted)}`,
 			`seeded=${f(s.seededWorkers)} split=${f(s.splitWorkers)} starved=${f(s.starvedWorkers)} labor_in_flight=${f(s.laborInFlight)} depleted_in_flight=${f(s.depletedInFlight)}`,
 			'## gold',
 			`total=${f(s.goldTotal)} seeded=${f(s.seeded)} mined=${f(s.mined)} settled=${f(s.settled)} town_purse=${f(s.townPurse)} firm_purse=${f(s.firmPurse)} resident_purse=${f(s.workerPurse)} carried=${f(s.carried)} stream_coins=${f(s.coins)}`,

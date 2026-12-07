@@ -795,3 +795,5 @@ gas-pressure replacement:
 4. `mapeWorkersBankAll` checked `P.gold[w] > MAPE_WORKER_EPS` (`1e-6`), silently dropping sub-eps
    dust gold (`-1.2e-9` across ~1160 walkers) during `mapeWorkersDisband()` mode switches; always
    use `> 0` when draining a pool before clearing it.
+
+- Cell B2 walking fatigue must debit accepted edge flow, not elapsed time or requested flow; transfer companion wallets and ledger the fresh-to-tired conversion separately from productive work. A small per-edge rate can change the whole economy through shelter/rest feedback, so validate sustained production as well as conservation before tuning it.

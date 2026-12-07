@@ -93,3 +93,10 @@
   pre-charters too); cell credit suite 9/9 after the fix.
 - Next: deliver the interbank-notes design decision (spend-as-payments / net-clearing rescue / zero-percent
   launch issuance) per the carried-over open item; then map-money-* kernel port per M.10 if taken up.
+
+## 2026-12-07 — B2 commuting audit
+- Changed: `prototype/cell-diffusion-B2/{simulation,workforce,telemetry,diagnostics,index.html}` — accepted-edge walking fatigue with conserved mixed wallets and a separate labor ledger entry.
+- Validation: 84 cell workforce/simulation/settlement/farm/harvest tests and 30 targeted particle/shared/diagnostic tests passed; walking regressions cover stationary, saturated, and repeated travel. A wider parallel suite exceeded 180 s and was not completed.
+- Decision: cell B2 transfers residents out of fresh stock rather than continuously minting them; its bids use local pool occupancy and production reads labor before transport. Particle B2 conserves walkers apart from births/deaths and burns personal food while walking. Neither uses the reported gas auction.
+- Decision: cell walking fatigue is deliberately weak (0.002 per cardinal cell; diagonal scaled by length): 0.02 disrupted existing production/profit scenarios. It is not a hard travel cutoff; shelter recovery and founding still permit long travel. Cell transport has no terrain speed conductance beyond water blocking.
+- Next: benchmark steady-state staffing by distance and tune travel fatigue together with shelter/rest and production instead of asserting parity with the main game's gas engine.

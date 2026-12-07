@@ -6,6 +6,8 @@ const BASE_SHELTER = 0.15;
 const EVICT_REACH = 3;
 const HOME_FEE_TRIPS = 2;
 const IDLE_RATE = 0.03;
+const WALK_TIRE_CARDINAL = 1 - Math.exp(-0.002);
+const WALK_TIRE_DIAGONAL = 1 - Math.exp(-0.002 * Math.SQRT2);
 const SPLIT_COMFORT = 0.35;
 const SPLIT_FOOD = 0.65;
 const SPLIT_GOLD_FLOOR = 0.5;
@@ -28,6 +30,7 @@ class WorkerPolicy {
 		this.restShare = 1 - Math.exp(-ECONOMY_DT * IDLE_RATE);
 		this.view = new Float64Array(ECONOMY_SIZE);
 		this.hungerTicks = new Float64Array(ECONOMY_SIZE);
+		this.walkTire = new Float64Array(ECONOMY_SIZE);
 	}
 
 	resetResidents() {
@@ -274,6 +277,26 @@ class WorkerPolicy {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			mix[i] = walletWeight(gold[i] + notes[i], depleted[i], refFee);
 			this.view[i] = 0.5 * (priceHome[i] + priceRest[i]);
+		}
+	}
+
+	// Incoming edge traffic, not elapsed time, consumes fresh effort. Wallets follow the mixed pool.
+	tireWalkers() {
+		const m = this.model;
+		for (let i = 0; i < ECONOMY_SIZE; i++) {
+			const fresh = m.labor[i];
+			const tired = Math.min(this.walkTire[i], fresh, 1 - m.depleted[i]);
+			if (tired <= 0) continue;
+			const share = tired / fresh;
+			const gold = m.laborFlow.gold[i] * share, notes = m.laborFlow.notes[i] * share;
+			m.labor[i] -= tired;
+			m.depleted[i] += tired;
+			m.laborFlow.gold[i] -= gold;
+			m.laborFlow.notes[i] -= notes;
+			m.depletedFlow.gold[i] += gold;
+			m.depletedFlow.notes[i] += notes;
+			m.walkedLabor += tired;
+			m.emittedDepleted += tired;
 		}
 	}
 

@@ -46,7 +46,7 @@ function checkLedger(model) {
 	}
 	closeTo(sum(model.coal), model.producedCoal - model.burnedCoal);
 	closeTo(sum(model.goods), model.producedGoods - model.consumedGoods);
-	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor);
+	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor - model.walkedLabor);
 	closeTo(sum(model.depleted), model.emittedDepleted - model.restedDepleted);
 	assert.ok(Math.abs(model.money.total() - model.money.seeded - model.money.mined) < 1e-7);
 }
@@ -422,4 +422,57 @@ test('rich towns keep a cozy occupancy with a few free slots rather than filling
 	assert.ok(occ(rich) > 0 && occ(rich) < 0.95, 'rich town keeps a few free slots');
 	assert.ok(occ(med) > occ(rich), 'balanced town fills closer to capacity');
 	checkLedger(model);
+});
+
+test('walking tires accepted labor, carries wallets, and leaves stationary workers fresh', () => {
+	const m = clearedMap(), from = economyIndex(10, 10), to = economyIndex(11, 10), idle = economyIndex(25, 10);
+	m.labor.fill(0);
+	m.depleted.fill(0);
+	m.labor[from] = 0.8;
+	m.labor[idle] = 0.5;
+	m.laborFlow.gold[from] = 8;
+	m.laborFlow.notes[from] = 4;
+	m.priceLabor.fill(0);
+	m.priceLabor[to] = 1;
+	m.laborFlow.cap.fill(1);
+	m.laborFlow.buyers = 0;
+	m.transport(m.laborFlow, m.labor, m.priceLabor);
+	const moved = m.labor[to] + m.depleted[to];
+	assert.ok(moved > 0);
+	closeTo(m.depleted[to], moved * WALK_TIRE_CARDINAL);
+	closeTo(m.labor[idle], 0.5);
+	closeTo(m.depletedFlow.gold[to], 10 * m.depleted[to]);
+	closeTo(m.depletedFlow.notes[to], 5 * m.depleted[to]);
+	closeTo(sum(m.labor) + sum(m.depleted), 1.3);
+	closeTo(sum(m.laborFlow.gold) + sum(m.depletedFlow.gold), 8);
+	closeTo(sum(m.laborFlow.notes) + sum(m.depletedFlow.notes), 4);
+	closeTo(m.walkedLabor, m.depleted[to]);
+});
+
+test('walking fatigue respects full depleted cells without deleting workers or money', () => {
+	const m = clearedMap(), from = economyIndex(10, 10), to = economyIndex(11, 10);
+	m.labor.fill(0); m.depleted.fill(0);
+	m.labor[from] = 0.8; m.depleted[to] = 1;
+	m.laborFlow.gold[from] = 8;
+	m.priceLabor.fill(0); m.priceLabor[to] = 1;
+	m.laborFlow.cap.fill(1); m.laborFlow.buyers = 0;
+	m.transport(m.laborFlow, m.labor, m.priceLabor);
+	assert.ok(m.labor[to] > 0);
+	closeTo(m.walkedLabor, 0);
+	closeTo(sum(m.labor) + sum(m.depleted), 1.8);
+	closeTo(sum(m.laborFlow.gold) + sum(m.depletedFlow.gold), 8);
+});
+
+test('repeated travel depletes fresh workers without creating population', () => {
+	const m = clearedMap(), a = economyIndex(10, 10), b = economyIndex(11, 10);
+	m.labor.fill(0); m.depleted.fill(0);
+	m.labor[a] = 0.8;
+	m.laborFlow.cap.fill(1); m.laborFlow.buyers = 0;
+	for (let n = 0; n < 600; n++) {
+		m.priceLabor.fill(0);
+		m.priceLabor[n % 120 < 60 ? b : a] = 1;
+		m.transport(m.laborFlow, m.labor, m.priceLabor);
+	}
+	assert.ok(sum(m.depleted) > 0.01);
+	closeTo(sum(m.labor) + sum(m.depleted), 0.8);
 });

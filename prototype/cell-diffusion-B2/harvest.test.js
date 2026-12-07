@@ -51,7 +51,7 @@ function harvestBalanced(model) {
 	closeTo(sum(h.food), h.seededFood + h.harvestedFood - h.eatenFood);
 	closeTo(sum(h.wood), h.seededWood + h.harvestedWood - h.usedWood - h.builtWood);
 	closeTo(model.money.total(), model.money.seeded + model.money.mined);
-	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor);
+	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor - model.walkedLabor);
 	closeTo(model.totalWorkers(), model.seededWorkers + model.splitWorkers - model.starvedWorkers);
 }
 

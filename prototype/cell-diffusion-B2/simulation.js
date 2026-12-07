@@ -308,7 +308,7 @@ class PriceEconomy {
 		this.harvest.reset();
 		this.founding.reset();
 		this.producedCoal = this.burnedCoal = this.producedGoods = this.consumedGoods = 0;
-		this.suppliedLabor = this.workedLabor = this.emittedDepleted = this.restedDepleted = 0;
+		this.suppliedLabor = this.workedLabor = this.walkedLabor = this.emittedDepleted = this.restedDepleted = 0;
 		this.coalRate = this.goodsRate = this.uptakeRate = 0;
 	}
 
@@ -516,6 +516,7 @@ class PriceEconomy {
 		const { requests, room, receiving, delta, buyers, cap, cell, carriesGold, gold, deltaGold, carriesNotes, notes, deltaNotes, intent, deltaIntent, paid, deltaPaid, owner } = scratch;
 		const knee = this.fieldKnee(price);
 		scratch.alt = alt;
+		if (scratch === this.laborFlow) this.workforce.walkTire.fill(0);
 		scratch.still.fill(1);
 		requests.fill(0);
 		receiving.fill(0);
@@ -572,6 +573,7 @@ class PriceEconomy {
 			if (bought > 0 && after > 1e-12 && scratch.payStream >= 0 && this.isBuyer(scratch, i)) this.buyArrival(scratch, i, bought * price[i]);
 			if (after <= 1e-12 && scratch.hasCost) scratch.cost[i] = 0;
 		}
+		if (scratch === this.laborFlow) this.workforce.tireWalkers();
 	}
 
 	buyArrival(scratch, i, bill) {
@@ -645,6 +647,7 @@ class PriceEconomy {
 			const to = NEIGHBORS[edge];
 			const amount = requests[edge] * receiving[to];
 			delta[to] += amount;
+			if (scratch === this.laborFlow) this.workforce.walkTire[to] += amount * (k < 4 ? WALK_TIRE_CARDINAL : WALK_TIRE_DIAGONAL);
 			amountOut += amount;
 			if (intent) deltaIntent[to] += intent[i] * amount;
 			if (goldHere > 0 && amount > 0) {

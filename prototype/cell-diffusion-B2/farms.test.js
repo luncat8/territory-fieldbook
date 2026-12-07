@@ -63,7 +63,7 @@ function checkAllLedgers(model) {
 	closeTo(sum(model.goods), model.producedGoods - model.consumedGoods);
 	closeTo(sum(h.wood), h.seededWood + h.harvestedWood - h.usedWood - h.builtWood);
 	closeTo(sum(h.food), h.seededFood + h.harvestedFood - h.eatenFood);
-	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor);
+	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor - model.walkedLabor);
 	closeTo(sum(model.depleted), model.emittedDepleted - model.restedDepleted);
 	closeTo(model.totalWorkers(), model.seededWorkers + model.splitWorkers - model.starvedWorkers);
 	closeTo(model.money.total(), model.money.seeded + model.money.mined);

@@ -57,7 +57,7 @@ function checkLedger(model) {
 	}
 	closeTo(sum(model.coal), model.producedCoal - model.burnedCoal);
 	closeTo(sum(model.goods), model.producedGoods - model.consumedGoods);
-	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor);
+	closeTo(sum(model.labor), model.suppliedLabor - model.workedLabor - model.walkedLabor);
 	closeTo(sum(model.depleted), model.emittedDepleted - model.restedDepleted);
 	assert.ok(Math.abs(model.money.total() - model.money.seeded - model.money.mined) < 1e-7);
 }

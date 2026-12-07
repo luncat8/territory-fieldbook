@@ -19,6 +19,7 @@ class EconomyTelemetry {
 		this.goodsHeld = $('goods-held');
 		this.laborMade = $('labor-made');
 		this.laborUsed = $('labor-used');
+		this.laborWalked = $('labor-walked');
 		this.laborHeld = $('labor-held');
 		this.depletedMade = $('depleted-made');
 		this.depletedRested = $('depleted-rested');
@@ -100,6 +101,7 @@ class EconomyTelemetry {
 		this.goodsHeld.textContent = this.values[1].toFixed(3);
 		this.laborMade.textContent = model.suppliedLabor.toFixed(3);
 		this.laborUsed.textContent = model.workedLabor.toFixed(3);
+		this.laborWalked.textContent = model.walkedLabor.toFixed(3);
 		this.laborHeld.textContent = this.laborTotal.toFixed(3);
 		this.depletedMade.textContent = model.emittedDepleted.toFixed(3);
 		this.depletedRested.textContent = model.restedDepleted.toFixed(3);

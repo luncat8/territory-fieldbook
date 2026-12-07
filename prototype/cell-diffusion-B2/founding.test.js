@@ -71,7 +71,7 @@ test('an idle cluster autonomously sites, builds and operates through the comple
 	assert.ok(m.producedWood > 0);
 	close(m.money.seeded, 0);
 	close(m.money.total(), m.money.seeded + m.money.mined);
-	close(sum(m.labor), m.suppliedLabor - m.workedLabor);
+	close(sum(m.labor), m.suppliedLabor - m.workedLabor - m.walkedLabor);
 	close(sum(m.depleted), m.emittedDepleted - m.restedDepleted);
 	close(sum(m.wood), m.harvest.seededWood + m.harvest.harvestedWood - m.harvest.builtWood - m.harvest.usedWood);
 });
