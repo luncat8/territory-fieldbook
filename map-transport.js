@@ -185,14 +185,17 @@ function transportTravel(start, budget) {
 
 // Multi-source Dijkstra: a buyer's bid is discounted by the cheapest haul back to it.
 // Negative keys let the same min-heap find max(bid - cost), with no per-buyer searches.
-function transportSpreadPrice(field, off, cost) {
+// `walk` (optional) is a walkability mask the caller owns; without one the price tables'
+// conductance decides which cells can hold or pass a bid.
+function transportSpreadPrice(field, off, cost, walk) {
 	const stepCost = cost * TRANSPORT_STEP_REF;
 	const size = world.size;
 	const n = world.n;
 	const stamp = ++transport.stamp;
 	let heap = 0;
 	for (let i = 0; i < n; i++) {
-		const price = transport.speed[i] > 0 ? Math.max(0, field[off + i]) : 0;
+		const land = walk ? walk[i] : transport.speed[i] > 0;
+		const price = land ? Math.max(0, field[off + i]) : 0;
 		transport.seen[i] = stamp;
 		transport.time[i] = -price;
 		if (price > 0) heap = transportHeapPush(heap, -price, i);

@@ -269,6 +269,7 @@ function mapeReset() {
 	mapeForageReset();
 	mapeFoundingReset();
 	mapeWorkersReset();
+	mapePressureReset();
 }
 
 function mapeSeedSurvey() {

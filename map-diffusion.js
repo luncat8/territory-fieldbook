@@ -245,8 +245,9 @@ function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, wo
 	return workTotal;
 }
 
-// Workforce pulls respond to unfilled job slots and cash-backed wage offers.
-function mapeStepWorkforce(dt) {
+// The job pull every worker mode climbs: demand injected every tick and faded by diffusion.
+// In fluid mode map-pressure.js also overlays the mine pressure field on this same buffer.
+function mapeStepWorkforceFade(dt) {
 	const n = world.n;
 	const job = mape.jobNeed;
 	const work = mape.workforce;
@@ -289,9 +290,16 @@ function mapeDiffusionTick(dt) {
 	goods.set(goodsNext);
 	if (mape.itemFlow === 'particles') mapeParcelStep(dt);
 	mapeUseDiffusionStock(dt);
-	mapeStepWorkforce(dt);
-	if (mape.workerFlow === 'diffusion') mapeFluidStep(dt);
-	else if (mape.workerFlow === 'particles') mapeWorkersStep(dt);
+	// Both worker modes read the same pull buffer. The faded field is the baseline; in fluid mode
+	// map-pressure.js overlays the mine pressure field on it, reach the fade cannot cover alone.
+	if (mape.workerFlow === 'diffusion') {
+		mapeStepWorkforceFade(dt);
+		mapeStepWorkforce(dt);
+		mapeFluidStep(dt);
+	} else if (mape.workerFlow === 'particles') {
+		mapeStepWorkforceFade(dt);
+		mapeWorkersStep(dt);
+	}
 	// Transit is the in-flight ledger shared by both particle engines: recompose it from the
 	// live totals after both have run, so parcels never claim bag mass or the reverse.
 	if (mape.itemFlow === 'particles' || mape.workerFlow === 'particles') {

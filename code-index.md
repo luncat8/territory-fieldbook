@@ -30,7 +30,8 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `map-industry.js` | `mapeJobTotals` | Mine/factory pools, deposit locks, workshops and forestry production |
 | `map-farm.js` | `mapeFarm*` | Farm fields: clearing to farmland, one worker per cell, batch harvest and food |
 | `map-kernels.js` | `mapeDiffuse*`, `mapePush*`, `mapePushMoved` | Single-pass kernels: conductance Jacobi, CO2 pairwise pass, bounded transfer, gradient push with per-direction accepted moves |
-| `map-diffusion.js` | `mapeDiffusionTick`, `mapeStepDiffusion`, `mapeResetMarketFields` | Single mode-parametric tick, signed demand initialization/injection, diffusion haul and worker flow |
+| `map-diffusion.js` | `mapeDiffusionTick`, `mapeStepDiffusion`, `mapeStepWorkforceFade`, `mapeResetMarketFields` | Single mode-parametric tick, signed demand initialization/injection, diffusion haul and worker flow, the faded job pull every worker mode climbs |
+| `map-pressure.js` | `mapePressure`, `mapeStepWorkforce`, `mapePressureSeedMines` | Gas (pressure) job pull: delivered job value over the walk graph, solved on a short stride and overlaid on the faded pull for fluid workers; the mine reach source |
 | `map-factory-scan.js` | `mapeScanRegion`, `mapeScanStock` | Shared factory placement scan: region need, site choice, road-mode delivered-price margins and kind selection |
 | `map-price-road.js` | `mapeRoadPrice`, `mapeRoadDemand` | Stock-based Sites price law, graph-discounted buyer bids and shared stock antidemand; no item transport |
 | `map-intake.js` | `mapeIntake*`, `mapePrepareIntake` | Per-cell facility queue duration (`mape.intakeSeconds`), shared capacity law, preallocated admission ceilings, parcel room (`mapeIntakeRoom`) and household service |

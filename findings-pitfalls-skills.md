@@ -761,3 +761,18 @@ solve along the walk graph does reach (109…27 s over the same sweep at cost 0.
 costs ~0.15 ms per solve warmed; use it when reach matters, and keep the faded field for
 local work. Corollary: never "balance" reach with the tire rate — the two are unrelated
 levers. Measure a solve after JIT warmup (single-call timing read 4 ms, 0.14 ms warm).
+
+## a global pull is an auction; a local one is a queue
+
+Replacing a faded job pull with a single delivered-value field for *every* site makes staffing
+a winner-take-all auction: a 32-crew plant near a town out-bids every mine and workshop on the
+map (measured: the survey stood at 19 of 32 factories building, 13 active, staff share 0.21,
+the mine holding 0.00 fresh at 120 s, and two money gates lost their fixtures). Additive crew
+size is what does it; normalizing to a crew share stops the giant but then the field is flat
+enough that reach collapses (d6 0 of 120). The shipped fade is local, which is exactly why near
+work stays alive. Keep the fade as the baseline and overlay the pressure field only where it is
+needed — mines, the one site a player asks to work at a distance. Seed a mine with its full
+crew need while it has any unfilled slot: seeding only the remainder switches the pull off as
+the first wave tires, because the tired workers still camp on the mine (d16 42 s vs 105 s).
+Present effort for the pull is the fresh pool; `mapeFluidSpendAt` moves fresh into depleted, so
+counting depleted cuts the pull exactly when it is needed.

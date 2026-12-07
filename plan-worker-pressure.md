@@ -1,9 +1,17 @@
 # Worker pressure plan — long-reach job pull for the fluid workforce
 
-Standalone design. Replaces the fluid worker's faded-diffusion job and rest pulls with a
-delivered-value (pressure) field solved along the walk graph, so a settlement can staff a mine
-tens of cells away without giving workers individual identity. Scope: the `workerFlow:
-'diffusion'` mode only; particle workers are untouched and stay the identity-rich mode.
+Standalone design. Adds a delivered-value (pressure) job pull, solved along the walk graph, on
+top of the fluid worker's faded-diffusion pull, so a settlement can staff a mine tens of cells
+away without giving workers individual identity. Scope: the `workerFlow: 'diffusion'` mode
+only; particle workers are untouched and stay the identity-rich mode.
+
+Status: P.1–P.3 shipped as an **overlay**, not a replacement. A single pressure field for every
+job turns staffing into a global auction — a 32-crew plant near a town out-bid every mine and
+workshop on the map, the survey ran on one plant and the money gates lost their fixtures. So the
+faded field stays the baseline for all sites (it keeps near work alive because it is local) and
+the pressure field is seeded from **mines only** and laid over it, raising cells the fade cannot
+reach. The rest pull keeps its shipped faded law (P.3 allows that: the tired pool is already
+near its town). Every other section below describes the shipped shape.
 
 Sources: `engine-differences.md` (measured limit of the shipped field), `draft/workers-food.md`
 (fluid workers have no personal food fate), `draft/transfer-engines.md` (workers are a separate
