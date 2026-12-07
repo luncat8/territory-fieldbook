@@ -157,7 +157,7 @@ function mapePopulationGrowth(dt) {
 		const own = mapeSubsistence(i);
 		const imports = mapePopulationImports(i);
 		const feed = own + (1 - own) * imports;
-		const cap = settlement && mape.workerFlow === 'diffusion'
+		const cap = settlement && mapeWorkerIsFluid()
 			? Math.max(before, mapeFluidCapacity(i))
 			: Math.max(before, mapePopCapacity(i));
 		const influence = 1 + MAPE_INFLUENCE_GROWTH * mapePlayerInfluence(i);

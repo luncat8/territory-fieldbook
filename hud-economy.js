@@ -4,9 +4,9 @@
 const HUD_TRANSFER = [
 	['priceFlow', 'price transfer', 'Stock pushes down signed demand at its cell. Diffusion spreads the signal across land; Road graph discounts buyer prices by terrain travel cost (water blocks routes).'],
 	['itemFlow', 'items transfer', 'Items climb the price gradient. Diffusion spreads stock cell to cell; Particles carry loads from depots to buyers, who pay on delivery.'],
-	['workerFlow', 'workers transfer', 'Fresh workforce travels to jobs and returns exhausted; walkers bank wage gold at home. Density fields cannot keep individual identity.']
+	['workerFlow', 'workers transfer', 'Diffusion climbs a faded pull; Diff+gas overlays mine pressure; Gas solves walk-graph job and rest pulls with walking depletion and a conserved pool; Particles track individual walkers. Density fields cannot keep individual identity.']
 ];
-const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', road: 'Road graph', particles: 'Particles' };
+const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', 'diff-gas': 'Diff+gas', gas: 'Gas', road: 'Road graph', particles: 'Particles' };
 
 const HUD_MONEY_ISSUER_NAMES = ['1 bank', '2 banks'];
 const HUD_MONEY_STRATEGY_NAMES = ['Bold', 'Steady', 'Cautious'];
@@ -246,7 +246,7 @@ function hudUpdateInspect() {
 	let text = 'Settlements ' + mape.settleCount + ' (' + pct + '%) · pop ' + Math.round(mape.totalPop) +
 		'\nCell ' + x + ',' + y + ' · ' + TERRAIN_NAME[world.terrain[idx]] + ' · speed ' + (transport.speed ? transport.speed[idx].toFixed(2) : '—') +
 		' · pop ' + mape.pop[idx].toFixed(1) + ' · need ' + mape.jobNeed[idx].toFixed(0) +
-		' · pull ' + mape.workforce[idx].toFixed(2) + (mape.workerFlow === 'diffusion' ? ' · rest ' + mape.wfRestPull[idx].toFixed(2) : '') +
+		' · pull ' + mape.workforce[idx].toFixed(2) + (mapeWorkerIsFluid() ? ' · rest ' + mape.wfRestPull[idx].toFixed(2) : '') +
 		' · settle ' + world.settleValue[idx].toFixed(2) + ' · waste ' + Math.round(100 * land.disturbed[idx]) + '%';
 	text += hudForestReadout(idx);
 	for (let r = 0; r < MAPE_R; r++) {
@@ -254,7 +254,7 @@ function hudUpdateInspect() {
 		text += (r % 2 === 0 ? '\n' : ' · ') + MAPE_RES_NAME[r] +
 			' d ' + hudSigned(mape.demand[slot]) + ' s ' + mape.goods[slot].toFixed(2);
 	}
-	if (mape.workerFlow === 'diffusion') {
+	if (mapeWorkerIsFluid()) {
 		text += '\nfresh ' + mape.wfFresh[idx].toFixed(1) + ' · depleted ' + mape.wfDepleted[idx].toFixed(1) + ' · carried ' + mapeWalletAt(idx).toFixed(2);
 		if (mapeIsSettlement(idx)) text += '\nSettlement room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
 	} else {
@@ -395,7 +395,7 @@ function hudUpdateWorkforce() {
 	if (!el) return;
 	const t = mapeJobSummary();
 	let text = 'Workforce ' + t.staffed.toFixed(1) + '/' + Math.round(t.slots) + ' staffed · open ' + t.open.toFixed(1);
-	if (mape.workerFlow === 'diffusion') {
+	if (mapeWorkerIsFluid()) {
 		text += '\nfresh ' + t.fresh.toFixed(1) + ' · depleted ' + t.depleted.toFixed(1);
 		text += '\nrested ' + mape.fluidRested.toFixed(1) + ' · spawned ' + mape.fluidSpawned;
 	} else {

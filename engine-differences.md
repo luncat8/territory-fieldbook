@@ -9,17 +9,19 @@ identity exists; adding it to the other mode is not "parity", it is cost without
 This document is the standing answer to "why do the engines differ here?", so nobody
 re-implements a missing mechanism in a mode that cannot carry it.
 
-| capability | items by diffusion (cell) | items by particles | workers by diffusion (fluid) | workers by particles |
-|---|---|---|---|---|
-| per-item cost basis carried while moving | no — decay is implicit in field fade | yes, per parcel | — | — |
-| food bag, hunger, starvation death | — | — | **no** | **yes**, the only mode with a personal food fate |
-| personal wallet carried between cells | — | — | companions on the pool, exact mass-weighted share (E.4) | per-worker gold/notes on the particle (E.6) |
-| worker identity, diary, wealth dot-plot | — | — | **no** — a density field cannot track one person | **yes** |
-| wage settlement | — | — | pool share, prepaid into the crew | pool share, prepaid into the crew, then banked on rest |
-| item revenue | consumption billing, coin streams climb the seller ask | paid at parcel admission, split haul/owner | follows `itemFlow` | follows `itemFlow` |
-| rest | — | — | settlement absorbs depleted pool | room, shelter (free, slower) or forage |
-| who can rest where | — | — | towns only | towns, shelters beyond reach, or foraging on the move |
-| founding a hamlet | — | — | spawn on pooled depleted | shelter gather → re-home walkers |
+| capability | items by diffusion (cell) | items by particles | workers: diffusion / diff+gas | workers: gas (pressure) | workers: particles |
+|---|---|---|---|---|---|
+| per-item cost basis carried while moving | no — decay is implicit in field fade | yes, per parcel | — | — | — |
+| food bag, hunger, starvation death | — | — | **no** | **no** | **yes**, the only mode with a personal food fate |
+| personal wallet carried between cells | — | — | companions on the pool, exact mass-weighted share (E.4) | companions on the pool, exact mass-weighted share | per-worker gold/notes on the particle (E.6) |
+| worker identity, diary, wealth dot-plot | — | — | **no** — density field | **no** — density field | **yes** |
+| workforce pool size | — | — | generated (`MAPE_WF_GEN = 0.05/s`) + recycled (`fresh + depleted` grows over time) | **conserved** (`fresh + depleted === totalPop`) | **conserved** (discrete walkers) |
+| walking distance limit | — | — | faded pull (~4-cell decay); `diff+gas` adds mine pressure overlay; time tiring only | walk-graph pull + exponential per-step terrain depletion (`~10..14` cells, steady over time) | bag food / shelter reach |
+| wage settlement | — | — | pool share, prepaid into the crew | pool share, prepaid into the crew | pool share, prepaid into the crew, then banked on rest |
+| item revenue | consumption billing, coin streams climb the seller ask | paid at parcel admission, split haul/owner | follows `itemFlow` | follows `itemFlow` | follows `itemFlow` |
+| rest | — | — | settlement absorbs depleted pool (faded rest pull) | settlement absorbs depleted pool (walk-graph rest pull) | room, shelter (free, slower) or forage |
+| who can rest where | — | — | towns only | towns only | towns, shelters beyond reach, or foraging on the move |
+| founding a hamlet | — | — | spawn on pooled depleted | spawn on pooled depleted | shelter gather → re-home walkers |
 
 ## The rule
 
@@ -64,11 +66,15 @@ the town and the walker wavefront stalls out long before a distant mine:
 - Walking speed is **not** the fix either: 2× and 3.3× the shipped walk rate staff a 14-cell
   mine only 5–8 s of 120 and leave the mid-range erratic, because the flat pull gives the
   walker no sustained direction to follow.
-- A **pressure (delivered-value) pull** does reach: bid = unmet job value, discounted by walking
-  cost along the walk graph (`transportSpreadPrice`, the road-price solver) instead of faded
-  diffusion, staffs a mine at every distance tested — 109/105/104/102/86/66/37/27 s at
-  4/6/8/10/12/16/20/24 cells (cost 0.03 per meadow step). It is a new engine, not a rate tweak;
-  its plan is `plan-worker-pressure.md`.
+- A **pure gas (`gas`) engine** (`plan-worker-pressure.md`) solves both job and rest pulls on
+  the walk graph with normalized per-worker bids (`~1.0`), exponential per-step walking
+  depletion (`MAPE_GAS_WALK_TIRE = 0.22` per meadow step), active-crew shift tiring
+  (`0.08/s`), and a conserved `fresh + depleted === totalPop` pool. Flat meadow steady crew
+  (`pop = 60`, `hire = 1.0`, out of 12): `4: 12.5 · 6: 12.1 · 8: 10.6 · 10: 9.2 · 12: 6.0 ·
+  14: 3.9 · 16: 2.5 · 18: 1.6 · 20: 1.0 · 24: 0.0` — strictly monotone, invariant from 120 s
+  to 600 s, centered at 12 cells (forest `0.4×`, road `2×`). The hybrid **`diff-gas`** mode
+  keeps the faded baseline and overlays mine-only pressure (`cost = 0.03/step`), without
+  normalizing headcount or pool generation.
 - Particle workers do not have this limit at all: on scene `a` (120 s) particle workers mined
   1207 vs 197 for the fluid field, and staffed 5/5 mines evenly.
 - Field measurement in the meantime: the fluid field staffs jobs out to about 12 cells, but

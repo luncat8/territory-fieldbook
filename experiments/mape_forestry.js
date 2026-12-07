@@ -31,7 +31,7 @@ function place(kind, x, y) {
 	const f = mapeAddFactory(x, y, MAPE_FACTORY_STATE.ACTIVE, kind);
 	assert.ok(f >= 0);
 	mape.pop[idx] = MAPE_FACTORY_WORKERS;
-	if (mape.workerFlow === 'diffusion') mape.wfFresh[idx] = 100;
+	if (mapeWorkerIsFluid()) mape.wfFresh[idx] = 100;
 	return idx;
 }
 

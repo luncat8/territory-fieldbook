@@ -776,3 +776,22 @@ crew need while it has any unfilled slot: seeding only the remainder switches th
 the first wave tires, because the tired workers still camp on the mine (d16 42 s vs 105 s).
 Present effort for the pull is the fresh pool; `mapeFluidSpendAt` moves fresh into depleted, so
 counting depleted cuts the pull exactly when it is needed.
+
+## fluid workforce reach bugs: pool inflation, missing step tire, raw-crew bids & pre-read burn
+
+Three separate flaws caused infinite commuting reach and the global-auction failure in the first
+gas-pressure replacement:
+1. `mapeFluidGenerate` mints `pop × 0.05/s` fresh forever while `mapeFluidRest` also recycles
+   100% of `depleted` back into `fresh` with no sink (except `-10` on hamlet spawn), so total
+   pool climbs `1× → 7×` (120 s) → `16×` (300 s) and reach creeps outward indefinitely.
+2. `mapeFluidTire` only applies uniform time decay (`0.02/s`, ≈ 45–65 meadow cells); edge step
+   effort from `mapePushUpGradient` was discarded, so walking had zero distance/terrain cost.
+3. Seeding raw headcount (`need × hire`, 8..32) with `cost = 0.03/step` gave a 267–1067 cell
+   horizon (16× map width) where a 32-crew plant outbid a 12-crew mine from 667 cells away;
+   normalizing per-worker bid (`urgency × hireFactor ≈ 1.0`, `cost = 0.05/step`) keeps every
+   site inside a local cone without collapsing the gradient slope. Also `MAPE_WF_SPEND = 1.0/s`
+   runs before `mapeStepMines`, zeroing partial incoming waves unless scaled by active crew
+   `min(fresh, need) × shiftTire`.
+4. `mapeWorkersBankAll` checked `P.gold[w] > MAPE_WORKER_EPS` (`1e-6`), silently dropping sub-eps
+   dust gold (`-1.2e-9` across ~1160 walkers) during `mapeWorkersDisband()` mode switches; always
+   use `> 0` when draining a pool before clearing it.

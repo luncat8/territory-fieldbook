@@ -33,7 +33,7 @@ function mapeWalletReset() {
 }
 
 function mapeWalletOn() {
-	return mape.workerFlow === 'diffusion';
+	return mapeWorkerIsFluid();
 }
 
 // Shares are measured against the pool before the push, so carried money leaves with exactly the
@@ -151,6 +151,18 @@ function mapeWalletRemit(c, i, amount) {
 	}
 }
 
+function mapeWalletDrain(pools, i, share) {
+	const all = share >= 1;
+	for (let c = 0; c < mapeWallet.channels; c++) {
+		if (!mapeWallet.live[c]) continue;
+		const money = pools[c];
+		const g = all ? money[i] : money[i] * share;
+		if (g === 0) continue;
+		money[i] = all ? 0 : money[i] - g;
+		mapeWalletRemit(c, i, g);
+	}
+}
+
 // Money left on an emptied pool cell rides the wage stream home instead of vanishing with the dust.
 function mapeWalletSweep() {
 	const n = world.n;
@@ -204,6 +216,6 @@ function mapeWalletAddView(view, cells, count) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		mapeWallet, mapeWalletPrepare, mapeWalletReset, mapeWalletOn, mapeWalletShift, mapeWalletHandOff, mapeWalletTire,
-		mapeWalletDiffuse, mapeWalletBank, mapeWalletDeliver, mapeWalletSweep, mapeWalletTotal, mapeWalletAt, mapeWalletAddView
+		mapeWalletDiffuse, mapeWalletBank, mapeWalletDrain, mapeWalletDeliver, mapeWalletSweep, mapeWalletTotal, mapeWalletAt, mapeWalletAddView
 	};
 }

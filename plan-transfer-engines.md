@@ -14,7 +14,7 @@ M.10 Phase C.
 - Three selectors on `mape`, independent and always combinable:
   - `mape.priceFlow`: `'diffusion'` (default) | `'road'` — how demand/price spreads.
   - `mape.itemFlow`: `'diffusion'` (default) | `'particles'` — how items travel.
-  - `mape.workerFlow`: `'particles'` (final default) | `'diffusion'` — how workers travel.
+  - `mape.workerFlow`: `'diffusion'` (default) | `'diff-gas'` | `'gas'` | `'particles'` — how workers travel (`'diff-gas'` and `'gas'` are detailed in `plan-worker-pressure.md`).
 - One money kernel (`map-money-banks.js` + `map-money-particle.js` over the `map-money-gold.js`
   substrate) under every combination; no money selector. Wallet transport follows
   `mape.workerFlow`; facility revenue follows `mape.itemFlow`.
@@ -188,7 +188,7 @@ diffusion workers need no separately diffusing money field: their money is the c
 
 ## E.7 Combination matrix and close-out
 
-- All eight combinations run one reference scene each; smoke invariants hold per combination
+- All sixteen combinations (`2 × 2 × 4`) run one reference scene each; smoke invariants hold per combination
   (money residual, goods/workforce conservation, finite prices, no NaN).
 - `experiments/` matrix gate replaces per-engine probes; README gains the three pickers.
 - Manual pass list (L2): place/remove a town under each price mode and watch demand respond;

@@ -591,7 +591,7 @@ function mapeWorkersCarried() {
 function mapeWorkersBankAll() {
 	const P = mapeWorkers;
 	for (let w = 0; w < P.count; w++) {
-		if (P.gold[w] > MAPE_WORKER_EPS) {
+		if (P.gold[w] > 0) {
 			mapeGoldCreditResidents(P.home[w], P.gold[w]);
 			P.gold[w] = 0;
 		}

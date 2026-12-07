@@ -17,7 +17,7 @@ const MAPE_VIEW_DEMAND_NAMES = MAPE_VIEW_DEMAND_IDS.map(id => MAPE_VIEW_ITEM_NAM
 const MAPE_TRANSFER_MODES = {
 	priceFlow: ['diffusion', 'road'],
 	itemFlow: ['diffusion', 'particles'],
-	workerFlow: ['diffusion', 'particles']
+	workerFlow: ['diffusion', 'diff-gas', 'gas', 'particles']
 };
 const MAPE_FIELD = { DEMAND: 0, GOODS: 1, POP: 2, WORKFORCE: 3 };
 const MAPE_FACTORY_STATE = { GONE: 0, BUILDING: 1, ACTIVE: 2, IDLE: 3 };
@@ -309,8 +309,13 @@ function mapeTransferAvailable(selector, mode) {
 	return Object.hasOwn(MAPE_TRANSFER_MODES, selector) && MAPE_TRANSFER_MODES[selector].includes(mode);
 }
 
+function mapeWorkerIsFluid() {
+	return mape.workerFlow !== 'particles';
+}
+
 function mapeSetTransfer(selector, mode) {
 	if (!mapeTransferAvailable(selector, mode) || mape[selector] === mode) return false;
+	const prev = mape[selector];
 	// Reject unavailable modes before touching stock or wallets.
 	mape[selector] = mode;
 	if (selector === 'itemFlow' && mode === 'diffusion') mapeParcelDrop();
@@ -319,8 +324,9 @@ function mapeSetTransfer(selector, mode) {
 		mapeWarmDemand(true);
 	}
 	if (selector === 'workerFlow') {
-		if (mode === 'particles') mapeWorkersSeed(true);
-		else {
+		if (mode === 'particles') {
+			mapeWorkersSeed(true);
+		} else if (prev === 'particles') {
 			// Walkers bank their carried gold; unspent bag rations leave with the mode (they
 			// were minted at switch-in), then the field pool reopens as the residents are.
 			mapeWorkersDisband();
@@ -329,7 +335,14 @@ function mapeSetTransfer(selector, mode) {
 				fresh[i] = mape.pop[i];
 				mape.wfDepleted[i] = 0;
 			}
+		} else if (mode === 'gas') {
+			mapeGasNormalizePool();
 		}
+		mape.workforce.fill(0);
+		if (prev === 'gas' || mode === 'gas') mape.wfRestPull.fill(0);
+		mapePressureReset();
+		if (mode === 'gas') mapeGasWarmPulls();
+		else if (mode === 'diff-gas') mapePressureWarmOverlay();
 	}
 	// Crossings move mass between stock and in-flight forms outside the tick, so transit is
 	// recomposed here from the live totals — parcels and worker bags share the field.
@@ -440,7 +453,7 @@ function mapePopResidual() {
 
 if (typeof module !== 'undefined') {
 	module.exports = {
-		mape, mapeInit, mapeStep, mapeStepMoney, mapeField, mapeSetTransfer, mapeTransferAvailable, MAPE_TRANSFER_MODES, mapeWorkPresent,
+		mape, mapeInit, mapeStep, mapeStepMoney, mapeField, mapeSetTransfer, mapeTransferAvailable, mapeWorkerIsFluid, MAPE_TRANSFER_MODES, mapeWorkPresent,
 		mapeFinishSetup, mapeSeedSurvey, mapeLedgerResidual, mapePopResidual, MAPE_R, MAPE_RES, MAPE_RES_NAME, MAPE_FIELD, MAPE_FACTORY_STATE, MAPE_FACTORY_STATE_NAME, MAPE_FACTORY_KIND, MAPE_FACTORY_KIND_NAME, MAPE_FACTORY_WORKERS, MAPE_FACTORY_BUILD_WORKERS, MAPE_FACTORY_BUILD_SEC,
 		MAPE_VIEW_ITEM, MAPE_VIEW_ITEM_NAME, MAPE_VIEW_ITEM_LABEL, MAPE_VIEW_AMOUNT_IDS, MAPE_VIEW_DEMAND_IDS, MAPE_VIEW_AMOUNT_NAMES, MAPE_VIEW_DEMAND_NAMES,
 		MAPE_VIEW_POP_MAX, MAPE_VIEW_JOB_MAX, MAPE_VIEW_PULL_REF, MAPE_VIEW_POOL_MAX

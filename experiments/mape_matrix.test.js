@@ -1,4 +1,4 @@
-// owns: E.7 gate — all eight transfer combinations on one reference scene with smoke invariants,
+// owns: E.7 gate — all sixteen transfer combinations on one reference scene with smoke invariants,
 // engine engagement markers and headless passes of the plan's manual list
 // run: node --test experiments/mape_matrix.test.js
 'use strict';
@@ -81,6 +81,9 @@ function smokeInvariants(label, base) {
 		assert.ok(nonNegFinite(mapeWorkers.gold.subarray(0, mapeWorkers.count)) && nonNegFinite(mapeWorkers.food.subarray(0, mapeWorkers.count)), 'walker pockets finite: ' + label);
 	} else {
 		assert.ok(nonNegFinite(mape.wfFresh) && nonNegFinite(mape.wfDepleted), 'fluid pools finite: ' + label);
+		if (mape.workerFlow === 'gas') {
+			assert.ok(Math.abs(poolSum() - mape.totalPop) < 0.05, 'gas pool matches population: ' + label + ' ' + poolSum().toFixed(4) + ' vs ' + mape.totalPop.toFixed(4));
+		}
 	}
 	if (mape.itemFlow === 'particles') assert.ok(nonNegFinite(mapeParcels.amount.subarray(0, mapeParcels.count)), 'parcel loads finite: ' + label);
 	if (mape.itemFlow === 'particles' || mape.workerFlow === 'particles') {
@@ -92,7 +95,7 @@ function smokeInvariants(label, base) {
 	assert.ok(Math.abs(mapeKernelNoteDrift(0) + mapeKernelNoteDrift(1)) < 1e-9, 'note drift: ' + label);
 }
 
-test('all eight combinations hold the smoke invariants and run their engines', () => {
+test('all sixteen combinations hold the smoke invariants and run their engines', () => {
 	for (const price of MAPE_TRANSFER_MODES.priceFlow) {
 		for (const items of MAPE_TRANSFER_MODES.itemFlow) {
 			for (const workers of MAPE_TRANSFER_MODES.workerFlow) {

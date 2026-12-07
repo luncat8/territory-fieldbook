@@ -33,7 +33,12 @@ How physical items travel from producers to buyers.
 - by particles (default; as in the particle engine): workers are individuals with identity,
   personal wallets, home and job choice.
 - by diffusion (the cell engine): workers are density fields (fresh/depleted) that advect to
-  jobs; individual identity cannot be kept in this mode.
+  jobs along a faded diffusion pull; individual identity cannot be kept in this mode.
+- by diff+gas (hybrid): faded diffusion pull baseline with a walk-graph pressure overlay for
+  active mines; shares the diffusion density pools and companion wallets.
+- by gas (pressure): pure walk-graph delivered-value pulls for both jobs and settlement rest,
+  bounded per-worker bids, terrain-weighted walking fresh depletion and a conserved
+  fresh + depleted pool matching resident population; density field with companion wallets.
 
 ## money
 

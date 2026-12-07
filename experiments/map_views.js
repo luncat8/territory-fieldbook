@@ -83,6 +83,10 @@ check('amount_depleted_legend', elements.get('ui-map-layer').textContent === 'Am
 check('depleted_flow_controls_enabled', !elements.get('ui-flow').disabled && !elements.get('ui-flow-motion').disabled);
 run('hud.itemRadios[7].click()');
 check('fresh_flow_controls_enabled', !elements.get('ui-flow').disabled);
+run('hudSetTransfer("workerFlow", "diff-gas")');
+check('diff_gas_worker_mode_keeps_flow', !elements.get('ui-flow').disabled && run('mape.workerFlow === "diff-gas"'));
+run('hudSetTransfer("workerFlow", "gas")');
+check('gas_worker_mode_keeps_flow', !elements.get('ui-flow').disabled && run('mape.workerFlow === "gas"'));
 run('hudSetTransfer("workerFlow", "particles")');
 check('available_worker_mode_switches_flow', elements.get('ui-flow').disabled && run('mape.workerFlow === "particles"'));
 run('hudSetTransfer("workerFlow", "diffusion")');

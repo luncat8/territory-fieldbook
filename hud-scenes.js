@@ -80,7 +80,7 @@ function hudSceneInspect(el) {
 	text += '\nCell ' + x + ',' + y + ' · ' + TERRAIN_NAME[world.terrain[idx]] + ' · speed ' + (transport.speed ? transport.speed[idx].toFixed(2) : '—') + ' · settle ' + world.settleValue[idx].toFixed(2) + ' · stock ' + mape.goods[p].toFixed(2) + ' · pull ' + mape.demand[p].toFixed(3) +
 		'\nNet flow ' + hudFlowRate(p).toFixed(2) + '/s';
 	text += hudForestReadout(idx);
-	if (mape.workerFlow === 'diffusion' && mapeIsSettlement(idx)) {
+	if (mapeWorkerIsFluid() && mapeIsSettlement(idx)) {
 		text += '\nPopulation ' + mape.pop[idx].toFixed(1) + ' · room ' + mapeFluidFreeSpace(idx).toFixed(1) + ' / ' + mapeFluidCapacity(idx).toFixed(1) + ' · migration signal ' + hudSigned(mape.wfMigration[idx] * MAPE_WF_MIGRATION_SHARE) + '/s';
 	}
 

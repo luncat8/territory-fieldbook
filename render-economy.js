@@ -369,7 +369,7 @@ function renderParcelDots(ctx) {
 }
 
 function renderHasFlowItem(item) {
-	return item <= MAPE_RES.CO2 || item === MAPE_VIEW_ITEM.MONEY || (mape.workerFlow === 'diffusion' && (item === MAPE_VIEW_ITEM.FRESH || item === MAPE_VIEW_ITEM.DEPLETED));
+	return item <= MAPE_RES.CO2 || item === MAPE_VIEW_ITEM.MONEY || (mapeWorkerIsFluid() && (item === MAPE_VIEW_ITEM.FRESH || item === MAPE_VIEW_ITEM.DEPLETED));
 }
 
 function renderGoodsFlow(ctx) {

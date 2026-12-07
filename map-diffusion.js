@@ -245,8 +245,7 @@ function mapeTransportSlice(r, size, terrain, demand, goods, next, pop, work, wo
 	return workTotal;
 }
 
-// The job pull every worker mode climbs: demand injected every tick and faded by diffusion.
-// In fluid mode map-pressure.js also overlays the mine pressure field on this same buffer.
+// Faded workforce job pull used by diffusion, diff-gas (as baseline) and particle workers.
 function mapeStepWorkforceFade(dt) {
 	const n = world.n;
 	const job = mape.jobNeed;
@@ -290,12 +289,15 @@ function mapeDiffusionTick(dt) {
 	goods.set(goodsNext);
 	if (mape.itemFlow === 'particles') mapeParcelStep(dt);
 	mapeUseDiffusionStock(dt);
-	// Both worker modes read the same pull buffer. The faded field is the baseline; in fluid mode
-	// map-pressure.js overlays the mine pressure field on it, reach the fade cannot cover alone.
 	if (mape.workerFlow === 'diffusion') {
+		mapeStepWorkforceFade(dt);
+		mapeFluidStep(dt);
+	} else if (mape.workerFlow === 'diff-gas') {
 		mapeStepWorkforceFade(dt);
 		mapeStepWorkforce(dt);
 		mapeFluidStep(dt);
+	} else if (mape.workerFlow === 'gas') {
+		mapeGasStep(dt);
 	} else if (mape.workerFlow === 'particles') {
 		mapeStepWorkforceFade(dt);
 		mapeWorkersStep(dt);

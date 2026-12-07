@@ -56,7 +56,7 @@ if (!bootError) {
 		result.startsOnSupply = run('render.view === VIEW.AMOUNT && mape.viewItem === MAPE_RES.GOODS') && !result.itemGroup.hidden;
 		result.viewGroup.children[0].children[0].click();
 		result.itemHiddenOnTerrain = result.itemGroup.hidden === true;
-		result.transferControls = result.transferGroups.every(group => group.children.length === 2 && group.children[0].children[0].checked && !group.children[0].children[0].disabled && group.attributes['role'] === 'radiogroup');
+		result.transferControls = result.transferGroups.every((group, i) => group.children.length === [2, 2, 4][i] && group.children[0].children[0].checked && !group.children[0].children[0].disabled && group.attributes['role'] === 'radiogroup');
 		result.workforceStats = elements.get('ui-workforce-stats').textContent;
 		result.actionButtons = run('$("ui-actions").children.length');
 		result.siteText = run('$("ui-site").textContent');
@@ -212,8 +212,12 @@ if (!bootError) {
 			group.dispatch('pointerover', { target: radio });
 			radio.click();
 		}
+		run('hudSetTransfer("workerFlow", "diff-gas")');
+		const diffGasOn = run('mape.workerFlow === "diff-gas"') && result.transferGroups[2].children[1].children[0].checked;
+		run('hudSetTransfer("workerFlow", "gas")');
+		const gasOn = run('mape.workerFlow === "gas"') && result.transferGroups[2].children[2].children[0].checked;
 		run('hudSetTransfer("priceFlow", "road"); hudSetTransfer("itemFlow", "particles"); hudSetTransfer("workerFlow", "particles")');
-		result.roadSelected = run('mape.priceFlow === "road" && mape.itemFlow === "particles" && mape.workerFlow === "particles"') && result.transferGroups[0].children[1].children[0].checked && result.transferGroups[1].children[1].children[0].checked && result.transferGroups[2].children[1].children[0].checked;
+		result.roadSelected = diffGasOn && gasOn && run('mape.priceFlow === "road" && mape.itemFlow === "particles" && mape.workerFlow === "particles"') && result.transferGroups[0].children[1].children[0].checked && result.transferGroups[1].children[1].children[0].checked && result.transferGroups[2].children[3].children[0].checked && result.transferGroups[2].children.map(c => c.children[1].textContent).join('|') === 'Diffusion|Diff+gas|Gas|Particles';
 		run('hudSetTransfer("priceFlow", "diffusion"); hudSetTransfer("itemFlow", "diffusion"); hudSetTransfer("workerFlow", "diffusion")');
 		result.switchKeptProgress = beforeSwitch === run('[clock.seconds, party.x, party.y, mapeGoodsTotal(), mape.viewItem, mapeMoneyResidual()].join(":")');
 		result.transferNotes = /signed/.test(elements.get('ui-priceFlow-note').textContent) && /gradient/.test(elements.get('ui-itemFlow-note').textContent) && /identity/.test(elements.get('ui-workerFlow-note').textContent);

@@ -198,10 +198,8 @@ function mapeFluidRecordDiffusionFlow(size, terrain, src, cond) {
 	}
 }
 
-// Rest pull: settlements with room advertise it; depleted follows this gradient home. The job
-// pull is a pressure field (map-pressure.js), but home needs only a short-range bias — the tired
-// pool is already next to its town — so this keeps the cheap faded law and its stride problem
-// stays out of the build loop (plan-worker-pressure.md P.3).
+// Rest pull: settlements with room advertise it; depleted follows this gradient home in
+// diffusion and diff-gas modes (pure gas solves a walk-graph rest pull in map-pressure.js).
 function mapeFluidRestPull(dt, size, terrain, cond) {
 	const pull = mape.wfRestPull;
 	const response = 1 - Math.exp(-MAPE_WF_REST_SIGNAL * dt);
