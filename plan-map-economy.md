@@ -585,8 +585,12 @@ Per-cell pools `wfFresh` and `wfDepleted`; no residents ever walk to work:
    goods) — the pull is the job-demand gradient, so factories and mines draw
    it exactly like a goods consumer.
 3. Fresh workforce degrades over time: `wfFresh → wfDepleted` at
-   `MAPE_WF_TIRE` per second. The tire rate is the main balance subject —
-   raise it and jobs starve far from habitation; lower it and pools linger.
+   `MAPE_WF_TIRE` per second. The tire rate models a shift, not range: the
+   pull's reach is what decides how far a job can draw, and it dies out ~12 cells
+   on meadow — unevenly inside that — because the faded field flattens (measured;
+   `engine-differences.md`).
+   Lowering tiring does not extend range — `plan-worker-pressure.md` is the
+   long-reach design.
 4. Jobs consume fresh workforce (`MAPE_WF_SPEND` per unit of need per
    second) at their cell and hand the same amount back as `wfDepleted` —
    workers leave tired. Output staffing reads pooled fresh workforce at the

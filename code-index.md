@@ -159,5 +159,6 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 - `plan-*.md` — standalone design roadmaps derived from `draft/`.
 - `prototype/economy-engines-guide.md` — plain-language explanation of particle trade mechanics, particle-vs-cell correspondence and draft audit.
 - `units-and-scales.md` — field units, rate budgets and the single-pass stability rule (`D · dt <= 0.15`).
+- `engine-differences.md` — what each transfer mode owns and where it deliberately differs (no food/hunger in cell workers, measured shuttle reach, identity limits).
 - `findings-pitfalls-skills.md` — reusable numerical, UI and simulation lessons for agents.
 - `archive/` & `prototype/archive/` — worklogs, measurement reports and archived B1 labs.

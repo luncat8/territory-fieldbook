@@ -39,6 +39,12 @@ house owner effect to town according their tax. make generalized calculation: 20
 
 # food
 
+food bags, bazaar purchases, personal hunger and starvation exist only for particle workers.
+the cell (diffusion) worker is a density field: it has no bag and no personal fate, and a
+settlement's food security is its pantry stock cover. do not add per-worker starvation to the
+cell engine to match the particle engine — different substrates, same ledger. see
+`engine-differences.md`.
+
 particle worker buy food in town's bazaar
 particle worker store some food - balance it as enough for walking 2..4 whole fresh time on map or work hard till tired (depleted fresh).
 if cant buy - switch state to food search and move on map by gradient of food rich areas - water, forest - pick food, return to normal state

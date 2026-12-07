@@ -747,3 +747,17 @@ A delivered seller ask adds haul cost, but a buyer's outward pull must subtract 
 item gradient. Use terrain conductance for the route, not Euclidean distance; reuse
 preallocated multi-source Dijkstra scratch, then apply local signed stock antidemand.
 Keep graph prices out of inventory/ETA code so changing only `priceFlow` cannot move mass.
+
+## a faded pull has a reach; a walk has a distance
+
+A worker field steered by a diffusing pull only carries as far as the pull stays steep:
+`MAPE_DIFFUSE`/`MAPE_WORK_DECAY` reach ~4 cells, so on flat meadow a fluid mine is staffed
+37/4/34/44/45/0/0/0 s of 120 at 4/6/8/10/12/16/20/24 cells while its peak sits correctly on
+the mine — and the usable range is *uneven* inside 12 cells, so never quote a safe radius from
+a non-monotone sweep. Do not blame tiring — with `MAPE_WF_TIRE = 0` the 16-cell mine is still unstaffed —
+and do not blame speed: 2–3.3× walk rate buys a few seconds at 14 cells, not a commute. The
+observable is "is the far cell ever staffed", not "does the peak look right". A delivered-value
+solve along the walk graph does reach (109…27 s over the same sweep at cost 0.03/step) and
+costs ~0.15 ms per solve warmed; use it when reach matters, and keep the faded field for
+local work. Corollary: never "balance" reach with the tire rate — the two are unrelated
+levers. Measure a solve after JIT warmup (single-call timing read 4 ms, 0.14 ms warm).

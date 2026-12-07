@@ -98,6 +98,15 @@ diffusion workers need no separately diffusing money field: their money is the c
   `mapeMoneyUnitScale` and the ledgers partition both.
 - Gate: worker-gold conservation (wallet companions + purses + wages in flight = seeded gold
   delta), no double taxation when a worker crosses cells mid-shift.
+- **Shuttle range is an outcome, not a rule.** The job pull is a faded diffusion field, so it is
+  nearly flat far from a town and the fresh wavefront stalls out: a fluid mine is staffed for
+  37/4/34/44/45/0/0/0 s of 120 at 4/6/8/10/12/16/20/24 cells on flat meadow
+  (`engine-differences.md`). No `MAPE_WF_*` rate fixes this — zero tiring still leaves a 14-cell
+  mine unstaffed, and 2–3× walking speed staffs it only a few seconds. Do not tune the pool to
+  reach the map edge: the field staffs jobs out to ~12 cells and erratically even inside that
+  (the sweep is not monotone), so remote layouts belong to `workerFlow: 'particles'` and a real
+  long-reach field is `plan-worker-pressure.md`.
+  Cell-mode workers also have no food bag, hunger or starvation, by design (same document).
 
 ## E.5 Items by particles (`itemFlow: 'particles'`) — shipped
 

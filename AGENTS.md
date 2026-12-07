@@ -48,6 +48,7 @@
 - new code goes to its owner, never appended "because the file is already there". No owner exists -> new file + header + `code-index.md` entry.
 - moves are pure moves: contiguous ranges, snap to enclosing declarations, no behavior change. Refactor or dedup mixed into a move = defect (separate plan, record idea in findings).
 - read `units-and-scales.md` before touching diffusion rates or the tick; record reusable agent lessons in `findings-pitfalls-skills.md`.
+- read `engine-differences.md` before "fixing" a mechanism missing from one transfer mode: engines are never required to be 100% identical, and identity-bound features (food bags, hunger, wallets) belong only where identity exists. Close a deliberate gap with a sentence, not code.
 - prototype labs are rules labs, not second games: test economy/monetary rules in `prototype/` until their plan gate, then port the kernel to the main game and build gameplay features in the game.
 
 ## plans = LLM roadmap
