@@ -17,7 +17,7 @@ const mapeForage = {
 	cw: 0, ch: 0, cn: 0, gen: -1,
 	field: null, nextField: null, source: null, neighbors: null,
 	wildCap: null, wildFood: null, shore: null,
-	picked: 0, steps: 0
+	picked: 0, gardenGrown: 0, gardenFed: 0, steps: 0
 };
 
 function mapeForagePrepare() {
@@ -65,6 +65,8 @@ function mapeForageReset() {
 	mapeForage.field.fill(0);
 	mapeForage.nextField.fill(0);
 	mapeForage.picked = 0;
+	mapeForage.gardenGrown = 0;
+	mapeForage.gardenFed = 0;
 	mapeForage.steps = 0;
 	mapeForageRefreshCaps();
 	mapeForage.wildFood.set(mapeForage.wildCap);
@@ -104,6 +106,15 @@ function mapeForageStepCoarse(dt) {
 		const ci = ((i / size | 0) / MAPE_FORAGE_SCALE | 0) * cw + ((i % size) / MAPE_FORAGE_SCALE | 0);
 		src[ci] += wild[i] * MAPE_FORAGE_SIGNAL / area;
 	}
+	if (typeof mape !== 'undefined' && mape.factoryCount) {
+		for (let f = 0; f < mape.factoryCount; f++) {
+			if (mape.factoryState[f] !== MAPE_FACTORY_STATE.ACTIVE || mape.factoryKind[f] !== MAPE_FACTORY_KIND.GARDEN) continue;
+			const pool = mape.factoryPool[f];
+			if (pool <= 1e-9) continue;
+			const ci = (mape.factoryY[f] / MAPE_FORAGE_SCALE | 0) * cw + (mape.factoryX[f] / MAPE_FORAGE_SCALE | 0);
+			src[ci] += Math.min(pool, 4) * MAPE_FORAGE_SIGNAL * 2 / area;
+		}
+	}
 	const keep = Math.exp(-MAPE_FORAGE_DECAY * dt);
 	for (let ci = 0; ci < cn; ci++) {
 		const here = field[ci], base = ci * 4;
@@ -137,10 +148,26 @@ function mapeForageScore(i) {
 	return top * (1 - ty) + bot * ty + 0.35 * mapeForage.wildFood[i] * MAPE_FORAGE_SIGNAL;
 }
 
-// Picking takes live wild stock; the caller moves it into the worker bag and the mass ledger.
+// Picking takes live wild stock or free Monastery garden rations; the caller moves it into the worker bag and the mass ledger.
 function mapeForagePick(i, want, dt) {
+	if (want <= 0) return 0;
+	if (typeof mape !== 'undefined' && mape.factoryCount) {
+		const size = world.size, x = i % size, y = (i / size) | 0;
+		for (let f = 0; f < mape.factoryCount; f++) {
+			if (mape.factoryState[f] !== MAPE_FACTORY_STATE.ACTIVE || mape.factoryKind[f] !== MAPE_FACTORY_KIND.GARDEN) continue;
+			const pool = mape.factoryPool[f];
+			if (pool <= 1e-4) continue;
+			if (Math.abs(mape.factoryX[f] - x) <= 1 && Math.abs(mape.factoryY[f] - y) <= 1) {
+				const take = Math.min(want, pool, MAPE_FORAGE_PICK * dt * 4);
+				mape.factoryPool[f] = pool - take;
+				mapeForage.gardenFed += take;
+				mape.massIn += take;
+				return take;
+			}
+		}
+	}
 	const avail = mapeForage.wildFood[i];
-	if (want <= 0 || avail <= 1e-4) return 0;
+	if (avail <= 1e-4) return 0;
 	const rate = MAPE_FORAGE_PICK * (avail / (avail + 0.12));
 	const picked = Math.min(want, avail, rate * dt);
 	mapeForage.wildFood[i] = avail - picked;

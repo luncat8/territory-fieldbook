@@ -13,6 +13,8 @@ const MAPE_FARM_WASTE_PER_FOOD = 0.0004;
 // The 24 cells at Chebyshev distance 3: each harvest pushes waste onto one random ring cell.
 const MAPE_FARM_RING_DX = new Int8Array([-3, -2, -1, 0, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, -3, -3, -3, -3]);
 const MAPE_FARM_RING_DY = new Int8Array([-3, -3, -3, -3, -3, -3, -3, -2, -1, 0, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1, 0, -1, -2, -3]);
+const MAPE_GARDEN_FOOD_CAP = 24;
+const MAPE_GARDEN_YIELD_SCALE = 0.5;
 
 // Farmland is owned, never shared: the count is the crew the farm asks for (one worker per cell).
 function mapeFarmCells(f) {
@@ -177,6 +179,52 @@ function mapeFarmRelease(f, x, y) {
 	}
 }
 
+// Monastery gardens claim fertile surrounding plots and grow seasonal zero-cost charity food.
+function mapeGardenClaim(f) {
+	const size = world.size;
+	const cx = mape.factoryX[f], cy = mape.factoryY[f];
+	const owner = f + 1;
+	for (let dy = -1; dy <= 1; dy++) {
+		const y = cy + dy;
+		if (y < 0 || y >= size) continue;
+		for (let dx = -1; dx <= 1; dx++) {
+			const x = cx + dx;
+			if (x < 0 || x >= size) continue;
+			const i = y * size + x;
+			if (world.terrain[i] === TERRAIN.WATER) continue;
+			if (mape.farmOwner[i] !== 0) continue;
+			if (mapeFarmCellQuality(i) <= 0) continue;
+			mape.farmOwner[i] = owner;
+			economyTill(i, true);
+		}
+	}
+}
+
+function mapeStepGarden(f, idx, dt) {
+	mape.factoryTimer[f] += dt;
+	if (mape.factoryTimer[f] < MAPE_FARM_SEASON_SEC) return;
+	mape.factoryTimer[f] -= MAPE_FARM_SEASON_SEC;
+	mapeGardenClaim(f);
+	const size = world.size;
+	const owner = f + 1;
+	let yieldSum = 0;
+	for (let dy = -1; dy <= 1; dy++) {
+		const y = mape.factoryY[f] + dy;
+		if (y < 0 || y >= size) continue;
+		for (let dx = -1; dx <= 1; dx++) {
+			const x = mape.factoryX[f] + dx;
+			if (x < 0 || x >= size) continue;
+			const p = y * size + x;
+			if (mape.farmOwner[p] === owner) yieldSum += mapeFarmCellQuality(p);
+		}
+	}
+	const room = Math.max(0, MAPE_GARDEN_FOOD_CAP - mape.factoryPool[f]);
+	const made = Math.min(room, yieldSum * MAPE_FARM_YIELD * MAPE_GARDEN_YIELD_SCALE);
+	if (made <= 0) return;
+	mape.factoryPool[f] += made;
+	if (typeof mapeForage !== 'undefined') mapeForage.gardenGrown += made;
+}
+
 if (typeof module !== 'undefined') {
-	module.exports = { mapeFarmCells, mapeFarmNeed, mapeFarmFieldQuality, mapeFarmCellQuality };
+	module.exports = { mapeFarmCells, mapeFarmNeed, mapeFarmFieldQuality, mapeFarmCellQuality, mapeGardenClaim, mapeStepGarden };
 }

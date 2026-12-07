@@ -22,8 +22,8 @@ const MAPE_TRANSFER_MODES = {
 const MAPE_FIELD = { DEMAND: 0, GOODS: 1, POP: 2, WORKFORCE: 3 };
 const MAPE_FACTORY_STATE = { GONE: 0, BUILDING: 1, ACTIVE: 2, IDLE: 3 };
 const MAPE_FACTORY_STATE_NAME = ['gone', 'building', 'active', 'idle'];
-const MAPE_FACTORY_KIND = { GENERAL: 0, SAWMILL: 1, CHARCOAL: 2, WOOD: 3, FARM: 4 };
-const MAPE_FACTORY_KIND_NAME = ['Factory', 'Sawmill', 'Charcoal works', 'Wood works', 'Farm'];
+const MAPE_FACTORY_KIND = { GENERAL: 0, SAWMILL: 1, CHARCOAL: 2, WOOD: 3, FARM: 4, GARDEN: 5 };
+const MAPE_FACTORY_KIND_NAME = ['Factory', 'Sawmill', 'Charcoal works', 'Wood works', 'Farm', 'Monastery garden'];
 const MAPE_CELL_INDUSTRY = 128;
 
 // All rates are per sim-second; on 1x speed, 1 s = 1 real second = 1 storyline day.
@@ -366,7 +366,9 @@ function mapeFactoryWorkers(f) {
 	const state = mape.factoryState[f];
 	if (state === MAPE_FACTORY_STATE.BUILDING) return MAPE_FACTORY_BUILD_WORKERS;
 	if (state === MAPE_FACTORY_STATE.ACTIVE) {
-		return mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM ? mapeFarmNeed(f) : MAPE_FACTORY_WORKERS;
+		const kind = mape.factoryKind[f];
+		if (kind === MAPE_FACTORY_KIND.GARDEN) return 0;
+		return kind === MAPE_FACTORY_KIND.FARM ? mapeFarmNeed(f) : MAPE_FACTORY_WORKERS;
 	}
 	// An idled plant is no longer a job site, so the workforce pull leaves it for live work.
 	return 0;

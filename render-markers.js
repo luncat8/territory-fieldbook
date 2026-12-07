@@ -1,7 +1,7 @@
 // owns: settlement/industry markers and cached actor labels
 // edit for: marker shapes, visibility and field label placement
 
-const FACTORY_KIND_CSS = ['#e0a458', '#60c89a', '#777f91', '#b58bd4', '#d8b13f'];
+const FACTORY_KIND_CSS = ['#e0a458', '#60c89a', '#777f91', '#b58bd4', '#d8b13f', '#8fd47a'];
 const FARM_FIELD_CSS = '#8a6b2f';
 const FARM_FIELD_EDGE = '#d8b13f';
 const RENDER_LABEL_REFRESH_MS = 250;
@@ -99,7 +99,7 @@ function renderIndustry(ctx, field, view) {
 			ctx.fillStyle = FACTORY_KIND_CSS[mape.factoryKind[f]];
 			ctx.fillRect(cx, cy, fsize, fsize);
 		}
-		if (mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM) renderFarmField(ctx, f);
+		if (mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM || mape.factoryKind[f] === MAPE_FACTORY_KIND.GARDEN) renderFarmField(ctx, f);
 	}
 }
 

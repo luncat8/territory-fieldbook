@@ -247,6 +247,10 @@ function mapeStepFactories(dt) {
 			mape.factoryCoal[f] = mape.factoryIron[f] = mape.factoryGoods[f] = mape.factoryCo2[f] = 0;
 			continue;
 		}
+		if (kind === MAPE_FACTORY_KIND.GARDEN) {
+			mapeStepGarden(f, idx, dt);
+			continue;
+		}
 		if (staff <= 0) {
 			mape.factoryCoal[f] = mape.factoryIron[f] = mape.factoryGoods[f] = mape.factoryCo2[f] = 0;
 			continue;
@@ -402,7 +406,7 @@ function mapeRemoveFactory(f) {
 	if (f < 0 || f >= mape.factoryCount) return;
 	const x = mape.factoryX[f];
 	const y = mape.factoryY[f];
-	if (mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM) mapeFarmRelease(f, x, y);
+	if (mape.factoryKind[f] === MAPE_FACTORY_KIND.FARM || mape.factoryKind[f] === MAPE_FACTORY_KIND.GARDEN) mapeFarmRelease(f, x, y);
 	mape.factoryState[f] = MAPE_FACTORY_STATE.GONE;
 	mape.intakeSeconds[y * world.size + x] = 0;
 	for (let k = 0; k < mape.storageCount; k++) {
