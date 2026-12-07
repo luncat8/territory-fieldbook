@@ -99,3 +99,5 @@ sawmill owner get money from bank to be able pay workers
 ...
 bank-loan repayment
 
+Game map answer: gold deposits should be seeded into ordinary survey maps, not confined to a test scene.
+

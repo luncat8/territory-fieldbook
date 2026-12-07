@@ -2,9 +2,10 @@
 // edit for: site kinds, placement counts, discovery and payout rules
 
 const SITE_CAP = 96;
-const SITE = { GATHER: 0, ITEM: 1, SKILL: 2, TASK: 3, DEPOSIT: 4 };
+const SITE = { GATHER: 0, ITEM: 1, SKILL: 2, TASK: 3, DEPOSIT: 4, GOLD_DEPOSIT: 5 };
 const SITE_STATE = { HIDDEN: 0, MARKED: 1, VISIBLE: 2, DONE: 3, GONE: 4 };
 const SITE_DEPOSIT_STOCK = [50, 55, 1400, 25, 1400, 0];
+const SITE_GOLD_DEPOSIT_STOCK = 1400;
 const SITE_REVEAL_PROGRESS = 0.2;
 const SITE_SOURCE_STRENGTH = 0.8;
 const SITE_SOURCE_RADIUS = 3.5;
@@ -47,6 +48,7 @@ function sitesPopulate() {
 	sitesPlaceStarter();
 	sitesPlaceDeposits();
 	sitesPlaceOneShots();
+	sitesPlaceGoldDeposits();
 }
 
 function sitesFreeSlot() {
@@ -77,6 +79,15 @@ function sitesPlaceDeposit(idx, res, state, discover = 0) {
 	if (slot >= 0) {
 		sites.initialStock += stock;
 		sites.remainingStock += stock;
+	}
+	return slot;
+}
+
+function sitesPlaceGoldDeposit(idx, state, discover = 0) {
+	const slot = sitesPlace(SITE.GOLD_DEPOSIT, idx, 0, SITE_GOLD_DEPOSIT_STOCK, state, 0, discover);
+	if (slot >= 0) {
+		sites.initialStock += SITE_GOLD_DEPOSIT_STOCK;
+		sites.remainingStock += SITE_GOLD_DEPOSIT_STOCK;
 	}
 	return slot;
 }
@@ -144,6 +155,20 @@ function sitesPlaceDeposits() {
 	}
 }
 
+function sitesPlaceGoldDeposits() {
+	const seed = random.seed;
+	for (let k = 0; k < 2; k++) {
+		const anchor = worldRandomWalkable();
+		const x = anchor % MAP_SIZE;
+		const y = (anchor / MAP_SIZE) | 0;
+		let idx = sitesFindCellNear(x, y, 8, TERRAIN.HILLS);
+		if (idx < 0) idx = sitesFindCellNear(x, y, 8, -1);
+		if (idx < 0) continue;
+		sitesPlaceGoldDeposit(idx, sitesVisibility(), randomRange(0.05, 0.10));
+	}
+	random.seed = seed;
+}
+
 function sitesPlaceOneShots() {
 	for (let k = 0; k < 10; k++) {
 		const idx = worldRandomWalkable();
@@ -184,6 +209,7 @@ function sitesWorkable(i) {
 
 function sitesName(i) {
 	const kind = sites.kind[i];
+	if (kind === SITE.GOLD_DEPOSIT) return 'gold deposit';
 	if (kind === SITE.DEPOSIT) return RES_NAME[sites.res[i]] + ' deposit';
 	if (kind === SITE.GATHER) return RES_NAME[sites.res[i]] + ' cache';
 	if (kind === SITE.ITEM) return 'relic';

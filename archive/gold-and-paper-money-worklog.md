@@ -136,3 +136,11 @@
 - validation: `node --check` clean; `mape_particle_money.test.js` 16/16 (`0 g`, `0.05/1/10 g`, live `1<->2`, SoA queue, `creditStop`); `mape_gold_seed.test.js` 4/4; `mape_money` 0 fail; `mape_spread` 0 fail (`live_ms=1.62–1.79 < 2.0`); `smoke`/`dom_smoke` 0 fail.
 - next: M.10 Phase B is complete — start Phase C game-side features on the ported particle money engine (e.g. staffed transport depots `T2` or firm wood/construction loop in `map-industry.js`/`map-sites.js`).
 
+
+## M.10 Phase C · ordinary-map gold deposit seed, 2026-12-07
+- changed: `sites.js`, `render.js`, `hud.js` — two finite gold deposits are seeded on ordinary survey maps and rendered/identified separately from barterable resources.
+- changed: `draft/economy-money-bank.md`, `plan-gold-and-paper-money.md` — ordinary-map gold deposits confirmed; gold remains a finite geological source, not placement funding.
+- validation: `mape_gold_sites.test.js` 2/2; `mape_particle_money.test.js` 17/17; `mape_scenes.js`, `smoke.js`, `dom_smoke.js`, `map_views.js` pass; touched JS syntax and `git diff --check` clean.
+- decision: gold-site placement restores the shared seed, preserving existing deposit, rival and scenario layouts.
+- scope: deposits are geological sites only in this slice; no gold is minted by seeding or player work. Port staffed, wood-gated extraction and its money settlement before treating the source rule as complete.
+- next: link gold deposits to owner-backed mines; add wood admission/billing and conservation tests in both item transfer modes.

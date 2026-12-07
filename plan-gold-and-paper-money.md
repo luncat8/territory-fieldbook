@@ -166,8 +166,9 @@ productive shift; thereafter purchase deliveries using earned gold. Record reser
 not free gold. A mine requiring purchased wood before its first extraction otherwise creates a deadlock.
 
 Do not expand barter into a second economy for this slice. Zero-start mine placement must be deliberately
-reachable: the current auto-founder scan finds coal mines/factories/farms, not gold mines. First use an
-explicit bootstrap scene; automatic gold-deposit discovery/founding is a separate small extension.
+reachable. Gold deposits are seeded into ordinary survey maps and follow the same discovery/territory rules as
+other geological deposits; they do not mint until a staffed mine actually extracts from its finite stock.
+Automatic gold-deposit founding remains a separate extension.
 
 ### Minimal mine wood extension
 
@@ -810,8 +811,10 @@ particle engine as default, the lab is archived; its tests move to the game's `e
 - **Phase B (complete):** ported the validated monetary kernel to `map-money-banks.js` + `map-money-particle.js`
   over `map-money-gold.js`, flipped `mape.moneyEngine` default to `'particle'`, wired live credit/issuer/strategy
   HUD controls + `localStorage` prefs, and ported conservation/identity/bootstrap/scale gates to `experiments/`.
-- **Phase C (next):** build game-side features (transport companies/depots, science/tech tree, and the rest of the
-  deferred list) directly in the game on the ported engine. The prototype is not reopened for these.
+- **Phase C (next):** complete the game-side gold source: seed finite gold deposits on ordinary survey maps,
+  then port staffed, wood-gated gold extraction into the shared owner/money kernel. Add transport
+  companies/depots, the science/tech tree and the rest of the deferred list directly in the game on the
+  ported engine. The prototype is not reopened for these.
 
 This keeps one product: the lab answers "does the rule work?", the game answers "does the game play well?".
 The prototype is closed by a decision, not by running out of ideas.

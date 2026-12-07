@@ -18,7 +18,7 @@ const VIEW_NAME = [
 const CELL_PX = 12;
 const TAU = Math.PI * 2;
 const RES_CSS = ['#4fae6a', '#9a7440', '#9c9ca6', '#74d2e4', '#a89a52', '#e6d178'];
-const SITE_CSS = ['#c9c05a', '#b48ce0', '#6ec8ff', '#e08a5a', '#d8d8d8'];
+const SITE_CSS = ['#c9c05a', '#b48ce0', '#6ec8ff', '#e08a5a', '#d8d8d8', '#f4d35e'];
 const FACTION_CSS = ['#60cad6', '#d45c54', '#d8a046'];
 const SETTLE_CSS = '#f2e2b0';
 const STORAGE_CSS = '#6fa8b8';
@@ -292,6 +292,19 @@ function renderSites(ctx) {
 }
 
 function renderSiteShape(ctx, cx, cy, cell, kind) {
+	if (kind === SITE.GOLD_DEPOSIT) {
+		ctx.beginPath();
+		for (let k = 0; k < 6; k++) {
+			const a = -Math.PI / 2 + k * Math.PI / 3;
+			const x = cx + Math.cos(a) * cell * 0.32;
+			const y = cy + Math.sin(a) * cell * 0.32;
+			if (k === 0) ctx.moveTo(x, y);
+			else ctx.lineTo(x, y);
+		}
+		ctx.closePath();
+		ctx.fill();
+		return;
+	}
 	if (kind === SITE.DEPOSIT) {
 		ctx.beginPath();
 		ctx.arc(cx, cy, cell * 0.3, 0, TAU);

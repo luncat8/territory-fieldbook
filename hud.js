@@ -284,6 +284,11 @@ function hudSiteText(i) {
 		return 'Unidentified trace. Identify chance ' + Math.round(chance * 100) + '%/s.';
 	}
 	if (state === SITE_STATE.DONE) return 'Spent: ' + sitesName(i) + '.';
+	if (kind === SITE.GOLD_DEPOSIT) {
+		let text = 'Gold deposit. ';
+		text += party.unlocks.assay ? 'Stock ' + sites.stock[i].toFixed(1) + ' of ' + SITE_GOLD_DEPOSIT_STOCK + '.' : 'Stock unassessed — field assay would read it.';
+		return text + hudClaimText(i);
+	}
 	if (kind === SITE.DEPOSIT) {
 		const mineRes = mapeResOf(sites.res[i]);
 		const depositName = mineRes >= 0 ? MAPE_RES_NAME[mineRes] : RES_NAME[sites.res[i]];

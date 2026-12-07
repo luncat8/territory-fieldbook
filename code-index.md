@@ -22,7 +22,7 @@ Classic `<script>` tags, plain top-level globals, `main.js` is the sole composer
 | `events.js` | `events` | Event feed and transient status line |
 | `land.js` | `land` | Disturbed fraction, productivity, waste spreading, recovery and restoration |
 | `economy.js` | `economy`, `RES` | Party resources, field recipe, biosphere and party conservation ledger |
-| `sites.js` | `sites`, `SITE`, `SITE_STATE` | Site pool, discovery, claims, extraction and payouts |
+| `sites.js` | `sites`, `SITE`, `SITE_STATE` | Site pool, discovery, claims, extraction and payouts; normal-map finite gold deposit seeding |
 | `map-economy.js` | `mape`, `MAPE_RES`, `MAPE_TRANSFER_MODES`, `mapeSetTransfer`, `mapeWorkerIsFluid` | Shared map-economy fields, settlement/industry pools, independent price/item/worker selectors and ledgers |
 | `map-seed.js` | `mapePlaceSettlement` | Survey seeding: settlement placement (guarded against minting when kernel owners exist), starter town and initial atmosphere |
 | `map-trade.js` | `mapeTrade*` | Player trade at settlement markets: prices, selling, supplies and hiring |
@@ -148,7 +148,7 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 
 ## 5. Node experiments & probes (`experiments/`, never loaded by pages)
 
-- **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`.
+- **Main-game gates:** `smoke.js` (sim loop), `dom_smoke.js` + `dom_fixture.js` (stub-DOM boot/UI), `map_views.js` (display modes/overlays), `survey_spread.js`, `hydrology.js`, `mape_gold_sites.test.js` (finite gold-deposit map seeding and no minting).
 - **Map-economy checks:** `mape_transfers.test.js`, `mape_matrix.test.js` (E.7 gate: all sixteen transfer combinations on one reference scene with smoke invariants, engine engagement markers and headless passes of the plan's manual list), `mape_gas.test.js` (pure `gas` & hybrid `diff-gas` reach, time invariance, terrain walk cost, walking depletion, no-auction and switch/ledger gates), `mape_parcels.test.js`, `mape_wallets.test.js`, `mape_workers.test.js`, `mape_scenes.js`, `mape_population.js`, `mape_fluid.js`, `mape_fluid_migration.js`, `mape_forest.js`, `mape_forestry.js`, `mape_factory.js`, `mape_farm.js`, `mape_diffusion_speed.js`, `mape_co2.js`, `mape_money.js`, `mape_spread.js`, `mape_transport.js`.
 - **Particle-lab probes:** `particle_pool.js` (pool occupancy & timeout check), `m8_matrix.js` (multi-seed monetary preset comparison incl. the M.9 lender-character axis with per-bank repaid/circulation tables), `mape_particle_money.test.js` (game-side kernel gates: gold/note conservation, owner identity stability, strategy lending, F1/F3 lifecycle), `probe_longrun.js`, `probe_census.js`, `probe_firms.js`, `probe_flows.js`, `probe_towns.js`, `probe_tick_profile.js` (per-subsystem exclusive tick times on the gate's live map; `argv[4]='nowallet'` also A/Bs the E.4 wallet passes).
 
