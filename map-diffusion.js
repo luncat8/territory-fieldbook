@@ -313,6 +313,7 @@ function mapeDiffusionTick(dt) {
 	mapeStepWorkshops(dt);
 	economyStep(dt);
 	mapeStepMoney(dt);
+	if (mapeWorkerIsFluid()) mapeFluidSpendJobs(dt, mape.wfFresh, mape.wfDepleted);
 }
 
 // Advance a duration in whole canonical ticks: one tick (SIM_STEP_SEC) is the only step size the

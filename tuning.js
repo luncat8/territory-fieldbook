@@ -60,7 +60,7 @@ const TUNE_HINT = {
 	growth: 'Population growth when towns are fed',
 	famine: 'Population loss below the famine line',
 	migration: 'People moving between neighbouring cells',
-	labour: 'Fresh workforce generated per resident (Fluid field model)',
+	labour: 'Settlement rest recovery rate (Fluid workforce model)',
 	sites: 'Scales every survey site rate below',
 	discovery: 'Marked sites becoming identified',
 	extract: 'Party and rival work on survey deposits',

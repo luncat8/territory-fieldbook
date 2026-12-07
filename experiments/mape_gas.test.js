@@ -141,26 +141,30 @@ test('walking depletion tires moving workers proportionally to edge cost and con
 	mapeWallet.fresh[0][town] = 10;
 	mapeWallet.live[0] = 1;
 	// Idle in town stays fresh under off-town time tiring.
-	mapeGasTireOffTown(1, mape.wfFresh, mape.wfDepleted);
+	mapeFluidTireOffTown(1, mape.wfFresh, mape.wfDepleted);
 	assert.equal(mape.wfDepleted[town], 0, 'idle residents in town do not tire');
 	// Stepping up a gradient across one meadow edge depletes exp(-walkTire) share and preserves gold.
+	// Pre-place richer workers at destination to verify arriving wallets never cross-mix on tire.
+	mape.wfFresh[next] = 5;
+	mapeWallet.fresh[0][next] = 50;
 	mape.workforce[next] = 1;
-	mapeGasAdvectFresh(SIM_STEP_SEC, world.size, world.terrain, mape.workforce, mape.wfFresh, mape.wfFreshNext, mape.wfDepleted, transport);
-	const arrivedFresh = mape.wfFresh[next];
+	mapeFluidAdvect(SIM_STEP_SEC, world.size, world.terrain, mape.workforce, mape.wfFresh, mape.wfFreshNext, transport, mape.wfDepleted);
+	const arrivedFresh = mape.wfFresh[next] - 5;
 	const arrivedTired = mape.wfDepleted[next];
-	const expectedDrop = 1 - Math.exp(-MAPE_GAS_WALK_TIRE);
+	const expectedDrop = 1 - Math.exp(-MAPE_WF_WALK_TIRE);
 	assert.ok(arrivedFresh > 0 && arrivedTired > 0, 'step splits moving workers into fresh and depleted');
 	assert.ok(Math.abs(arrivedTired / (arrivedFresh + arrivedTired) - expectedDrop) < 1e-4, 'exact exponential meadow step cost');
 	assert.ok(Math.abs(mape.wfFresh[town] + arrivedFresh + arrivedTired - 20) < 1e-5, 'headcount conserved');
-	assert.ok(Math.abs(mapeWalletTotal(0) - 10) < 1e-12, 'carried gold conserved across walking tire');
+	assert.ok(Math.abs(mapeWalletTotal(0) - 60) < 1e-12, 'carried gold conserved across walking tire');
+	assert.ok(Math.abs(mapeWallet.depleted[0][next] / arrivedTired - 0.5) < 1e-6, 'walk-tired arrivals keep outgoing wallet ratio without mixing with destination stock');
 	// Moving across forest (2.5x meadow cost) depletes a larger share per cell.
 	const forestCond = { condR: new Float32Array(world.n).fill(0.2), condD: new Float32Array(world.n).fill(0.2) };
 	mape.wfFresh.fill(0);
 	mape.wfDepleted.fill(0);
 	mape.wfFresh[town] = 20;
-	mapeGasAdvectFresh(SIM_STEP_SEC, world.size, world.terrain, mape.workforce, mape.wfFresh, mape.wfFreshNext, mape.wfDepleted, forestCond);
+	mapeFluidAdvect(SIM_STEP_SEC, world.size, world.terrain, mape.workforce, mape.wfFresh, mape.wfFreshNext, forestCond, mape.wfDepleted);
 	const forestShare = mape.wfDepleted[next] / (mape.wfFresh[next] + mape.wfDepleted[next]);
-	assert.ok(Math.abs(forestShare - (1 - Math.exp(-MAPE_GAS_WALK_TIRE * 2.5))) < 1e-4, 'forest charges 2.5x step depletion');
+	assert.ok(Math.abs(forestShare - (1 - Math.exp(-MAPE_WF_WALK_TIRE * 2.5))) < 1e-4, 'forest charges 2.5x step depletion');
 });
 
 test('gas avoids global auction: a near mine stays staffed beside a bigger far factory', () => {
@@ -246,23 +250,28 @@ test('gas stays quiet without jobs or room and drops a removed job the same tick
 	setWorker('diffusion');
 });
 
-test('diffusion stays pure fade while diff-gas adds the mine pressure overlay', () => {
+test('diffusion stays pure fade while diff-gas adds a bounded mine pressure overlay', () => {
 	mape.scanOn = false;
-	setWorker('diffusion');
-	main.setup(START_SEED, 'a');
-	mape.workforce.fill(0);
-	mapeDiffusionTick(SIM_STEP_SEC);
-	// A cell 10 steps from mine 0 (45,34) is untouched after one fade tick in pure diffusion,
-	// while diff-gas overlays the mine pressure cone immediately.
-	const probe = 34 * world.size + 35;
-	assert.equal(mape.workforce[probe], 0, 'pure diffusion does not overlay mine pressure');
-	setWorker('diff-gas');
-	mapeDiffusionTick(SIM_STEP_SEC);
-	assert.ok(mape.workforce[probe] > 1, 'diff-gas overlays mine pressure across the walk graph: ' + mape.workforce[probe].toFixed(2));
-	// Switching back to pure diffusion clears the stale overlay so it cannot linger.
-	setWorker('diffusion');
-	assert.equal(mape.workforce[probe], 0, 'switching back to diffusion clears stale pressure pull');
-	mape.scanOn = true;
+	try {
+		setWorker('diffusion');
+		main.setup(START_SEED, 'a');
+		const mine0 = mape.mineY[0] * world.size + mape.mineX[0];
+		mape.wfFresh[mine0] = 0;
+		mape.workforce.fill(0);
+		mapeDiffusionTick(SIM_STEP_SEC);
+		// A cell 10 steps from mine 0 (45,34) is untouched after one fade tick in pure diffusion,
+		// while diff-gas overlays the bounded per-worker mine pressure cone immediately.
+		const probe = 34 * world.size + 35;
+		assert.equal(mape.workforce[probe], 0, 'pure diffusion does not overlay mine pressure');
+		setWorker('diff-gas');
+		mapeDiffusionTick(SIM_STEP_SEC);
+		assert.ok(mape.workforce[probe] > 0.3 && mape.workforce[probe] < 1.2, 'diff-gas overlays bounded mine pressure across the walk graph: ' + mape.workforce[probe].toFixed(2));
+		// Switching back to pure diffusion clears the stale overlay so it cannot linger.
+		setWorker('diffusion');
+		assert.equal(mape.workforce[probe], 0, 'switching back to diffusion clears stale pressure pull');
+	} finally {
+		mape.scanOn = true;
+	}
 });
 
 test('survey 120 s runs healthy mines and factories under both diff-gas and gas with exact ledgers', () => {
@@ -281,8 +290,8 @@ test('survey 120 s runs healthy mines and factories under both diff-gas and gas 
 		assert.ok(Math.abs(mapeLedgerResidual()) < 1e-7, mode + ' goods ledger');
 		assert.ok(Math.abs(mapePopResidual()) < 1e-3, mode + ' pop ledger');
 		assert.ok(Math.abs(mapeKernelNoteDrift(0) + mapeKernelNoteDrift(1)) < 1e-9, mode + ' note drift');
-		if (mode === 'gas') {
-			assert.ok(Math.abs(poolTotal() - mape.totalPop) < 0.05, 'gas survey pool equals pop');
+		if (mode !== 'particles') {
+			assert.ok(Math.abs(poolTotal() - mape.totalPop) < 0.05, mode + ' survey pool equals pop');
 		}
 	}
 	// Cycle across all four worker modes mid-run without disturbing money, goods or pop ledgers.
@@ -295,5 +304,69 @@ test('survey 120 s runs healthy mines and factories under both diff-gas and gas 
 		assert.ok(Math.abs(mapeMoneyResidual() - moneyBase) < 1e-9, 'money across switch -> ' + mode);
 		assert.ok(Math.abs(mapePopResidual() - popBase) < 1e-3, 'pop across switch -> ' + mode);
 		assert.ok(Math.abs(mapeLedgerResidual() - goodsBase) < 1e-7, 'goods across switch -> ' + mode);
+		if (mode !== 'particles') {
+			assert.ok(Math.abs(poolTotal() - mape.totalPop) < 0.05, 'pool conserved after switch -> ' + mode);
+		}
 	}
+});
+
+test('diff-gas overlay respects unmet slots and avoids raw-headcount pileup', () => {
+	const r = flatMineRun('diff-gas', 4, 90, { hire: 1 });
+	assert.ok(Math.abs(r.pool - r.pop) < 0.05, 'diff-gas pool stays locked to pop');
+	assert.ok(r.staffed > 80, 'near mine stays staffed in diff-gas');
+	assert.ok(r.steady < MAPE_MINE_WORKERS * 2.2, 'no raw-headcount pileup onto a 12-slot mine (got ' + r.steady.toFixed(1) + ')');
+	const mineIdx = 32 * world.size + 16;
+	mape.wfFresh[mineIdx] = MAPE_MINE_WORKERS;
+	mapePressureSeedMines(mapePressure.field);
+	assert.equal(mapePressure.field[mineIdx], 0, 'fully staffed mine drops its overlay bid to zero');
+});
+
+test('fluid hamlet founding moves residents without minting population or worker pool mass', () => {
+	mape.scanOn = false;
+	setWorker('gas');
+	main.setup(START_SEED);
+	world.terrain.fill(TERRAIN.MEADOW);
+	world.settleValue.fill(0.8);
+	transportRebuild();
+	mape.pop.fill(0);
+	mape.factoryCount = mape.mineCount = mape.workshopCount = 0;
+	const town = 10 * world.size + 10;
+	const site = 30 * world.size + 30;
+	mape.pop[town] = 60;
+	mape.mineX[0] = 32; mape.mineY[0] = 30; mape.mineRes[0] = MAPE_RES.COAL; mape.mineUnlocked[0] = 1; mape.mineCount = 1;
+	mapeFinishSetup(0, true);
+	// Move 15 fresh workers into depleted at the remote site (preserving total pool === 60).
+	mape.wfFresh[town] -= 15;
+	mape.wfDepleted[site] = 15;
+	const popBefore = mape.totalPop;
+	const poolBefore = poolTotal();
+	mapeFluidSpawn(mape.wfDepleted, world.terrain);
+	assert.equal(mape.fluidSpawned, 1, 'remote tired pool founds a hamlet');
+	assert.ok(mapeIsSettlement(site), 'site becomes a settlement');
+	assert.ok(Math.abs(mape.totalPop - popBefore) < 1e-6, 'founding re-homes residents without minting');
+	assert.ok(Math.abs(poolTotal() - poolBefore) < 1e-5, 'founding preserves fresh + depleted === pop');
+	assert.ok(Math.abs(mapePopResidual()) < 1e-6, 'population ledger stays exact');
+});
+
+test('gas invalidates pull fields immediately on transport.gen change', () => {
+	mape.scanOn = false;
+	setWorker('gas');
+	main.setup(START_SEED);
+	world.terrain.fill(TERRAIN.MEADOW);
+	world.settleValue.fill(0.8);
+	const size = world.size;
+	for (let y = 0; y < size; y++) world.terrain[y * size + 25] = TERRAIN.WATER;
+	transportRebuild();
+	mape.pop.fill(0);
+	mape.factoryCount = mape.mineCount = mape.workshopCount = 0;
+	const town = 20 * size + 20;
+	mape.pop[town] = 40;
+	mape.mineX[0] = 30; mape.mineY[0] = 20; mape.mineRes[0] = MAPE_RES.COAL; mape.mineUnlocked[0] = 1; mape.mineCount = 1;
+	mapeFinishSetup(0, true);
+	assert.equal(mape.workforce[town], 0, 'water barrier blocks mine pull at setup (and setup warms gas pull)');
+	// Open a bridge cell and advance one short tick (< MAPE_GAS_JOB_INTERVAL).
+	world.terrain[20 * size + 25] = TERRAIN.MEADOW;
+	transportRebuild();
+	mapeGasUpdatePulls(SIM_STEP_SEC, transport);
+	assert.ok(mape.workforce[town] > 0, 'opening a bridge rebuilds job pull on the next tick');
 });

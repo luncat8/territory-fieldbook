@@ -1,12 +1,13 @@
-// owns: diffusion workforce model — fresh/depleted pools, settlement rest, hamlet spawning
-// edit for: generation, tire and rest rates, advection, spawn threshold; carried money rides via map-wallets.js
+// owns: fluid workforce substrate — conserved fresh/depleted pools (shared by diffusion, diff-gas,
+// and gas), edge walking fatigue, off-town time tiring, active-crew shift burn, rest, hamlet founding
+// edit for: walk/time/shift tire and rest rates, advection, spawn threshold; money rides via map-wallets.js
 
-const MAPE_WF_GEN = 0.05;
-const MAPE_WF_TIRE = 0.02;
+const MAPE_WF_WALK_TIRE = 0.22;     // fresh -> depleted hazard per meadow step (exp decay on distance)
+const MAPE_WF_TIME_TIRE = 0.005;    // gentle off-town time tiring (/s), subordinate to walking cost
 const MAPE_WF_DIFFUSE = 0.875;
 const MAPE_WF_FLOW = 3.6;
 const MAPE_WF_GRAD_REF = 0.03;
-const MAPE_WF_SPEND = 1.0;
+const MAPE_WF_SHIFT_TIRE = 0.08;    // on-site shift tiring (/s) per active worker in a filled slot
 const MAPE_WF_REST = 0.05;
 const MAPE_WF_RETURN = 3.6;
 const MAPE_WF_REST_GRAD_REF = 0.005;
@@ -20,6 +21,15 @@ const MAPE_WF_MIGRATION_SHARE = 0.1;
 const MAPE_SETTLE_KEEP = 8;
 const MAPE_WF_TOWN_REACH = 8;
 
+const mapeFluid = {
+	popPrev: null,
+	popReady: false
+};
+
+function mapeFluidReset() {
+	mapeFluid.popReady = false;
+}
+
 function mapeFluidCapacity(i) {
 	return MAPE_POP_CAP * world.settleValue[i] * landProductivity(i);
 }
@@ -29,24 +39,101 @@ function mapeFluidFreeSpace(i) {
 	return free > 1e-5 ? free : 0;
 }
 
-function mapeFluidGenerate(dt, terrain, pop, fresh) {
+function mapeFluidTrimPool(pool, wallets, deficit) {
 	const n = world.n;
-	const water = TERRAIN.WATER;
-	const rate = MAPE_WF_GEN * tune.labour * dt;
+	let sum = 0;
+	for (let i = 0; i < n; i++) sum += pool[i];
+	if (sum <= 0 || deficit <= MAPE_WF_EPS) return deficit;
+	const frac = Math.min(1, deficit / sum);
 	for (let i = 0; i < n; i++) {
-		if (terrain[i] === water || pop[i] <= 0) continue;
-		const add = pop[i] * rate;
-		fresh[i] += add;
-		mape.fluidGenerated += add;
+		const before = pool[i];
+		if (before <= 0) continue;
+		const next = before * (1 - frac);
+		pool[i] = next;
+		const taken = before - pool[i];
+		if (taken > 0) {
+			mapeWalletDrain(wallets, i, taken / before);
+			deficit -= taken;
+		}
 	}
+	return deficit;
 }
 
-// Fresh pool advects up the workforce pull, exactly like goods up the demand gradient.
-function mapeFluidAdvect(dt, size, terrain, pull, fresh, freshNext, cond) {
+// Keeps fresh + depleted locked to live resident population without unbounded minting: births add
+// fresh workers at their home cell; deaths withdraw locally first, then trim away commuters.
+function mapeFluidSyncPop(fresh, depleted) {
+	const n = world.n;
+	if (!mapeFluid.popPrev || mapeFluid.popPrev.length !== n) {
+		mapeFluid.popPrev = new Float64Array(n);
+		mapeFluid.popReady = false;
+	}
+	const prev = mapeFluid.popPrev;
+	if (!mapeFluid.popReady) {
+		prev.set(mape.pop);
+		mapeFluid.popReady = true;
+		return;
+	}
+	let deficit = 0;
+	for (let i = 0; i < n; i++) {
+		const cur = mape.pop[i];
+		const dp = cur - prev[i];
+		if (dp === 0) continue;
+		prev[i] = cur;
+		if (dp > 0) {
+			fresh[i] += dp;
+			mape.fluidGenerated += dp;
+			continue;
+		}
+		let rem = -dp;
+		const bf = fresh[i];
+		if (bf > 0) {
+			const take = Math.min(bf, rem);
+			fresh[i] = bf - take;
+			const actual = bf - fresh[i];
+			if (actual > 0) mapeWalletDrain(mapeWallet.fresh, i, actual / bf);
+			rem -= actual;
+		}
+		const bd = depleted[i];
+		if (rem > 0 && bd > 0) {
+			const take = Math.min(bd, rem);
+			depleted[i] = bd - take;
+			const actual = bd - depleted[i];
+			if (actual > 0) mapeWalletDrain(mapeWallet.depleted, i, actual / bd);
+			rem -= actual;
+		}
+		if (rem > 0) deficit += rem;
+	}
+	if (deficit <= MAPE_WF_EPS) return;
+	deficit = mapeFluidTrimPool(depleted, mapeWallet.depleted, deficit);
+	if (deficit > MAPE_WF_EPS) mapeFluidTrimPool(fresh, mapeWallet.fresh, deficit);
+}
+
+// Exponential step depletion yields exact path-cost survival exp(-walkTire * meadowSteps).
+// Returns the fraction of `moved` that turned tired so wallets split before touching destination stock.
+function mapeFluidTireEdge(dst, moved, c, freshNext, depleted) {
+	if (moved <= 0 || c <= 0) return 0;
+	const df = freshNext[dst];
+	if (df <= 0) return 0;
+	const drop = 1 - Math.exp(-MAPE_WF_WALK_TIRE * TRANSPORT_STEP_REF / c);
+	const want = moved * drop;
+	freshNext[dst] = want < df ? df - want : 0;
+	const actual = df - freshNext[dst];
+	if (actual <= 0) return 0;
+	depleted[dst] += actual;
+	mape.fluidTired += actual;
+	return actual < moved ? actual / moved : 1;
+}
+
+// Fresh pool advects up the workforce pull; when `depleted` is supplied, every accepted edge step
+// tires proportionally to terrain-weighted path cost and splits outgoing wallets without mixing.
+function mapeFluidAdvect(dt, size, terrain, pull, fresh, freshNext, cond, depleted) {
 	const water = TERRAIN.WATER;
 	let frac = MAPE_WF_FLOW * tune.walk * dt;
 	if (frac > MAPE_STEP_FRAC_MAX) frac = MAPE_STEP_FRAC_MAX;
 	freshNext.set(fresh);
+	const condR = cond && cond.condR;
+	const condD = cond && cond.condD;
+	const moved = mapePushMoved;
 	for (let y = 0; y < size; y++) {
 		const row = y * size;
 		for (let x = 0; x < size; x++) {
@@ -54,52 +141,63 @@ function mapeFluidAdvect(dt, size, terrain, pull, fresh, freshNext, cond) {
 			const before = freshNext[i];
 			if (terrain[i] === water || before <= MAPE_WF_EPS) continue;
 			mapePushUpGradient(x, y, i, i, size, pull, freshNext, fresh[i] * frac, MAPE_WF_GRAD_REF, 0, null, mape.wfFlowX[0], mape.wfFlowY[0], true, cond);
-			mapeWalletShift(mapeWallet.fresh, i, before, size);
+			if (depleted && condR && condD) {
+				const dL = moved[0] > 0 ? mapeFluidTireEdge(i - 1, moved[0], condR[i - 1], freshNext, depleted) : 0;
+				const dR = moved[1] > 0 ? mapeFluidTireEdge(i + 1, moved[1], condR[i], freshNext, depleted) : 0;
+				const dU = moved[2] > 0 ? mapeFluidTireEdge(i - size, moved[2], condD[i - size], freshNext, depleted) : 0;
+				const dD = moved[3] > 0 ? mapeFluidTireEdge(i + size, moved[3], condD[i], freshNext, depleted) : 0;
+				mapeWalletShiftFresh(i, before, size, dL, dR, dU, dD);
+			} else {
+				mapeWalletShift(mapeWallet.fresh, i, before, size);
+			}
 		}
 	}
 	fresh.set(freshNext);
 }
 
-// Idle availability is not a person walking around: unspent fresh effort fades back home.
-// Only a job that spends workforce hands the same amount back as exhausted workers,
-// so a pool system with no work cannot found towns or move population.
-// Tiring hand-off: fresh effort becomes depleted effort in place. The depleted pool is the
-// reserve the land can still put back to work, so it is a transfer, never a loss.
-function mapeFluidTire(dt, fresh, depleted) {
-	const n = world.n;
-	const drop = 1 - Math.exp(-MAPE_WF_TIRE * dt);
-	for (let i = 0; i < n; i++) {
+// Gentle off-town time tiring keeps lingering commuters cycling home; idle residents waiting in
+// settlements stay fresh instead of exhausting themselves at home.
+function mapeFluidTireOffTown(dt, fresh, depleted) {
+	const drop = 1 - Math.exp(-MAPE_WF_TIME_TIRE * dt);
+	if (drop <= 0) return;
+	for (let i = 0; i < world.n; i++) {
 		const f = fresh[i];
-		if (f <= 0) continue;
-		const t = f * drop;
-		fresh[i] = f - t;
-		depleted[i] += t;
-		mape.fluidTired += t;
+		if (f <= 0 || mapeIsSettlement(i)) continue;
+		fresh[i] = f - f * drop;
+		const actual = f - fresh[i];
+		if (actual <= 0) continue;
+		depleted[i] += actual;
+		mape.fluidTired += actual;
+		mapeWalletHandOff(i, actual / f);
 	}
-	mapeWalletTire(drop);
 }
 
 function mapeFluidSpendAt(idx, want, fresh, depleted) {
 	const before = fresh[idx];
-	const take = Math.min(before, want);
-	if (take <= 0) return;
-	fresh[idx] -= take;
-	depleted[idx] += take;
-	mape.fluidSpent += take;
-	mapeWalletHandOff(idx, take / before);
+	if (before <= 0 || want <= 0) return;
+	fresh[idx] = want < before ? before - want : 0;
+	const actual = before - fresh[idx];
+	if (actual <= 0) return;
+	depleted[idx] += actual;
+	mape.fluidSpent += actual;
+	mapeWalletHandOff(idx, actual / before);
 }
 
+// Shift depletion runs after mine/factory production and wage billing so arriving crews work before
+// tiring, and scales with active crew min(fresh, need) rather than burning empty slots.
 function mapeFluidSpendJobs(dt, fresh, depleted) {
 	const size = world.size;
-	const spend = MAPE_WF_SPEND * dt;
+	const rate = MAPE_WF_SHIFT_TIRE * dt;
 	for (let m = 0; m < mape.mineCount; m++) {
 		if (!mapeMineActive(m)) continue;
-		mapeFluidSpendAt(mape.mineY[m] * size + mape.mineX[m], MAPE_MINE_WORKERS * spend, fresh, depleted);
+		const idx = mape.mineY[m] * size + mape.mineX[m];
+		mapeFluidSpendAt(idx, Math.min(fresh[idx], MAPE_MINE_WORKERS) * rate, fresh, depleted);
 	}
 	for (let f = 0; f < mape.factoryCount; f++) {
 		const need = mapeFactoryWorkers(f);
 		if (need === 0) continue;
-		mapeFluidSpendAt(mape.factoryY[f] * size + mape.factoryX[f], need * spend, fresh, depleted);
+		const idx = mape.factoryY[f] * size + mape.factoryX[f];
+		mapeFluidSpendAt(idx, Math.min(fresh[idx], need) * rate, fresh, depleted);
 	}
 }
 
@@ -230,12 +328,13 @@ function mapeFluidAdvectDepleted(dt, size, terrain, depleted, depletedNext, cond
 
 function mapeFluidRest(dt, depleted, fresh) {
 	let rested = 0;
+	const rate = MAPE_WF_REST * tune.labour * dt;
 	for (let k = 0; k < mape.settleCount; k++) {
 		const i = mape.settleCells[k];
 		const free = mapeFluidFreeSpace(i);
 		if (free <= 0) continue;
 		const before = depleted[i];
-		const take = Math.min(before, MAPE_WF_REST * free * dt);
+		const take = Math.min(before, rate * free);
 		if (take <= 0) continue;
 		mapeWalletBank(i, take / before);
 		depleted[i] -= take;
@@ -309,19 +408,62 @@ function mapeFluidMigrate(dt) {
 	mapeRebuildSettlements();
 }
 
-// A worked deposit with no town in reach needs people, so it founds one where they can live.
-// Pools left by resting workers are not population and must not create towns.
+// Re-home resident headcount from existing settlements when founding a hamlet so founding moves
+// residents instead of minting new people. Draws surplus above MAPE_SETTLE_MIN first.
+function mapeFluidDrawSettlers(want) {
+	let surplus = 0;
+	for (let k = 0; k < mape.settleCount; k++) {
+		const ex = mape.pop[mape.settleCells[k]] - MAPE_SETTLE_MIN;
+		if (ex > 0) surplus += ex;
+	}
+	let moved = 0;
+	if (surplus > 0) {
+		const draw = Math.min(want, surplus);
+		for (let k = 0; k < mape.settleCount; k++) {
+			const i = mape.settleCells[k];
+			const ex = mape.pop[i] - MAPE_SETTLE_MIN;
+			if (ex <= 0) continue;
+			const take = draw * (ex / surplus);
+			mape.pop[i] -= take;
+			moved += take;
+		}
+	}
+	if (moved + MAPE_WF_EPS < want) {
+		let total = 0;
+		for (let k = 0; k < mape.settleCount; k++) total += mape.pop[mape.settleCells[k]];
+		const rem = Math.min(want - moved, total);
+		if (total > 0 && rem > 0) {
+			for (let k = 0; k < mape.settleCount; k++) {
+				const i = mape.settleCells[k];
+				const take = rem * (mape.pop[i] / total);
+				mape.pop[i] -= take;
+				moved += take;
+			}
+		}
+	}
+	return moved;
+}
+
+// A worked deposit with no town in reach needs people, so tired workers camping there settle into
+// a hamlet. Banking and moving depleted -> fresh preserves total worker mass without minting.
 function mapeFluidSpawn(depleted, terrain) {
 	const best = mapeFluidFindSite(depleted, terrain);
 	if (best < 0) return;
-	mapeWalletBank(best, MAPE_WF_SPAWN / depleted[best]);
-	depleted[best] -= MAPE_WF_SPAWN;
+	const beforeDep = depleted[best];
+	mapeWalletBank(best, MAPE_WF_SPAWN / beforeDep);
+	depleted[best] = beforeDep - MAPE_WF_SPAWN;
+	mape.wfFresh[best] += beforeDep - depleted[best];
 	const x = best % world.size;
 	const y = (best / world.size) | 0;
-	const before = mapeGoodsTotal();
-	mapePlaceSettlement(best, MAPE_POP_SEED_MIN, true);
-	mape.massIn += mapeGoodsTotal() - before;
-	mape.popDelta += MAPE_POP_SEED_MIN;
+	const beforeGoods = mapeGoodsTotal();
+	const drawn = mapeFluidDrawSettlers(MAPE_POP_SEED_MIN);
+	const settled = drawn >= MAPE_SETTLE_MIN ? drawn : MAPE_POP_SEED_MIN;
+	mapePlaceSettlement(best, settled, true);
+	mape.massIn += mapeGoodsTotal() - beforeGoods;
+	if (settled > drawn) {
+		mape.popDelta += settled - drawn;
+		mape.wfFresh[best] += settled - drawn;
+	}
 	mape.fluidSpawned += 1;
 	mapeRebuildSettlements();
 	eventsAdd('Workers settle a new hamlet at ' + x + ',' + y + '.');
@@ -378,25 +520,32 @@ function mapeFluidSiteNear(depleted, terrain, best, x, y, reach) {
 	return pick;
 }
 
-function mapeFluidStep(dt) {
+// Shared conserved-pool step for diffusion, diff-gas (diffuseDepleted = true), and pure gas
+// (diffuseDepleted = false, which solves walk-graph rest pulls in map-pressure.js).
+// Active-crew shift tiring runs after production and wage billing in mapeDiffusionTick.
+function mapeFluidStep(dt, diffuseDepleted = true) {
 	const size = world.size;
 	const terrain = world.terrain;
 	const fresh = mape.wfFresh;
 	const depleted = mape.wfDepleted;
 	mape.wfBalance.fill(0);
-	mapeFluidGenerate(dt, terrain, mape.pop, fresh);
-	mapeFluidAdvect(dt, size, terrain, mape.workforce, fresh, mape.wfFreshNext, transport);
-	mapeFluidTire(dt, fresh, depleted);
-	mapeFluidSpendJobs(dt, fresh, depleted);
-	mapeFluidRestPull(dt, size, terrain, transport);
+	mapeFluidSyncPop(fresh, depleted);
+	mapeFluidAdvect(dt, size, terrain, mape.workforce, fresh, mape.wfFreshNext, transport, depleted);
+	mapeFluidTireOffTown(dt, fresh, depleted);
+	if (diffuseDepleted) mapeFluidRestPull(dt, size, terrain, transport);
 	mapeFluidAdvectDepleted(dt, size, terrain, depleted, mape.wfDepletedNext, transport);
-	mapeFluidDiffuse(dt, size, terrain, depleted, mape.wfDepletedNext, transport);
+	if (diffuseDepleted) mapeFluidDiffuse(dt, size, terrain, depleted, mape.wfDepletedNext, transport);
 	mapeFluidRest(dt, depleted, fresh);
 	mapeFluidMigrate(dt);
 	mapeFluidSpawn(depleted, terrain);
+	if (mapeFluid.popReady) mapeFluid.popPrev.set(mape.pop);
 	mapeWalletSweep();
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeFluidStep, MAPE_WF_GEN, MAPE_WF_TIRE, MAPE_WF_REST, MAPE_WF_RETURN, MAPE_WF_SPAWN, MAPE_WF_SPAWN_VALUE };
+	module.exports = {
+		mapeFluid, mapeFluidReset, mapeFluidSyncPop, mapeFluidAdvect, mapeFluidTireOffTown, mapeFluidSpendJobs,
+		mapeFluidStep, MAPE_WF_WALK_TIRE, MAPE_WF_TIME_TIRE, MAPE_WF_SHIFT_TIRE, MAPE_WF_REST, MAPE_WF_RETURN,
+		MAPE_WF_SPAWN, MAPE_WF_SPAWN_VALUE
+	};
 }

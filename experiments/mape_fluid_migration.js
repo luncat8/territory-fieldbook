@@ -50,18 +50,22 @@ mape.wfDepleted[meadow] = 10;
 mapeFluidRest(1, mape.wfDepleted, mape.wfFresh);
 assert.equal(mape.wfDepleted[meadow], 10);
 
-// Local generation, tiring and rest are not migration; only crossing a town boundary counts.
+// Local pop sync, tiring and rest are not migration; only crossing a town boundary counts.
 mape.pop[shore] = mape.pop[meadow] = 30;
 mape.wfFresh.fill(0);
 mape.wfDepleted.fill(0);
+mape.wfFresh[shore] = mape.wfFresh[meadow] = 30;
 mape.wfMigration.fill(0);
 mape.wfBalance.fill(0);
 mapeRebuildSettlements();
-mapeFluidGenerate(0.05, world.terrain, mape.pop, mape.wfFresh);
-mapeFluidTire(0.05, mape.wfFresh, mape.wfDepleted);
+mapeFluidReset();
+mapeFluidSyncPop(mape.wfFresh, mape.wfDepleted);
+mapeFluidTireOffTown(0.05, mape.wfFresh, mape.wfDepleted);
 mapeFluidRest(0.05, mape.wfDepleted, mape.wfFresh);
 assert.equal(mape.wfBalance[shore], 0);
 assert.equal(mape.wfBalance[meadow], 0);
+assert.equal(mape.wfDepleted[shore], 0, 'idle residents in town stay fresh');
+assert.equal(mape.wfDepleted[meadow], 0, 'idle residents in town stay fresh');
 mapeFluidMigrate(0.05);
 assert.equal(mape.pop[shore], 30);
 assert.equal(mape.pop[meadow], 30);
@@ -147,11 +151,18 @@ assert.equal(mape.pop[shore], idle, 'no job slot anywhere means no migration at 
 assert.ok(Math.abs(mape.wfMigration[shore]) < 1e-2, 'traffic average forgets while idle');
 mape.jobSlots = 6;
 
-const earlier = mape.pop[meadow];
+// Pop sync mirrors births into fresh without continuous minting.
+mapeFluidReset();
+mapeFluidSyncPop(mape.wfFresh, mape.wfDepleted);
 mape.wfFresh.fill(0);
-mape.wfBalance.fill(0);
-mapeFluidGenerate(1, world.terrain, mape.pop, mape.wfFresh);
-assert.ok(Math.abs(mape.wfFresh[meadow] - earlier * MAPE_WF_GEN) < 1e-5, 'smaller settlement dispatches less');
+mape.pop[meadow] += 5;
+mapeFluidSyncPop(mape.wfFresh, mape.wfDepleted);
+assert.ok(Math.abs(mape.wfFresh[meadow] - 5) < 1e-5, 'pop delta enters fresh pool once');
+mapeFluidSyncPop(mape.wfFresh, mape.wfDepleted);
+assert.ok(Math.abs(mape.wfFresh[meadow] - 5) < 1e-5, 'steady pop adds zero extra fresh');
+mape.pop[meadow] -= 5;
+mapeFluidSyncPop(mape.wfFresh, mape.wfDepleted);
+assert.ok(Math.abs(mape.wfFresh[meadow]) < 1e-5, 'pop drop withdraws from fresh pool');
 mape.pop[shore] = shoreCap - 0.01;
 mape.pop[meadow] = 60;
 mape.jobVacant[shore] = 20;

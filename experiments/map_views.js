@@ -215,7 +215,7 @@ for (const scene of ['a', 'b']) {
 	check('scene_' + scene + '_replay_keeps_display', custom === displaySnapshot() && run('clock.speed === 0 && clock.seconds === 0'));
 	toggle('ui-settlement-markers', false);
 	toggle('ui-source-markers', false);
-	run('for (let k = 0; k < 160; k++) mainStep(SIM_STEP_SEC)');
+	run('for (let k = 0; k < 480; k++) mainStep(SIM_STEP_SEC)');
 	check('scene_' + scene + '_hidden_actors_still_work', run('mape.minedTotal > 1 && mape.massOut > 0 && mape.settleCount > 0'));
 }
 

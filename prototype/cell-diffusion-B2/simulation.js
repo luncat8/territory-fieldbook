@@ -538,9 +538,10 @@ class PriceEconomy {
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			if (stock[i] > 1e-12 && !this.holdsAt(scratch, price, i)) this.acceptTransfers(scratch, stock, price, i);
 		}
+		const isLabor = scratch === this.laborFlow;
 		for (let i = 0; i < ECONOMY_SIZE; i++) {
 			const before = stock[i];
-			const after = Math.min(cell, Math.max(0, before + delta[i]));
+			let after = Math.min(cell, Math.max(0, before + delta[i]));
 			stock[i] = after;
 			if (intent) intent[i] = after > 1e-12 ? Math.min(1, Math.max(0, (intent[i] * before + deltaIntent[i]) / after)) : 0;
 			if (carriesGold) {
@@ -555,6 +556,19 @@ class PriceEconomy {
 				if (after <= 1e-12 && notes[i] > 0) {
 					this.money.orphanNotes(i, notes[i]);
 					notes[i] = 0;
+				}
+			}
+			// Tire incoming labor before billing entry wages so firms pay only for fresh arrivals
+			// ready to work, and trim prior book cost if pre-existing stock dropped.
+			if (isLabor && this.workforce.walkTire[i] > 0) {
+				this.workforce.tireCell(i);
+				after = stock[i];
+				if (after <= 1e-12) {
+					if (carriesGold && gold[i] > 0) { this.money.orphan(i, gold[i]); gold[i] = 0; }
+					if (carriesNotes && notes[i] > 0) { this.money.orphanNotes(i, notes[i]); notes[i] = 0; }
+				}
+				if (before > 1e-12 && after < before && scratch.hasCost && scratch.cost[i] > 0) {
+					scratch.cost[i] *= after / before;
 				}
 			}
 			let bought = after - before;
@@ -573,7 +587,6 @@ class PriceEconomy {
 			if (bought > 0 && after > 1e-12 && scratch.payStream >= 0 && this.isBuyer(scratch, i)) this.buyArrival(scratch, i, bought * price[i]);
 			if (after <= 1e-12 && scratch.hasCost) scratch.cost[i] = 0;
 		}
-		if (scratch === this.laborFlow) this.workforce.tireWalkers();
 	}
 
 	buyArrival(scratch, i, bill) {

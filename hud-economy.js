@@ -4,7 +4,7 @@
 const HUD_TRANSFER = [
 	['priceFlow', 'price transfer', 'Stock pushes down signed demand at its cell. Diffusion spreads the signal across land; Road graph discounts buyer prices by terrain travel cost (water blocks routes).'],
 	['itemFlow', 'items transfer', 'Items climb the price gradient. Diffusion spreads stock cell to cell; Particles carry loads from depots to buyers, who pay on delivery.'],
-	['workerFlow', 'workers transfer', 'Diffusion climbs a faded pull; Diff+gas overlays mine pressure; Gas solves walk-graph job and rest pulls with walking depletion and a conserved pool; Particles track individual walkers. Density fields cannot keep individual identity.']
+	['workerFlow', 'workers transfer', 'Fluid modes share a conserved pool with terrain walking fatigue: Diffusion uses faded pulls, Diff+gas overlays bounded mine pressure, Gas uses walk-graph job and rest pulls. Particles track individual walkers. Density fields cannot keep individual identity.']
 ];
 const HUD_TRANSFER_NAMES = { diffusion: 'Diffusion', 'diff-gas': 'Diff+gas', gas: 'Gas', road: 'Road graph', particles: 'Particles' };
 

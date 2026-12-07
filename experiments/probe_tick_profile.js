@@ -81,7 +81,7 @@ const WRAPPED = [
 	'mapeTransportSlice',
 	'mapeDiffuseCo2Stock', 'mapeUseDiffusionStock',
 	'mapeStepWorkforce', 'mapeMoneyHire',
-	'mapeFluidStep', 'mapeFluidGenerate', 'mapeFluidAdvect', 'mapeFluidTire', 'mapeFluidSpendJobs',
+	'mapeFluidStep', 'mapeFluidSyncPop', 'mapeFluidAdvect', 'mapeFluidTireOffTown', 'mapeFluidSpendJobs',
 	'mapeFluidRestPull', 'mapeFluidAdvectDepleted', 'mapeFluidDiffuse', 'mapeFluidRest',
 	'mapeFluidMigrate', 'mapeFluidSpawn', 'mapeWalletSweep', 'mapeWalletDiffuse',
 	'mapePopulationStep', 'mapePopulationClamp', 'mapePopulationGrowth', 'mapeRebuildSettlements', 'landDisturbAround',

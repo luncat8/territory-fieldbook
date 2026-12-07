@@ -49,14 +49,14 @@ function mapeFoundingStep() {
 	const gather = mapeFounding.gather, blocked = mapeFounding.blocked;
 	gather.fill(0);
 	blocked.fill(0);
+	for (let k = 0; k < mape.settleCount; k++) mapeFoundingStamp(blocked, mape.settleCells[k], MAPE_FOUND_SPACING, 1);
 	let sheltered = 0;
 	for (let w = 0; w < P.count; w++) {
-		if (P.state[w] !== WORKER_SHELTER) continue;
+		if (P.state[w] !== WORKER_SHELTER || blocked[P.cell[w]]) continue;
 		sheltered += P.amount[w];
 		mapeFoundingStamp(gather, P.cell[w], MAPE_FOUND_RADIUS, P.amount[w]);
 	}
 	if (sheltered < MAPE_FOUND_SETTLERS) return;
-	for (let k = 0; k < mape.settleCount; k++) mapeFoundingStamp(blocked, mape.settleCells[k], MAPE_FOUND_SPACING, 1);
 	let best = -1, bestScore = MAPE_FOUND_SETTLERS;
 	const terrain = world.terrain, settleValue = world.settleValue, disturbed = land.disturbed;
 	for (let i = 0; i < size * size; i++) {

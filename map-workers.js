@@ -6,6 +6,7 @@ const MAPE_WORKERS_MAX = 4096;
 const MAPE_WORKER_SPEED = 3.6;
 const MAPE_WORKER_STEP_CAP = 0.5;
 const MAPE_WORKER_TIRE = 0.02;
+const MAPE_WORKER_WALK_TIRE = 0.06;  // fatigue per meadow-equivalent step (effort = ds * ref / c)
 const MAPE_WORKER_REST = 0.05;
 const MAPE_WORKER_EPS = 1e-6;
 const MAPE_WORKER_STUCK_LIMIT = 120;
@@ -209,7 +210,7 @@ function mapeWorkersRebuildPop() {
 function mapeWorkersStep(dt) {
 	const P = mapeWorkers;
 	const size = world.size;
-	const stepDist = Math.min(MAPE_WORKER_STEP_CAP, MAPE_WORKER_SPEED * tune.walk * dt);
+	const stepDist = MAPE_WORKER_SPEED * tune.walk * dt;
 	mapeForageStep(dt);
 	mapeWorkersComfort(dt);
 	P.tick++;
@@ -299,9 +300,10 @@ function mapeWorkersEnterForage(w) {
 
 function mapeWorkersStarve(w) {
 	const P = mapeWorkers;
-	if (P.gold[w] > MAPE_WORKER_EPS) {
-		mapeGoldCreditResidents(P.home[w], P.gold[w]);
-		mapeWorkersDiary(w, 'banked +' + P.gold[w].toFixed(2) + ' g with home');
+	const gold = P.gold[w];
+	if (gold > 0) {
+		mapeGoldCreditResidents(P.home[w], gold);
+		if (gold > MAPE_WORKER_EPS) mapeWorkersDiary(w, 'banked +' + gold.toFixed(2) + ' g with home');
 	}
 	if (P.food[w] > 0) {
 		mape.goods[MAPE_RES.FOOD * world.n + P.cell[w]] += P.food[w];
@@ -335,6 +337,7 @@ function mapeWorkersMaybeSplit(w) {
 	if (mape.pop[home] + 1 > mapeFluidCapacity(home)) return;
 	const child = mapeWorkersSpawn(P.cell[w], P.x[w], P.y[w]);
 	if (child < 0) return;
+	P.home[child] = home;
 	P.gold[child] = P.gold[w] *= 0.5;
 	P.food[child] = P.food[w] *= 0.5;
 	P.tired[child] = P.tired[w] *= 0.5;
@@ -352,6 +355,11 @@ function mapeWorkersMaybeSplit(w) {
 function mapeWorkersWalkJob(w, stepDist) {
 	const P = mapeWorkers;
 	const i = P.cell[w];
+	const amt = P.amount[w];
+	if (P.tired[w] >= amt - MAPE_WORKER_EPS) {
+		mapeWorkersGoHome(w);
+		return;
+	}
 	if (mape.jobNeed[i] > 0 && mape.jobNeed[i] - P.shiftAt[i] > MAPE_WORKER_EPS) {
 		P.state[w] = WORKER_SHIFT;
 		P.shiftAt[i]++;
@@ -361,9 +369,10 @@ function mapeWorkersWalkJob(w, stepDist) {
 	}
 	if (mapeWorkersClimb(w, stepDist) < 0) {
 		// No work at the pull peak: head home to rest, or shelter when home is beyond reach.
-		if (mapeWorkersFarFromHome(w)) mapeWorkersEnterShelter(w);
-		else mapeWorkersGoHome(w);
+		mapeWorkersGoHome(w);
+		return;
 	}
+	if (P.tired[w] >= amt - MAPE_WORKER_EPS) mapeWorkersGoHome(w);
 }
 
 // Climb the workforce pull one axial 4-neighbour at a time; returns the stepped cell or -1 when
@@ -377,12 +386,18 @@ function mapeWorkersClimb(w, stepDist) {
 	const xi = i % size, yi = (i / size | 0);
 	const cur = pull[i];
 	let best = -1, bestPull = cur;
-	if (xi > 0 && terrain[i - 1] !== TERRAIN.WATER && pull[i - 1] > bestPull) { bestPull = pull[i - 1]; best = i - 1; }
-	if (xi < size - 1 && terrain[i + 1] !== TERRAIN.WATER && pull[i + 1] > bestPull) { bestPull = pull[i + 1]; best = i + 1; }
-	if (yi > 0 && terrain[i - size] !== TERRAIN.WATER && pull[i - size] > bestPull) { bestPull = pull[i - size]; best = i - size; }
-	if (yi < size - 1 && terrain[i + size] !== TERRAIN.WATER && pull[i + size] > bestPull) { bestPull = pull[i + size]; best = i + size; }
+	if (xi > 0 && terrain[i - 1] !== TERRAIN.WATER && pull[i - 1] > bestPull && mapeWorkersEdgeCond(i, i - 1, size) > 0) { bestPull = pull[i - 1]; best = i - 1; }
+	if (xi < size - 1 && terrain[i + 1] !== TERRAIN.WATER && pull[i + 1] > bestPull && mapeWorkersEdgeCond(i, i + 1, size) > 0) { bestPull = pull[i + 1]; best = i + 1; }
+	if (yi > 0 && terrain[i - size] !== TERRAIN.WATER && pull[i - size] > bestPull && mapeWorkersEdgeCond(i, i - size, size) > 0) { bestPull = pull[i - size]; best = i - size; }
+	if (yi < size - 1 && terrain[i + size] !== TERRAIN.WATER && pull[i + size] > bestPull && mapeWorkersEdgeCond(i, i + size, size) > 0) { bestPull = pull[i + size]; best = i + size; }
 	if (best < 0) return -1;
-	mapeWorkersStepTo(w, best, stepDist, size, terrain);
+	const c = mapeWorkersEdgeCond(i, best, size);
+	const ds = mapeWorkersStepTo(w, best, stepDist, size, terrain, c);
+	if (ds > 0 && c > 0) {
+		const amt = P.amount[w];
+		const next = P.tired[w] + (ds * TRANSPORT_STEP_REF / c) * MAPE_WORKER_WALK_TIRE * amt;
+		P.tired[w] = next >= amt - MAPE_WORKER_EPS ? amt : next;
+	}
 	return P.cell[w];
 }
 
@@ -420,6 +435,10 @@ function mapeWorkersGoHome(w, fromCell) {
 function mapeWorkersRehome(w, site) {
 	const P = mapeWorkers;
 	P.home[w] = site;
+	if (P.state[w] === WORKER_SHELTER) {
+		P.state[w] = WORKER_WALK_HOME;
+		P.since[w] = P.tick;
+	}
 	mapeWorkersDiary(w, 'joined the new hamlet at ' + mapeWorkersPlace(site));
 }
 
@@ -464,9 +483,9 @@ function mapeWorkersWalkHome(w, stepDist, size) {
 		}
 		return;
 	}
+	const distPosBefore = Math.hypot(P.x[w] - (hx + 0.5), P.y[w] - (hy + 0.5));
 	mapeWorkersStepTo(w, best, stepDist, size, terrain);
-	const nx = P.cell[w] % size, ny = (P.cell[w] / size | 0);
-	if (Math.hypot(nx - hx, ny - hy) >= distBefore - MAPE_WORKER_EPS) {
+	if (Math.hypot(P.x[w] - (hx + 0.5), P.y[w] - (hy + 0.5)) >= distPosBefore - MAPE_WORKER_EPS) {
 		if (++P.stuck[w] > MAPE_WORKER_STUCK_LIMIT) {
 			P.stuck[w] = 0;
 			P.state[w] = WORKER_WALK_JOB;
@@ -480,10 +499,10 @@ function mapeWorkersWalkHome(w, stepDist, size) {
 function mapeWorkersRest(w, dt) {
 	const P = mapeWorkers;
 	const gold = P.gold[w];
-	if (gold > MAPE_WORKER_EPS) {
+	if (gold > 0) {
 		mapeGoldCreditResidents(P.home[w], gold);
 		P.gold[w] = 0;
-		mapeWorkersDiary(w, 'banked +' + gold.toFixed(2) + ' g with home');
+		if (gold > MAPE_WORKER_EPS) mapeWorkersDiary(w, 'banked +' + gold.toFixed(2) + ' g with home');
 	}
 	const amt = P.amount[w];
 	const recover = Math.min(P.tired[w], MAPE_WORKER_REST * amt * dt);
@@ -538,22 +557,37 @@ function mapeWorkersClimbForage(w, stepDist, size) {
 	mapeWorkersStepTo(w, best, stepDist, size, terrain);
 }
 
-// Axial step toward a 4-neighbour centre; the chosen neighbour is always land so the corridor
-// never clips a diagonal water cell.
-function mapeWorkersStepTo(w, ni, stepDist, size, terrain) {
+function mapeWorkersEdgeCond(ci, ni, size) {
+	if (!transport.condR) return TRANSPORT_STEP_REF;
+	const d = ni - ci;
+	if (d === 1) return transport.condR[ci];
+	if (d === -1) return transport.condR[ni];
+	if (d === size) return transport.condD[ci];
+	if (d === -size) return transport.condD[ni];
+	return transport.speed ? transport.speed[ni] : TRANSPORT_STEP_REF;
+}
+
+// Axial step toward a 4-neighbour centre scaled by edge conductance (same terrain law as fluid and
+// parcels); returns the Euclidean distance covered so callers can charge walking fatigue.
+function mapeWorkersStepTo(w, ni, stepDist, size, terrain, cond) {
 	const P = mapeWorkers;
+	const c = cond === undefined ? mapeWorkersEdgeCond(P.cell[w], ni, size) : cond;
+	if (c <= 0) return 0;
+	const move = Math.min(MAPE_WORKER_STEP_CAP, stepDist * c);
 	const bx = ni % size + 0.5, by = (ni / size | 0) + 0.5;
-	let x = P.x[w], y = P.y[w];
+	const x = P.x[w], y = P.y[w];
 	const dx = bx - x, dy = by - y;
 	const d = Math.hypot(dx, dy);
-	let nx, ny;
-	if (d <= stepDist) { nx = bx; ny = by; }
-	else { nx = x + dx / d * stepDist; ny = y + dy / d * stepDist; }
+	if (d <= 0) return 0;
+	let nx, ny, ds;
+	if (d <= move) { nx = bx; ny = by; ds = d; }
+	else { nx = x + dx / d * move; ny = y + dy / d * move; ds = move; }
 	const ci = Math.floor(ny) * size + Math.floor(nx);
-	if (terrain[ci] === TERRAIN.WATER) return;
+	if (terrain[ci] === TERRAIN.WATER) return 0;
 	P.x[w] = nx;
 	P.y[w] = ny;
 	P.cell[w] = ci;
+	return ds;
 }
 
 // Wage coin at a job cell splits across the workers present there by their share of the pool,

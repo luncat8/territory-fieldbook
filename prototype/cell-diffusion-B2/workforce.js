@@ -281,23 +281,26 @@ class WorkerPolicy {
 	}
 
 	// Incoming edge traffic, not elapsed time, consumes fresh effort. Wallets follow the mixed pool.
-	tireWalkers() {
+	tireCell(i) {
 		const m = this.model;
-		for (let i = 0; i < ECONOMY_SIZE; i++) {
-			const fresh = m.labor[i];
-			const tired = Math.min(this.walkTire[i], fresh, 1 - m.depleted[i]);
-			if (tired <= 0) continue;
-			const share = tired / fresh;
-			const gold = m.laborFlow.gold[i] * share, notes = m.laborFlow.notes[i] * share;
-			m.labor[i] -= tired;
-			m.depleted[i] += tired;
-			m.laborFlow.gold[i] -= gold;
-			m.laborFlow.notes[i] -= notes;
-			m.depletedFlow.gold[i] += gold;
-			m.depletedFlow.notes[i] += notes;
-			m.walkedLabor += tired;
-			m.emittedDepleted += tired;
-		}
+		const fresh = m.labor[i];
+		const tired = Math.min(this.walkTire[i], fresh, 1 - m.depleted[i]);
+		if (tired <= 0) return 0;
+		const share = tired / fresh;
+		const gold = m.laborFlow.gold[i] * share, notes = m.laborFlow.notes[i] * share;
+		m.labor[i] -= tired;
+		m.depleted[i] += tired;
+		m.laborFlow.gold[i] -= gold;
+		m.laborFlow.notes[i] -= notes;
+		m.depletedFlow.gold[i] += gold;
+		m.depletedFlow.notes[i] += notes;
+		m.walkedLabor += tired;
+		m.emittedDepleted += tired;
+		return tired;
+	}
+
+	tireWalkers() {
+		for (let i = 0; i < ECONOMY_SIZE; i++) this.tireCell(i);
 	}
 
 	stepStill() {

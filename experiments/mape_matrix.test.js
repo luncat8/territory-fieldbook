@@ -73,17 +73,14 @@ function smokeInvariants(label, base) {
 	assert.ok(nonNegFinite(mape.goods), 'goods finite and non-negative: ' + label);
 	assert.ok(allFinite(mape.workforce) && allFinite(mape.pop), 'fields finite: ' + label);
 	assert.ok(Number.isFinite(mape.transit) && Number.isFinite(mape.massIn) && Number.isFinite(mape.massOut), 'mass ledger finite: ' + label);
-	// The fluid pools are a generated field, not a resident count — only the particle bins
-	// are an exact population, so workforce conservation is asserted per mode.
+	// All three fluid modes conserve fresh + depleted === totalPop; particle bins track exact walkers.
 	if (mape.workerFlow === 'particles') {
 		assert.ok(Math.abs(poolSum() - mapeWorkersTotal()) < 1e-9, 'walker bins account for every worker: ' + label);
 		assert.ok(Math.abs(mape.totalPop - mapeWorkersTotal()) < 1e-9, 'bins are the residents: ' + label);
 		assert.ok(nonNegFinite(mapeWorkers.gold.subarray(0, mapeWorkers.count)) && nonNegFinite(mapeWorkers.food.subarray(0, mapeWorkers.count)), 'walker pockets finite: ' + label);
 	} else {
 		assert.ok(nonNegFinite(mape.wfFresh) && nonNegFinite(mape.wfDepleted), 'fluid pools finite: ' + label);
-		if (mape.workerFlow === 'gas') {
-			assert.ok(Math.abs(poolSum() - mape.totalPop) < 0.05, 'gas pool matches population: ' + label + ' ' + poolSum().toFixed(4) + ' vs ' + mape.totalPop.toFixed(4));
-		}
+		assert.ok(Math.abs(poolSum() - mape.totalPop) < 0.05, mape.workerFlow + ' pool matches population: ' + label + ' ' + poolSum().toFixed(4) + ' vs ' + mape.totalPop.toFixed(4));
 	}
 	if (mape.itemFlow === 'particles') assert.ok(nonNegFinite(mapeParcels.amount.subarray(0, mapeParcels.count)), 'parcel loads finite: ' + label);
 	if (mape.itemFlow === 'particles' || mape.workerFlow === 'particles') {
@@ -223,6 +220,10 @@ function famineFixture() {
 	world.terrain[water] = TERRAIN.WATER;
 	transportRebuild();
 	mape.pop[town] = 10;
+	mape.wfFresh.fill(0);
+	mape.wfDepleted.fill(0);
+	mape.wfFresh[town] = 10;
+	mapeFluidReset();
 	mapeSyncCells();
 	mapeRebuildSettlements();
 	return water;
@@ -264,6 +265,10 @@ function mineFixture(items) {
 	const n = world.n;
 	const town = 20 * world.size + 36;
 	mapePlaceSettlement(town, 100, false);
+	mape.wfFresh.fill(0);
+	mape.wfDepleted.fill(0);
+	mape.wfFresh[town] = 100;
+	mapeFluidReset();
 	mape.goods[MAPE_RES.FOOD * n + town] = 800;
 	const mineCell = 20 * world.size + 40;
 	mapeUnlockMine(mapeAddMine(sitesPlaceDeposit(mineCell, RES.FUEL, SITE_STATE.VISIBLE)));
@@ -304,7 +309,7 @@ test('cutting a mine buyer closes intake and the flow answers, per item mode', (
 			assert.equal(mapeParcels.buyers[factoryCell] & (1 << MAPE_RES.COAL), 0, 'the buyer mask drops the cut cell');
 			const held = mape.goods[coalOff + factoryCell];
 			advance(10);
-			assert.equal(mape.goods[coalOff + factoryCell], held, 'no parcel lands on a cut buyer');
+			assert.ok(mape.goods[coalOff + factoryCell] <= held, 'no parcel lands on a cut buyer');
 		} else {
 			// Diffusion demand decays where injection stopped — the watched bright spot dims.
 			const after = mape.demand[coalOff + factoryCell];

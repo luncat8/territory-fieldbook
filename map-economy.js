@@ -269,6 +269,7 @@ function mapeReset() {
 	mapeForageReset();
 	mapeFoundingReset();
 	mapeWorkersReset();
+	mapeFluidReset();
 	mapePressureReset();
 }
 
@@ -293,6 +294,7 @@ function mapeFinishSetup(fill, warm) {
 		const pop = mape.pop;
 		const fresh = mape.wfFresh;
 		for (let i = 0; i < world.n; i++) fresh[i] = pop[i];
+		mapeFluidReset();
 	}
 	mapeRebuildSettlements();
 	mape.initialPop = mape.totalPop;
@@ -301,7 +303,11 @@ function mapeFinishSetup(fill, warm) {
 	mape.initialGoods = mapeGoodsTotal();
 	mape.marketFill = fill;
 	mapeResetMarketFields(fill);
-	if (warm) mapeWarmDemand();
+	if (warm) {
+		mapeWarmDemand();
+		if (mape.workerFlow === 'gas') mapeGasWarmPulls();
+		else if (mape.workerFlow === 'diff-gas') mapePressureWarmOverlay();
+	}
 	mapeKernelFinishSetup();
 }
 
@@ -335,8 +341,7 @@ function mapeSetTransfer(selector, mode) {
 				fresh[i] = mape.pop[i];
 				mape.wfDepleted[i] = 0;
 			}
-		} else if (mode === 'gas') {
-			mapeGasNormalizePool();
+			mapeFluidReset();
 		}
 		mape.workforce.fill(0);
 		if (prev === 'gas' || mode === 'gas') mape.wfRestPull.fill(0);

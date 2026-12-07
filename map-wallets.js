@@ -56,6 +56,27 @@ function mapeWalletShift(pools, i, before, size) {
 	}
 }
 
+// Moves carried money for accepted fresh edge steps, splitting each destination's walking drop
+// directly into depleted wallets so arriving walkers never cross-mix with workers already there.
+function mapeWalletShiftFresh(i, before, size, dL, dR, dU, dD) {
+	const moved = mapePushMoved;
+	if (before <= 0 || moved[0] + moved[1] + moved[2] + moved[3] <= 0) return;
+	for (let c = 0; c < mapeWallet.channels; c++) {
+		if (!mapeWallet.live[c]) continue;
+		const fresh = mapeWallet.fresh[c];
+		const dep = mapeWallet.depleted[c];
+		const here = fresh[i];
+		if (here === 0) continue;
+		const per = here / before;
+		let sent = 0;
+		if (moved[0] > 0) { const g = per * moved[0], t = g * dL; fresh[i - 1] += g - t; dep[i - 1] += t; sent += g; }
+		if (moved[1] > 0) { const g = per * moved[1], t = g * dR; fresh[i + 1] += g - t; dep[i + 1] += t; sent += g; }
+		if (moved[2] > 0) { const g = per * moved[2], t = g * dU; fresh[i - size] += g - t; dep[i - size] += t; sent += g; }
+		if (moved[3] > 0) { const g = per * moved[3], t = g * dD; fresh[i + size] += g - t; dep[i + size] += t; sent += g; }
+		fresh[i] = here - sent;
+	}
+}
+
 function mapeWalletHandOff(i, share) {
 	for (let c = 0; c < mapeWallet.channels; c++) {
 		const g = mapeWallet.fresh[c][i] * share;
@@ -215,7 +236,7 @@ function mapeWalletAddView(view, cells, count) {
 
 if (typeof module !== 'undefined') {
 	module.exports = {
-		mapeWallet, mapeWalletPrepare, mapeWalletReset, mapeWalletOn, mapeWalletShift, mapeWalletHandOff, mapeWalletTire,
+		mapeWallet, mapeWalletPrepare, mapeWalletReset, mapeWalletOn, mapeWalletShift, mapeWalletShiftFresh, mapeWalletHandOff, mapeWalletTire,
 		mapeWalletDiffuse, mapeWalletBank, mapeWalletDrain, mapeWalletDeliver, mapeWalletSweep, mapeWalletTotal, mapeWalletAt, mapeWalletAddView
 	};
 }

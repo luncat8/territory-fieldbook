@@ -476,3 +476,26 @@ test('repeated travel depletes fresh workers without creating population', () =>
 	assert.ok(sum(m.depleted) > 0.01);
 	closeTo(sum(m.labor) + sum(m.depleted), 0.8);
 });
+
+test('firms pay entry wages and book labor cost only for fresh arrivals, not walk-tired mass', () => {
+	const m = clearedMap(), from = economyIndex(10, 10), firm = economyIndex(11, 10);
+	m.setActor(firm, ECONOMY_MINE);
+	const o = m.owners.ownerAt(firm);
+	m.owners.cash[o] = 50;
+	m.money.seeded += 50;
+	m.labor.fill(0); m.depleted.fill(0);
+	m.labor[from] = 0.8;
+	m.laborFlow.gold[from] = 8;
+	m.money.seeded += 8;
+	m.priceLabor.fill(0);
+	m.priceLabor[firm] = 10;
+	m.laborFlow.cap[firm] = 1;
+	m.transport(m.laborFlow, m.labor, m.priceLabor);
+	const arrivedFresh = m.labor[firm];
+	const arrivedTired = m.depleted[firm];
+	assert.ok(arrivedFresh > 0 && arrivedTired > 0);
+	closeTo(m.laborFlow.cost[firm], arrivedFresh * 10);
+	closeTo(m.depletedFlow.gold[firm], arrivedTired * 10);
+	closeTo(m.laborFlow.gold[firm], arrivedFresh * 10 + arrivedFresh * 10);
+	closeTo(m.owners.cash[o], 50 - arrivedFresh * 10);
+});

@@ -289,3 +289,56 @@ test('mode switches move no money and keep the population ledger exact', () => {
 	for (let i = 0; i < world.n; i++) fresh += mape.wfFresh[i];
 	assert.ok(Math.abs(fresh - mape.totalPop) < 1e-9, 'the field pool reopens as the residents are');
 });
+
+test('particle walkers follow terrain speed, accrue walking fatigue, keep parent home on split, and bank dust gold', () => {
+	openMeadowFixture();
+	const s = world.size;
+	const a = 20 * s + 20, b = 20 * s + 21;
+	mape.pop[a] = 1;
+	mapeRebuildSettlements();
+	switchWorkers('particles');
+	mape.workforce[b] = 1;
+	const stepDist = MAPE_WORKER_SPEED * SIM_STEP_SEC;
+	// Meadow step (c = 0.5): moves 0.5x stepDist and tires by ds * MAPE_WORKER_WALK_TIRE.
+	mapeWorkersClimb(0, stepDist);
+	const meadowDx = mapeWorkers.x[0] - (20 + 0.5);
+	const meadowTired = mapeWorkers.tired[0];
+	assert.ok(Math.abs(meadowDx - stepDist * 0.5) < 1e-9, 'meadow moves at conductance speed');
+	assert.ok(Math.abs(meadowTired - meadowDx * MAPE_WORKER_WALK_TIRE) < 1e-9, 'meadow charges 1x walk tire');
+	// Swamp step (c = 0.05): 10x slower and 10x fatigue per unit distance.
+	world.terrain[a] = TERRAIN.SWAMP;
+	world.terrain[b] = TERRAIN.SWAMP;
+	transportRebuild();
+	mapeWorkers.x[0] = 20.5; mapeWorkers.y[0] = 20.5; mapeWorkers.cell[0] = a; mapeWorkers.tired[0] = 0;
+	mapeWorkersClimb(0, stepDist);
+	const swampDx = mapeWorkers.x[0] - 20.5;
+	assert.ok(Math.abs(swampDx - stepDist * 0.05) < 1e-9, 'swamp slows walker by conductance');
+	assert.ok(Math.abs(mapeWorkers.tired[0] - swampDx * 10 * MAPE_WORKER_WALK_TIRE) < 1e-9, 'swamp charges 10x fatigue per cell');
+	// Split while standing on a remote industry cell still binds child home to parent home.
+	world.terrain[a] = TERRAIN.MEADOW;
+	world.terrain[b] = TERRAIN.MEADOW;
+	world.settleValue[a] = 0.8;
+	transportRebuild();
+	const mineCell = 20 * s + 25;
+	mapeWorkers.cell[0] = mineCell; mapeWorkers.x[0] = 25.5; mapeWorkers.y[0] = 20.5;
+	mapeWorkers.home[0] = a;
+	mapeWorkers.tired[0] = 0;
+	mapeWorkers.food[0] = MAPE_WORKER_BAG;
+	mapeWorkers.needs[0] = 1;
+	mapeWorkers.splitAge[0] = MAPE_WORKER_SPLIT_SEC + 1;
+	mapeWorkers.gold[0] = MAPE_WORKER_SPLIT_GOLD * mapeMoneyUnitScale() + 1;
+	mapeWorkersMaybeSplit(0);
+	assert.equal(mapeWorkers.count, 2, 'eligible worker splits');
+	assert.equal(mapeWorkers.home[1], a, 'child inherits parent home, not current shift cell');
+	// Sub-eps dust gold is banked on rest and starve rather than dropped.
+	const dust = 1e-9;
+	const purseBefore = mapeGold.workerPurse[a];
+	mapeWorkers.gold[0] = dust;
+	mapeWorkersRest(0, SIM_STEP_SEC);
+	assert.equal(mapeWorkers.gold[0], 0, 'rest drains sub-eps gold');
+	assert.ok(Math.abs(mapeGold.workerPurse[a] - (purseBefore + dust)) < 1e-18, 'rest banks sub-eps gold');
+	mapeWorkers.gold[1] = dust;
+	mapeWorkersStarve(1);
+	assert.ok(Math.abs(mapeGold.workerPurse[a] - (purseBefore + 2 * dust)) < 1e-18, 'starve banks sub-eps gold');
+	switchWorkers('diffusion');
+});

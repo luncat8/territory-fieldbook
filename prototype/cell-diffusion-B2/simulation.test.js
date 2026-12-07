@@ -427,19 +427,29 @@ test('a supplied town attracts more population and earns more profit than an uns
 });
 
 test('mined gold inflates prices around the gold mine while distant towns stay steadier', () => {
-	// Bounded topology isolates the near/far effect of new extraction.
+	// Bounded topology isolates the near/far effect of new extraction; average over the final
+	// 60 s window so discrete batch deliveries into the rich town do not alias a single tick.
 	setMapWrap(false);
 	const model = referenceModel();
 	const near = economyIndex(9, 20);
 	const far = economyIndex(28, 12);
 	const control = referenceModel();
 	control.setActor(economyIndex(3, 13), 0);
-	run(model, 140);
-	run(control, 140);
+	run(model, 80);
+	run(control, 80);
+	const windowTicks = Math.round(60 / ECONOMY_DT);
+	let nearSum = 0, farSum = 0, ctrlSum = 0;
+	for (let n = 0; n < windowTicks; n++) {
+		model.step();
+		control.step();
+		nearSum += model.priceGoods[near];
+		farSum += model.priceGoods[far];
+		ctrlSum += control.priceGoods[near];
+	}
 	setMapWrap(true);
-	assert.ok(model.priceGoods[near] > control.priceGoods[near]);
+	assert.ok(nearSum > ctrlSum);
 	checkLedger(control);
-	assert.ok(model.priceGoods[near] > model.priceGoods[far] * 1.5);
+	assert.ok(nearSum > farSum * 1.5);
 	checkLedger(model);
 });
 

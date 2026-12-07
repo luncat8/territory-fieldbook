@@ -15,8 +15,8 @@ re-implements a missing mechanism in a mode that cannot carry it.
 | food bag, hunger, starvation death | — | — | **no** | **no** | **yes**, the only mode with a personal food fate |
 | personal wallet carried between cells | — | — | companions on the pool, exact mass-weighted share (E.4) | companions on the pool, exact mass-weighted share | per-worker gold/notes on the particle (E.6) |
 | worker identity, diary, wealth dot-plot | — | — | **no** — density field | **no** — density field | **yes** |
-| workforce pool size | — | — | generated (`MAPE_WF_GEN = 0.05/s`) + recycled (`fresh + depleted` grows over time) | **conserved** (`fresh + depleted === totalPop`) | **conserved** (discrete walkers) |
-| walking distance limit | — | — | faded pull (~4-cell decay); `diff+gas` adds mine pressure overlay; time tiring only | walk-graph pull + exponential per-step terrain depletion (`~10..14` cells, steady over time) | bag food / shelter reach |
+| workforce pool size | — | — | **conserved** (`fresh + depleted === totalPop`, `map-fluid.js`) | **conserved** (`fresh + depleted === totalPop`, `map-fluid.js`) | **conserved** (discrete walkers) |
+| walking distance limit | — | — | faded pull + exponential per-step terrain depletion (`0.22`/meadow step); `diff+gas` adds bounded unmet-slot mine pressure overlay | walk-graph pull + exponential per-step terrain depletion (`~10..14` cells, steady over time) | terrain speed (`cond`), per-step walking fatigue (`0.06`/meadow step), bag food & shelter reach |
 | wage settlement | — | — | pool share, prepaid into the crew | pool share, prepaid into the crew | pool share, prepaid into the crew, then banked on rest |
 | item revenue | consumption billing, coin streams climb the seller ask | paid at parcel admission, split haul/owner | follows `itemFlow` | follows `itemFlow` | follows `itemFlow` |
 | rest | — | — | settlement absorbs depleted pool (faded rest pull) | settlement absorbs depleted pool (walk-graph rest pull) | room, shelter (free, slower) or forage |
@@ -66,17 +66,17 @@ the town and the walker wavefront stalls out long before a distant mine:
 - Walking speed is **not** the fix either: 2× and 3.3× the shipped walk rate staff a 14-cell
   mine only 5–8 s of 120 and leave the mid-range erratic, because the flat pull gives the
   walker no sustained direction to follow.
-- A **pure gas (`gas`) engine** (`plan-worker-pressure.md`) solves both job and rest pulls on
-  the walk graph with normalized per-worker bids (`~1.0`), exponential per-step walking
-  depletion (`MAPE_GAS_WALK_TIRE = 0.22` per meadow step), active-crew shift tiring
-  (`0.08/s`), and a conserved `fresh + depleted === totalPop` pool. Flat meadow steady crew
-  (`pop = 60`, `hire = 1.0`, out of 12): `4: 12.5 · 6: 12.1 · 8: 10.6 · 10: 9.2 · 12: 6.0 ·
-  14: 3.9 · 16: 2.5 · 18: 1.6 · 20: 1.0 · 24: 0.0` — strictly monotone, invariant from 120 s
-  to 600 s, centered at 12 cells (forest `0.4×`, road `2×`). The hybrid **`diff-gas`** mode
-  keeps the faded baseline and overlays mine-only pressure (`cost = 0.03/step`), without
-  normalizing headcount or pool generation.
-- Particle workers do not have this limit at all: on scene `a` (120 s) particle workers mined
-  1207 vs 197 for the fluid field, and staffed 5/5 mines evenly.
+- All three fluid modes (`diffusion`, `diff-gas`, `gas`) now share the conserved
+  `fresh + depleted === totalPop` pool, exponential per-step walking depletion
+  (`MAPE_WF_WALK_TIRE = 0.22` per meadow step), gentle off-town time tiring (`0.005/s`), and
+  post-read active-crew shift tiring (`0.08/s`) in `map-fluid.js`. Only pull propagation differs:
+  - `diffusion` (faded job & rest pulls): `4: 12.0 · 8: 11.0 · 12: 4.7 · 16: 1.4 · 20: 0.3 · 24: 0.0` (forest d=8: `0.9`, swamp: `0.0`).
+  - `diff-gas` (faded baseline + bounded unmet-slot mine pressure overlay, `cost = 0.05/step`): `4: 17.4 · 8: 11.5 · 12: 4.9 · 16: 1.9 · 20: 0.7 · 24: 0.2` (forest d=8: `0.9`, swamp: `0.0`).
+  - `gas` (walk-graph job & rest pulls, `0.05` / `0.025` per meadow step): `4: 12.6 · 8: 11.1 · 12: 6.0 · 16: 2.5 · 20: 1.0 · 24: 0.0` (forest d=8: `1.1`, swamp: `0.0`).
+- Particle workers walk at conductance speed (`stepDist * c`) and accrue terrain-weighted walking
+  fatigue (`0.06` per meadow-equivalent step), sheltering beyond town reach (`8` cells) and
+  camping/founding hamlets to cross longer distances (`4..24` staffed `111/101/98/74/66/60 s` of
+  120; 80 s forest/swamp d=8: `0.0` vs previous unthrottled `12.5`).
 - Field measurement in the meantime: the fluid field staffs jobs out to about 12 cells, but
   **erratically** — the sweep is not monotone (6 cells staffed 4 s of 120, 12 cells 45 s), so
   there is no safe radius to place around. Mine sites beyond a town's near ring are either

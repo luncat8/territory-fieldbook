@@ -45,23 +45,20 @@ function check(name, value) {
 // --- Section 1: fluid staffing and workforce-linked migration in scene A
 main.setup(START_SEED, 'a', 0);
 activateFluid();
-const seededFresh = poolSums().fresh; // day-one pool seeded from pop at setup
 const minedBefore = mape.minedTotal;
-let genAcc = 0;
 for (let k = 0, steps = Math.round(150 / SIM_STEP_SEC); k < steps; k++) {
-	genAcc += popSum() * MAPE_WF_GEN * SIM_STEP_SEC;
 	main.step(SIM_STEP_SEC);
 }
 const pools = poolSums();
-const poolResidual = pools.fresh + pools.depleted + MAPE_WF_SPAWN * mape.fluidSpawned - genAcc - seededFresh;
+const poolResidual = pools.fresh + pools.depleted - mape.totalPop;
 console.log('fluid_log=spent ' + mape.fluidSpent.toFixed(2) + ' tired ' + mape.fluidTired.toFixed(2) + ' rested ' + mape.fluidRested.toFixed(2) + ' spawned ' + mape.fluidSpawned + ' mined ' + mape.minedTotal.toFixed(1));
-console.log('pool_log=fresh ' + pools.fresh.toFixed(2) + ' depleted ' + pools.depleted.toFixed(2) + ' peak ' + pools.peakDepleted.toFixed(2) + ' generated ' + genAcc.toFixed(2) + ' residual ' + poolResidual.toFixed(4));
+console.log('pool_log=fresh ' + pools.fresh.toFixed(2) + ' depleted ' + pools.depleted.toFixed(2) + ' peak ' + pools.peakDepleted.toFixed(2) + ' pop ' + mape.totalPop.toFixed(2) + ' residual ' + poolResidual.toFixed(4));
 console.log('ledger_log=mape ' + mapeLedgerResidual().toFixed(6) + ' pop ' + mapePopResidual().toFixed(6));
 check('mines_staffed_by_fluid', mape.minedTotal > minedBefore);
 check('jobs_consume_fresh', mape.fluidSpent > 0);
-check('fresh_generated', genAcc > 1);
+check('walking_tires_fresh', mape.fluidTired > 1);
 check('settlements_rest_depleted', mape.fluidRested > 0);
-check('pool_conserved', Math.abs(poolResidual) < 0.5);
+check('pool_conserved', Math.abs(poolResidual) < 0.05);
 check('goods_ledger_balanced', Math.abs(mapeLedgerResidual()) < 1e-3);
 check('population_ledger_balanced', Math.abs(mapePopResidual()) < 1e-3);
 

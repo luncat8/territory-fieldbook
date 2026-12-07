@@ -294,7 +294,7 @@ const PANEL_ROWS = [
 		['Labor held', s => `${s.labor.toFixed(1)} u`, s => s.people > 30 && s.wageFieldMax <= 0],
 		['Labor in flight', s => `${s.laborInFlight.toFixed(1)} u`],
 		['Tired · in flight', s => `${s.depleted.toFixed(1)} · ${s.depletedInFlight.toFixed(1)}`, s => s.depleted > 20],
-		['Supplied · worked', s => `${s.suppliedLabor.toFixed(1)} · ${s.workedLabor.toFixed(1)}`],
+		['Supplied · worked · walked', s => `${s.suppliedLabor.toFixed(1)} · ${s.workedLabor.toFixed(1)} · ${s.walkedLabor.toFixed(1)}`],
 		['Seeded · split · starved', s => `${s.seededWorkers.toFixed(1)} · ${s.splitWorkers.toFixed(1)} · ${s.starvedWorkers.toFixed(1)}`]
 	]],
 	['Gold', [
