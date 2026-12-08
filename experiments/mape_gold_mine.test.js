@@ -148,3 +148,104 @@ test('timber alone cannot produce gold without workers', () => {
 	assert.equal(mapeMoney.minted, 0);
 	near(mapeLedgerResidual(), 0, 1e-7);
 });
+
+test('timber is billed at the mine valuation, never poured free into the shaft', () => {
+	main.setup(20261117, '');
+	const m = goldMine();
+	unlockGold(m);
+	const idx = mape.mineY[m] * world.size + mape.mineX[m];
+	// No sawmill exists yet, so no market price has formed: the mine's own valuation still bills.
+	assert.equal(run(`mapeGold.priceWood[${idx}]`), 0);
+	const value = run(`mapeGoldMineWoodValue(${idx})`);
+	assert.ok(value > 0, 'a log is worth something to a shaft');
+	const billed0 = run('mapeGold.woodBilled');
+	for (let k = 0; k < 100; k++) {
+		mape.wfFresh[idx] = MAPE_MINE_WORKERS;
+		main.step(SIM_STEP_SEC);
+	}
+	const billed = run('mapeGold.woodBilled') - billed0;
+	assert.ok(billed > 0, 'diffusion timber is billed, got ' + billed);
+	// The bill waits in the wood stream; the sawmill is not handed gold that never left the mine.
+	assert.ok(run(`mapeGold.owed[GOLD_PAY_WOOD][${idx}]`) > 0, 'wood bill is outstanding');
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
+	near(run('mapeKernelTotal()'), run('mapeGoldTotal()') + run('mapeKernelBanked()'), 1e-6);
+});
+
+test('settled timber coin pays the nearest sawmill and leaves the mine purse', () => {
+	main.setup(20261117, '');
+	const m = goldMine();
+	unlockGold(m);
+	const idx = mape.mineY[m] * world.size + mape.mineX[m];
+	const f = mapeAddFactory(mape.mineX[m] + 2, mape.mineY[m], MAPE_FACTORY_STATE.ACTIVE, MAPE_FACTORY_KIND.SAWMILL);
+	assert.ok(f >= 0, 'sawmill founded');
+	const mill = mape.factoryY[f] * world.size + mape.factoryX[f];
+	// One tick registers the mine as an actor cell, which is what settlement walks.
+	main.step(SIM_STEP_SEC);
+	assert.equal(run(`mapeGold.actors[${idx}]`), 1, 'the mine is a money actor');
+	const millPurse0 = mapeGold.purse[mill];
+	// The mine owes timber and holds exactly the cash to clear it; no wage claim competes here.
+	run(`for (const s of [0, 1, 2, 3]) mapeGold.owed[s][${idx}] = 0; mapeGold.owed[GOLD_PAY_WOOD][${idx}] = 2; mapeGold.purse[${idx}] = 2;`);
+	const minted0 = run('mapeMoney.minted');
+	run('mapeGoldSettle(SIM_STEP_SEC)');
+	near(run(`mapeGold.owed[GOLD_PAY_WOOD][${idx}]`), 0, 1e-9, 'wood bill cleared');
+	assert.ok(run(`mapeGold.purse[${idx}]`) < 1e-3, 'the mine keeps none of the timber coin');
+	near(run(`mapeGold.purse[${mill}]`) - millPurse0, 2, 1e-3, 'sawmill is paid the timber');
+	// A payment is a transfer: no gold was minted to make it.
+	near(run('mapeMoney.minted'), minted0, 1e-9, 'settling timber mints nothing');
+	// Settling again owes no timber: the bill is gone, and no wood coin is left in transit.
+	near(run(`mapeGold.owed[GOLD_PAY_WOOD][${idx}]`), 0, 1e-9);
+	near(run(`mapeGold.coin[GOLD_PAY_WOOD][${idx}]`), 0, 1e-9);
+	near(run('mapeMoneyResidual()'), 0, 1e-9);
+});
+
+test('the waterfall pays the shift before the next load of timber', () => {
+	main.setup(20261117, '');
+	const m = goldMine();
+	unlockGold(m);
+	const idx = mape.mineY[m] * world.size + mape.mineX[m];
+	main.step(SIM_STEP_SEC);
+	// The purse clears the shift but not one log of the next load; billing is off for this call so
+	// no fresh wage claim joins the queue behind it.
+	const wages0 = run('mapeGold.wages');
+	run(`for (const s of [0, 1, 2, 3]) mapeGold.owed[s][${idx}] = 0; mapeGold.owed[GOLD_PAY_WAGE][${idx}] = 3; mapeGold.owed[GOLD_PAY_WOOD][${idx}] = 2; mapeGold.purse[${idx}] = 3;`);
+	run('mapeGoldSettle(SIM_STEP_SEC)');
+	near(run('mapeGold.wages') - wages0, 3, 1e-9, 'the whole purse went to the crew');
+	// The purse covers the shift and not a log more: the timber bill is still whole.
+	assert.ok(run(`mapeGold.owed[GOLD_PAY_WOOD][${idx}]`) > 2 - 1e-3, 'timber waits while the shift is unpaid');
+	assert.ok(run(`mapeGold.purse[${idx}]`) < 1e-3, 'nothing is left for the wood');
+
+	// Cash for the timber arrives: the sawmill — or, with no mill on the map, the nearest town —
+	// is paid the outstanding bill rather than the mine pocketing it.
+	const payee = run(`mapeGoldWoodPayee(${idx})`);
+	assert.ok(payee > 0, 'timber has a payee');
+	// Settlement also collects the town tax out of resident purses and pays crew wages, so only
+	// the timber movement is checked here: the bill leaves the mine and lands on its seller.
+	run(`mapeGold.purse[${idx}] = 2.5`);
+	const purse1 = mapeGold.purse[payee];
+	run('mapeGoldSettle(SIM_STEP_SEC)');
+	near(run(`mapeGold.purse[${payee}]`) - purse1, 2, 1e-3, 'the bill is paid to its seller');
+	// Settlement runs its own wage bill first, so the purse can fall a few units short of the logs;
+	// what matters is that the wood bill was paid down, not hoarded at the shaft.
+	assert.ok(run(`mapeGold.owed[GOLD_PAY_WOOD][${idx}]`) < 2.01e-2, 'the timber bill is paid down');
+	// The mine never holds the timber coin: settlement hands it to the seller in the same call.
+	assert.ok(run(`mapeGold.coin[GOLD_PAY_WOOD][${idx}]`) < 1e-9, 'no timber coin stays at the shaft');
+	// No residual gate here: this test hands the purse cash out of nothing to isolate the waterfall.
+});
+
+test('a full timber buffer stops the mine bidding, an empty one restores it', () => {
+	main.setup(20261117, '');
+	const m = goldMine();
+	unlockGold(m);
+	const idx = mape.mineY[m] * world.size + mape.mineX[m];
+	mape.wfFresh[idx] = MAPE_MINE_WORKERS;
+	mape.goods[MAPE_RES.LOGS * world.n + idx] = 0;
+	const bidEmpty = run(`mapeGoldMineWoodBid(${idx})`);
+	assert.ok(bidEmpty > 0, 'an empty shaft bids for timber');
+	mape.goods[MAPE_RES.LOGS * world.n + idx] = run(`mapeGoldWoodTarget(${idx})`) * 2;
+	near(run(`mapeGoldMineWoodBid(${idx})`), 0, 1e-12, 'a stocked shaft stops bidding');
+	// The market price a parcel pays is the valuation even with no seller and no buffer need.
+	mape.goods[MAPE_RES.LOGS * world.n + idx] = 0;
+	const ask = run(`mapeGoldWoodAsk(${idx})`);
+	near(ask, run(`mapeGoldMineWoodValue(${idx})`), 1e-12, 'timber ask is the valuation');
+	assert.ok(ask > 0);
+});

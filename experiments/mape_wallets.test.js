@@ -26,7 +26,7 @@ function walletFrame() {
 function walletBooks() {
 	let cells = 0;
 	for (let i = 0; i < world.n; i++) {
-		cells += mapeGold.purse[i] + mapeGold.workerPurse[i] + mapeGold.coin[0][i] + mapeGold.coin[1][i] + mapeGold.coin[2][i];
+		cells += mapeGold.purse[i] + mapeGold.workerPurse[i] + mapeGold.coin[0][i] + mapeGold.coin[1][i] + mapeGold.coin[2][i] + mapeGold.coin[3][i];
 	}
 	return { cells, carried: mapeWalletTotal(0), banked: mapeKernelBanked() };
 }
