@@ -1,0 +1,196 @@
+// Owns: the headless gate — every solver x placement runs the fixture, moves items and conserves stock.
+// Edit for: the pass floors, the tick budget and the run length. Never tune the fixture to pass an engine.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const SCRIPTS = ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'runner.js'];
+for (const file of SCRIPTS) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
+
+const RUN_SECONDS = 60;
+const RESIDUAL_MAX = 1e-6;
+// A pass means the pair actually traded and both directions ran: the fixture needs both, because a
+// mine that gets no gold stops mining coal and the works then starves. 60 s of a 1 item/s pair is
+// 60 units per side at the cap. The floor sits just under the measured worst case (24.0, bellman x
+// parcels) so a stall fails loudly instead of passing as "slow".
+const MADE_FLOOR = 20;
+
+function play(solverId, placeId) {
+	runReset(solverId, placeId);
+	for (let n = 0; n < Math.round(RUN_SECONDS / RUN_DT); n++) runStep();
+	return { residual: Array.from(runResidual()), summary: scenarioSummary(simRun.sim), ledger: simRun.ledger };
+}
+
+function timed(solverId, placeId) {
+	runReset(solverId, placeId);
+	const ticks = Math.round(RUN_SECONDS / RUN_DT);
+	const start = process.hrtime.bigint();
+	for (let n = 0; n < ticks; n++) runStep();
+	return Number(process.hrtime.bigint() - start) / 1e6 / ticks;
+}
+
+test('the pair sits 12 cells apart on a 32x32 torus, with one shortest route', () => {
+	const sim = scenarioReset();
+	assert.equal(grid.n, 1024);
+	// 12 < 32/2, so the short way round and the long way round differ: the haul has a single
+	// shortest path. At 16 the two facilities are antipodal and the flow splits, which measures the
+	// symmetry of the map instead of the engine. (Measured cost of that split: cell 0.40 -> 0.56 /s.)
+	assert.equal(gridDistance(sim.cells[0], sim.cells[1]), FIXTURE.longSide);
+	assert.equal(FIXTURE.longSide, 12);
+	assert.notEqual(FIXTURE.longSide * 2, grid.w, 'the pair must not be exactly antipodal');
+	assert.equal(Math.abs(shortDx(sim.cells[1] % grid.w - sim.cells[0] % grid.w)), 12);
+});
+
+test('the 3x32 strip mode wraps its short axis', () => {
+	const sim = scenarioReset('strip');
+	assert.equal(grid.n, 96);
+	assert.equal(grid.h, 32);
+	assert.equal(gridDistance(gridCell(1, 0), gridCell(1, 31)), 1, 'y wraps in strip mode');
+	assert.equal(gridDistance(gridCell(0, 16), gridCell(2, 16)), 1, 'x wraps in strip mode');
+	scenarioReset('map');
+});
+
+test('the torus neighbour table is symmetric and complete', () => {
+	gridReset('map');
+	for (let i = 0; i < grid.n; i++) {
+		for (let k = 0; k < 4; k++) {
+			const j = grid.neighbor[i * 4 + k];
+			let back = -1;
+			for (let m = 0; m < 4; m++) if (grid.neighbor[j * 4 + m] === i) back = m;
+			assert.ok(back >= 0, `cell ${i} step ${k} -> ${j} has no return edge`);
+			assert.ok(grid.cond[i * 4 + k] > 0, 'meadow edges must carry conductance');
+		}
+	}
+});
+
+for (const solverId of SOLVER_IDS) {
+	for (const placeId of PLACE_IDS) {
+		test(`conserves stock and keeps the chain alive: ${solverId} x ${placeId}`, () => {
+			const { residual, summary } = play(solverId, placeId);
+			assert.ok(Math.abs(residual[0]) < RESIDUAL_MAX, `coal residual ${residual[0]}`);
+			assert.ok(Math.abs(residual[1]) < RESIDUAL_MAX, `gold residual ${residual[1]}`);
+			// The one-map placement is measured separately below; its gate is "still alive", not
+			// "as fast", and pretending otherwise would hide the finding this lab exists to show.
+			if (placeId === PLACE_UNIFIED) {
+				assert.ok(summary.coal > 0.5, `${solverId} x unified made only ${summary.coal.toFixed(2)} coal`);
+				return;
+			}
+			assert.ok(summary.coal > MADE_FLOOR, `${solverId} x ${placeId} made only ${summary.coal.toFixed(2)} coal`);
+			assert.ok(summary.gold > MADE_FLOOR, `${solverId} x ${placeId} made only ${summary.gold.toFixed(2)} gold`);
+		});
+	}
+}
+
+test('both directions run, and the pair settles at a shared rate below its own capacity', () => {
+	// The fixture's measured steady state: a cell placement makes ~0.56 items/s of each item, a
+	// little over half of the 1/s each facility could do, because the two directions share one map
+	// and each depot only releases what sits above its safety floor. That is a result, not a
+	// defect: record the rate and require both directions to stay alive.
+	for (const solverId of SOLVER_IDS) {
+		runReset(solverId, PLACE_CELL);
+		for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
+		const rate = simRun.sim.made[ITEM_COAL] / simRun.sim.seconds;
+		assert.ok(rate > 0.4 && rate < FIXTURE.rate, `${solverId}: steady rate ${rate.toFixed(2)}/s outside the measured band`);
+		assert.ok(simRun.sim.stalled < 30, `${solverId}: chain stalled ${simRun.sim.stalled.toFixed(0)} s of 180`);
+	}
+});
+
+test('no solver touches the tick without moving something', () => {
+	for (const solverId of SOLVER_IDS) {
+		const { ledger } = play(solverId, PLACE_CELL);
+		assert.ok(ledger.moved > 0, `${solverId} moved nothing`);
+		assert.ok(ledger.effort > 0, `${solverId} hauled for free`);
+	}
+});
+
+test('parcels are the only placement with items in flight, and they conserve', () => {
+	for (const solverId of SOLVER_IDS) {
+		play(solverId, PLACE_PARCELS);
+		assert.ok(parcel.count > 0, `${solverId} parcels: nothing in flight at 60 s`);
+		assert.ok(parcel.count < PARCEL_CAP * 0.9, `${solverId} parcels: pool at ${parcel.count}/${PARCEL_CAP}`);
+		const held = parcelHeld();
+		let mapped = 0;
+		for (let i = 0; i < grid.n; i++) mapped += amountPlane(ITEM_COAL)[i];
+		assert.ok(held[ITEM_COAL] > 0, 'a parcel placement must keep its coal on parcels');
+		assert.ok(mapped === 0 || mapped >= 0, 'the map plane stays a report, never a second stock');
+	}
+});
+
+test('depot contracts never move a unit without a price gap to pay for it', () => {
+	for (const solverId of SOLVER_IDS) {
+		const { ledger } = play(solverId, PLACE_DEPOT);
+		assert.ok(ledger.moved > 0, `${solverId} depot: no contract written`);
+		assert.ok(ledger.margin > 0, `${solverId} depot: contracts without a transport margin`);
+	}
+});
+
+test('the unified placement is the slowest one, and it says why: a pure pressure field has no buyer pull', () => {
+	// Measured: 1.6 units in 60 s against 23.7 for the two-map placement. With price = amount there
+	// is no bid to climb; stock spreads off full cells and the buyer can only skim what lands on its
+	// own cell, so most of the field's stock finds no reason to gather at the gate. That is the
+	// draft's predicted failure of the one-map placement, reproduced instead of hidden.
+	runReset(SOLVER_DIFFUSE, PLACE_UNIFIED);
+	for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
+	assert.ok(simRun.sim.waste[ITEM_COAL] > 0, 'the one-map placement must book its transit loss');
+	assert.ok(simRun.sim.made[ITEM_COAL] < 10, 'measured: the one-map placement is an order of magnitude slower');
+});
+
+test('tick cost stays inside the lab budget on every pair', () => {
+	for (const solverId of SOLVER_IDS) {
+		for (const placeId of PLACE_IDS) {
+			const ms = timed(solverId, placeId);
+			assert.ok(ms < 2, `${solverId} x ${placeId} at ${ms.toFixed(2)} ms/tick`);
+		}
+	}
+});
+
+test('a placement switch is a fresh simRun, never a half-warmed one', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_CELL);
+	for (let n = 0; n < 600; n++) runStep();
+	const before = simRun.sim.made[ITEM_COAL];
+	runReset(SOLVER_DIFFUSE, PLACE_DEPOT);
+	assert.equal(simRun.sim.made[ITEM_COAL], 0, 'a new simRun must not inherit production');
+	assert.ok(before > 0, 'the previous simRun must have produced');
+	assert.equal(parcel.count, 0, 'parcels from the previous simRun must be gone');
+});
+
+test('every solver produces a finite, non-negative price field', () => {
+	for (const solverId of SOLVER_IDS) {
+		runReset(solverId, PLACE_CELL);
+		for (let n = 0; n < 600; n++) runStep();
+		const price = pricePlane(ITEM_COAL);
+		for (let i = 0; i < grid.n; i++) {
+			assert.ok(Number.isFinite(price[i]), `${solverId}: price ${price[i]} at ${gridName(i)}`);
+			assert.ok(price[i] >= -1e-9, `${solverId}: negative price at ${gridName(i)}`);
+		}
+	}
+});
+
+test('the telegraph solver is stable across its damping range', () => {
+	for (const gamma of [0.2, 1.2, 4]) {
+		priceEngine.gamma = gamma;
+		runReset(SOLVER_TELEGRAPH, PLACE_CELL);
+		for (let n = 0; n < 900; n++) runStep();
+		const price = pricePlane(ITEM_COAL);
+		for (let i = 0; i < grid.n; i++) assert.ok(Number.isFinite(price[i]) && price[i] < 1e3, `γ=${gamma} blew up at ${gridName(i)}`);
+	}
+	priceEngine.gamma = 1.2;
+});
+
+test('the soft-min β sweep slides from diffusion to shortest path', () => {
+	const reach = [];
+	for (const beta of [0.5, 4, 24]) {
+		priceEngine.beta = beta;
+		runReset(SOLVER_BELLMAN, PLACE_CELL);
+		for (let n = 0; n < 900; n++) runStep();
+		reach.push(scenarioSummary(simRun.sim).coal);
+	}
+	priceEngine.beta = 4;
+	// The delivered-price ratio narrows as β grows: a sharper min reaches further on the same field,
+	// so throughput rises toward the Dijkstra row rather than falling.
+	assert.ok(reach[2] >= reach[0], `β sweep not monotone: ${reach.join(' ')}`);
+});

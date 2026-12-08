@@ -1,0 +1,155 @@
+// Owns: the stub-DOM boot gate — the page loads in script order, picks engines, steps and races.
+// Edit for: the page's control ids and the assertions about what a boot must produce.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const PAGE = path.join(__dirname, 'index.html');
+const DEFAULTS = { solver: 'diffusion', placement: 'cell', 'grid-mode': 'map', item: '0', speed: '2' };
+
+function makeCanvas() {
+	const ctx = {
+		createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+		putImageData() {}, drawImage() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+		arc() {}, stroke() {}, fill() {}, closePath() {}, fillText() {},
+		set imageSmoothingEnabled(v) {}, strokeStyle: '', fillStyle: '', lineWidth: 1, font: '', textAlign: ''
+	};
+	return {
+		width: 0, height: 0, clientWidth: 512, clientHeight: 512,
+		getContext: () => ctx,
+		getBoundingClientRect: () => ({ left: 0, top: 0, width: 512, height: 512 }),
+		addEventListener() {}, style: {}, dataset: {}, children: [], textContent: ''
+	};
+}
+
+function makeElement(id, tag) {
+	if (tag === 'canvas') return makeCanvas();
+	const el = {
+		id, tagName: (tag || 'div').toUpperCase(), dataset: {}, children: [], style: {},
+		checked: true, value: DEFAULTS[id] || '', textContent: '', disabled: false, className: '',
+		listeners: {},
+		addEventListener(type, fn) { (this.listeners[type] || (this.listeners[type] = [])).push(fn); },
+		setAttribute(key, value) { this[key] = value; },
+		getAttribute(key) { return this[key]; },
+		appendChild(child) { this.children.push(child); return child; },
+		removeChild(child) { this.children = this.children.filter(c => c !== child); return child; },
+		get firstChild() { return this.children[0] || null; }
+	};
+	return el;
+}
+
+function boot() {
+	const html = fs.readFileSync(PAGE, 'utf8');
+	const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+	assert.deepEqual(scripts, ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'runner.js', 'render.js', 'app.js']);
+	const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+	const elements = new Map();
+	const frames = [];
+	const document = {
+		body: makeElement('body', 'body'),
+		getElementById(id) {
+			if (!ids.includes(id)) throw new Error(`app.js read #${id}, which index.html does not define`);
+			if (!elements.has(id)) elements.set(id, makeElement(id, id.endsWith('-map') ? 'canvas' : 'div'));
+			return elements.get(id);
+		},
+		createElement(tag) { return makeElement('', tag); },
+		addEventListener() {}
+	};
+	const context = vm.createContext({
+		document, console, Math, Infinity, NaN, Number, String, Array, Object, Float64Array, Uint32Array,
+		Int32Array, Uint8Array, Uint8ClampedArray, isFinite, isNaN, parseInt, parseFloat, setTimeout,
+		performance: { now: () => 0 },
+		requestAnimationFrame: fn => { frames.push(fn); return frames.length; },
+		HTMLInputElement: function () {}, HTMLSelectElement: function () {},
+		window: { addEventListener() {} }
+	});
+	for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
+	context.appBoot();
+	return { simRun: code => vm.runInContext(code, context), elements, frames, ids, document };
+}
+
+test('the page defines every id its app reads', () => {
+	const { ids } = boot();
+	for (const id of ['solver', 'placement', 'grid-mode', 'item', 'speed', 'amount-map', 'price-map', 'view-tabs', 'race-body', 'inspect', 'residual']) {
+		assert.ok(ids.includes(id), `index.html is missing #${id}`);
+	}
+});
+
+test('boot builds the pickers and starts one frame loop', () => {
+	const { simRun, elements, frames } = boot();
+	assert.equal(elements.get('solver').children.length, 5, 'five price solvers');
+	assert.equal(elements.get('placement').children.length, 4, 'four item placements');
+	assert.equal(elements.get('item').children.length, 2);
+	assert.equal(elements.get('view-tabs').children.length, 3);
+	assert.equal(frames.length, 1, 'the frame loop must start exactly once');
+	const state = simRun('app');
+	assert.equal(state.running, true);
+	assert.equal(state.item, 0);
+	assert.ok(simRun('simRun.sim.made[0]') === 0, 'a fresh simRun starts without production');
+});
+
+test('one frame steps the model and writes the readouts', () => {
+	const { simRun, frames, elements } = boot();
+	const before = simRun('simRun.ticks');
+	frames[0](1000);
+	frames[0](1016);
+	assert.ok(simRun('simRun.ticks') > before, 'a running frame must step');
+	simRun('appReadout()');
+	assert.notEqual(elements.get('made-coal').textContent, '', 'readout rows must be written');
+	assert.equal(elements.get('grid-size').textContent.includes('32 × 32'), true);
+});
+
+test('pause stops the clock and a step advances exactly one tick', () => {
+	const { simRun, frames } = boot();
+	simRun('appToggleRun()');
+	assert.equal(simRun('app.running'), false);
+	const before = simRun('simRun.ticks');
+	frames[0](5000);
+	frames[0](6000);
+	assert.equal(simRun('simRun.ticks'), before, 'a paused frame must not step');
+	simRun('appStep()');
+	assert.equal(simRun('simRun.ticks'), before + 1);
+});
+
+test('switching engines restarts the pair instead of half-warming it', () => {
+	const { simRun, elements } = boot();
+	for (let k = 0; k < 1800; k++) simRun('runStep()');
+	assert.ok(simRun('simRun.sim.made[0]') > 0, 'the first simRun must have produced');
+	elements.get('solver').value = 'telegraph';
+	elements.get('placement').value = 'parcels';
+	simRun('appNewRun()');
+	assert.equal(simRun('priceEngine.id'), 'telegraph');
+	assert.equal(simRun('itemLayout.id'), 'parcels');
+	assert.equal(simRun('simRun.sim.made[0]'), 0, 'a new simRun must not inherit production');
+	assert.equal(simRun('parcel.count'), 0);
+});
+
+test('the view switch hides one pane and the tabs follow it', () => {
+	const { simRun, elements, document } = boot();
+	simRun("appSetView('amount')");
+	assert.equal(simRun('app.view'), 'amount');
+	assert.equal(document.body.dataset.view, 'amount');
+	for (const button of elements.get('view-tabs').children) {
+		assert.equal(button['aria-pressed'], button.dataset.view === 'amount', 'the active tab is the only pressed one');
+	}
+});
+
+test('the race table renders one row per solver x placement pair', () => {
+	const { simRun, elements } = boot();
+	const rows = [];
+	for (const solverId of ['diffusion', 'gas', 'telegraph', 'dijkstra', 'bellman']) {
+		for (const placeId of ['cell', 'depot', 'unified', 'parcels']) {
+			rows.push({ solverId, placeId, coal: 0.4, coalTotal: 24, goldTotal: 24, moved: 800, effort: 1600, ms: 0.03, flight: 4, residual: 1e-14 });
+		}
+	}
+	simRun('appRaceTable')(rows);
+	assert.equal(elements.get('race-body').children.length, 20);
+	const first = elements.get('race-body').children[0];
+	assert.equal(first.children.length, 9, 'nine columns per row');
+	assert.equal(elements.get('race-body').children.filter(row => row.className === 'best').length, 20,
+		'equal totals mark every row as tied-best, never an arbitrary winner');
+});

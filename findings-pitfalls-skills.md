@@ -799,3 +799,38 @@ gas-pressure replacement:
 - Cell B2 walking fatigue must debit accepted edge flow, not elapsed time or requested flow; transfer companion wallets and ledger the fresh-to-tired conversion separately from productive work. A small per-edge rate can change the whole economy through shelter/rest feedback, so validate sustained production as well as conservation before tuning it.
 - In Cell B2 `transport()`, always tire incoming `laborFlow` *before* `buyArrival()` so firms pay entry wages and book `laborFlow.cost` only for the surviving fresh arrival, not commuters who drop tired on the doorstep. In main-game fluid advection, split outgoing edge wallets directly into destination `fresh` and `depleted` (`mapeWalletShiftFresh`) instead of calling `mapeWalletHandOff(dst, actual / df)` after summing, which cross-mixed poor arrivals with richer pre-existing residents.
 - In particle founding (`map-workers.js` / `map-founding.js`), re-homing sheltered founders must switch `WORKER_SHELTER -> WORKER_WALK_HOME` and skip sheltered walkers already inside an existing settlement's `MAPE_FOUND_SPACING` radius; otherwise slowly resting founders get swept into a second hamlet after the 30 s cooldown, despawning the hamlet they just founded.
+
+## an antipodal fixture measures the map, not the engine
+
+On a torus, a pair of facilities exactly `w/2` apart has **two equal shortest routes**. The price
+field between them is symmetric, so a gradient haul splits into two half-rate corridors and every
+throughput number comes out at about half of what the engine can do. In `prototype/transport-select`
+this read as a hard "0.42 units/s ceiling" for the whole comparison; moving the facilities to
+12 cells on a 32-ring (one unique shortest path) raised the same code to 0.56/s and cut parcel
+flight time from 17.1 s to 12.3 s. Choose fixture separation so `2 · gap ≠ w`, and assert it in a
+test, because the failure is invisible in the map (a symmetric corridor looks healthy) and shows up
+only as a suspiciously round throughput cap.
+
+Two smaller UI lessons from the same lab: a placement that keeps stock off the map (a parcel pool)
+needs its amount pane painted from the pool, or the pane reads as a dead sim; and a stub DOM whose
+`getElementById` auto-creates missing elements will hide every typo in an element id — make it throw
+on ids the page does not declare.
+
+## a soft-min needs normalized weights, and a torus needs a half-open distance
+
+Three lessons from comparing five price solvers on one torus fixture (`prototype/transport-select`):
+
+- **Soft-min with unnormalized weights is a soft-max.** `F ← m − log(Σ w·e^(−β(F+c−m)))/β` only
+  approximates a min when `Σw = 1`; with four unit weights the iteration adds `log 4 / β` every
+  pass and the cost field reaches `1e53` in 60 s. Normalize by the neighbour count, and that same
+  average is exactly the Laplacian the draft promises at `β → 0`.
+- **`x mod w` is not a torus distance.** `((d + w/2) % w + w) % w − w/2` returns `+w/2` for the
+  exact half-map offset, so a 32-wide map has two "shortest" images and anything that picks a
+  heading from the sign flips it at random. Use the half-open interval `(−w/2, w/2]`.
+- **An agent steering by a field must test arrival before direction.** A buyer's own cell is a
+  local *maximum* of the price field, so a parcel that has arrived sees every neighbour lower and
+  walks back out. Check the doorstep first, then steer.
+- Two more from the same lab: a solver that holds its field between solves must not report
+  "holding" before its first solve (it left an all-zero plane and every parcel launched into it),
+  and a haul cost already scaled by meadow speed must not be divided by conductance again — a
+  double division halves reach and reads as a broken solver rather than a short one.

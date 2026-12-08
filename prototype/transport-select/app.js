@@ -1,0 +1,341 @@
+// Owns: boot, the frame clock, engine pickers, the live readouts and the comparison table.
+// Edit for: control set, readout rows and the race. Simulation stays in runner.js and its owners.
+'use strict';
+
+const $ = id => document.getElementById(id);
+
+const APP_SPEEDS = [0.5, 1, 2, 4, 16];
+const APP_FRAME_MAX = 0.2;   // a long tab sleep must not fast-forward the simRun
+const APP_READOUT = 0.25;    // text refreshes at 4 fps, never per frame (AGENTS.md)
+const APP_RACE_SECONDS = 60;
+
+const app = {
+	running: true,
+	speed: 2,
+	acc: 0,
+	last: 0,
+	lastReadout: 0,
+	item: ITEM_COAL,
+	showFlow: true,
+	stage: 'live',
+	view: 'auto',
+	amountPlot: null,
+	pricePlot: null,
+	rows: [],
+	hover: -1,
+	racing: false
+};
+
+const APP_VIEWS = ['auto', 'amount', 'price'];
+const APP_VIEW_LABEL = { auto: 'Both', amount: 'Amount only', price: 'Price only' };
+
+function appBoot() {
+	app.amountPlot = new FieldCanvas($('amount-map'), rampLut(RAMP_STOCK), 'amount');
+	app.pricePlot = new FieldCanvas($('price-map'), rampLut(RAMP_PRICE), 'price');
+	$('amount-ramp').style.background = rampCss(RAMP_STOCK);
+	$('price-ramp').style.background = rampCss(RAMP_PRICE);
+	appBuildSelectors();
+	appBuildTabs();
+	appNewRun();
+	appBindInput();
+	app.last = performance.now();
+	requestAnimationFrame(appFrame);
+}
+
+function appBuildSelectors() {
+	const solverBox = $('solver');
+	for (const id of SOLVER_IDS) solverBox.appendChild(appOption(id, SOLVER_LABEL[id]));
+	const placeBox = $('placement');
+	for (const id of PLACE_IDS) placeBox.appendChild(appOption(id, PLACE_LABEL[id]));
+	const itemBox = $('item');
+	for (let item = 0; item < ITEM_COUNT; item++) itemBox.appendChild(appOption(String(item), ITEM_WORD[item]));
+	const speedBox = $('speed');
+	for (const s of APP_SPEEDS) speedBox.appendChild(appOption(String(s), `${s}×`));
+	speedBox.value = String(app.speed);
+}
+
+function appOption(value, text) {
+	const option = document.createElement('option');
+	option.value = value;
+	option.textContent = text;
+	return option;
+}
+
+function appBuildTabs() {
+	const tabs = $('view-tabs');
+	for (const view of APP_VIEWS) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.dataset.view = view;
+		button.textContent = APP_VIEW_LABEL[view];
+		button.addEventListener('click', () => appSetView(view));
+		tabs.appendChild(button);
+	}
+	appMarkTab();
+}
+
+function appMarkTab() {
+	for (const button of $('view-tabs').children) button.setAttribute('aria-pressed', button.dataset.view === app.view);
+}
+
+function appSetView(view) {
+	app.view = APP_VIEWS.includes(view) ? view : 'auto';
+	document.body.dataset.view = app.view;
+	appMarkTab();
+	appPaint();
+}
+
+function appBindInput() {
+	$('run').addEventListener('click', appToggleRun);
+	$('step').addEventListener('click', appStep);
+	$('new-run').addEventListener('click', appNewRun);
+	$('race').addEventListener('click', appRace);
+	$('solver').addEventListener('change', appNewRun);
+	$('placement').addEventListener('change', appNewRun);
+	$('speed').addEventListener('change', () => { app.speed = Number($('speed').value); });
+	$('item').addEventListener('change', () => { app.item = Number($('item').value); appTitle(); appPaint(); appReadout(); });
+	$('show-flow').addEventListener('change', () => {
+		app.showFlow = $('show-flow').checked;
+		app.amountPlot.showFlow = app.showFlow;
+		app.pricePlot.showFlow = app.showFlow;
+		appPaint();
+	});
+	$('grid-mode').addEventListener('change', appNewRun);
+	document.addEventListener('keydown', appKey);
+	$('amount-map').addEventListener('mousemove', appHover);
+	$('price-map').addEventListener('mousemove', appHover);
+	$('amount-map').addEventListener('mouseleave', appUnhover);
+	$('price-map').addEventListener('mouseleave', appUnhover);
+}
+
+function appKey(event) {
+	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+	if (event.code === 'Space') { event.preventDefault(); appToggleRun(); }
+	if (event.key === 's' || event.key === 'S') appStep();
+	if (event.key === '1') appSetView('auto');
+	if (event.key === '2') appSetView('amount');
+	if (event.key === '3') appSetView('price');
+}
+
+function appRequested() {
+	return {
+		solverId: $('solver').value || SOLVER_DIFFUSE,
+		placeId: $('placement').value || PLACE_CELL,
+		mode: $('grid-mode').value || 'map'
+	};
+}
+
+function appTitle() {
+	$('map-title').textContent = `${ITEM_WORD[app.item]} · amount and price`;
+}
+
+function appNewRun() {
+	const want = appRequested();
+	runReset(want.solverId, want.placeId, want.mode);
+	app.stage = 'live';
+	app.acc = 0;
+	$('solver-note').textContent = SOLVER_NOTE[priceEngine.id] || '';
+	$('placement-note').textContent = PLACE_NOTE[itemLayout.id] || '';
+	$('grid-size').textContent = `${grid.w} × ${grid.h} · ${grid.mode === 'strip' ? '3×32 strip' : '32×32 map'} · torus`;
+	appTitle();
+	appPaint();
+	appReadout();
+}
+
+function appToggleRun() {
+	app.running = !app.running;
+	$('run').textContent = app.running ? 'Pause' : 'Run';
+	$('run-state').textContent = app.running ? 'Running' : 'Paused';
+	$('run-state').dataset.state = app.running ? 'on' : 'off';
+	if (app.running) app.last = performance.now();
+}
+
+function appStep() {
+	if (app.running) appToggleRun();
+	runStep();
+	appPaint();
+	appReadout();
+}
+
+// The frame loop: fixed 1/60 s ticks scaled by the playback speed, capped so a stalled tab does not
+// replay minutes at once. Nothing here allocates and nothing here touches DOM text every frame.
+function appFrame(now) {
+	const dt = Math.min(APP_FRAME_MAX, (now - app.last) / 1000);
+	app.last = now;
+	if (app.running && app.stage === 'live') {
+		app.acc += dt * app.speed;
+		let guard = 0;
+		while (app.acc >= RUN_DT && guard++ < 240) {
+			runStep();
+			app.acc -= RUN_DT;
+		}
+	} else {
+		app.acc = 0;
+	}
+	appPaint();
+	if (now - app.lastReadout > APP_READOUT * 1000) {
+		app.lastReadout = now;
+		appReadout();
+	}
+	requestAnimationFrame(appFrame);
+}
+
+// Canvas text is not redrawn when paused: a paused frame repaints the raster (cheap) and the
+// readout is written only by the handlers that change something.
+function appPaint() {
+	if (!app.amountPlot) return;
+	app.amountPlot.paint(app.item);
+	const peak = app.pricePlot.paint(app.item);
+	$('amount-scale').textContent = `max ${app.amountPlot.peak.toFixed(2)} / cell`;
+	$('price-scale').textContent = `max ${peak.toFixed(3)}`;
+}
+
+function appReadout() {
+	const sim = simRun.sim;
+	if (!sim) return;
+	const summary = scenarioSummary(sim);
+	$('sim-time').textContent = `t ${summary.seconds.toFixed(1)} s`;
+	$('rate-coal').textContent = (summary.coal / Math.max(summary.seconds, 1)).toFixed(3);
+	$('rate-gold').textContent = (summary.gold / Math.max(summary.seconds, 1)).toFixed(3);
+	$('made-coal').textContent = summary.coal.toFixed(1);
+	$('made-gold').textContent = summary.gold.toFixed(1);
+	$('moved').textContent = simRun.ledger.moved.toFixed(1);
+	$('effort').textContent = simRun.ledger.effort.toFixed(0);
+	$('waste').textContent = (sim.waste[ITEM_COAL] + sim.waste[ITEM_GOLD]).toFixed(2);
+	$('margin').textContent = simRun.ledger.margin.toFixed(1);
+	$('stalled').textContent = summary.stalled.toFixed(1);
+	$('parcels').textContent = itemLayout.id === PLACE_PARCELS ? `${parcel.count} loads` : '—';
+	const residual = runResidual();
+	$('residual').textContent = `${Math.abs(residual[ITEM_COAL]).toExponential(1)} / ${Math.abs(residual[ITEM_GOLD]).toExponential(1)}`;
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const mine = f === FACILITY_MINE;
+		const out = mine ? summary.atMine[0] : summary.atWorks[1];
+		const inp = mine ? summary.atMine[1] : summary.atWorks[0];
+		$(mine ? 'mine-out' : 'works-out').textContent = out.toFixed(1);
+		$(mine ? 'mine-in' : 'works-in').textContent = inp.toFixed(1);
+		$(mine ? 'mine-bar-out' : 'works-bar-out').style.width = `${Math.min(100, out / FIXTURE.depotCap * 100)}%`;
+		$(mine ? 'mine-bar-in' : 'works-bar-in').style.width = `${Math.min(100, inp / FIXTURE.depotCap * 100)}%`;
+	}
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		const plane = amountPlane(item);
+		let held = 0, cells = 0;
+		for (let i = 0; i < grid.n; i++) {
+			held += plane[i];
+			if (plane[i] > 1e-3) cells++;
+		}
+		$(item === ITEM_COAL ? 'coal-onmap' : 'gold-onmap').textContent = held.toFixed(2);
+		$(item === ITEM_COAL ? 'coal-cells' : 'gold-cells').textContent = String(cells);
+		$(item === ITEM_COAL ? 'coal-depot' : 'gold-depot').textContent =
+			(sim.stock[itemIndex(item, FACILITY_MINE)] + sim.stock[itemIndex(item, FACILITY_WORKS)]).toFixed(2);
+	}
+}
+
+// The race: every solver x placement pair on the same fresh fixture, in one process. The table is
+// the lab's actual deliverable — throughput, work, cost and the ledger residual per pair. Pairs run
+// in chunks so the page paints between them; one pair per timeout would take a minute for a job the
+// whole batch does in a few seconds.
+const APP_RACE_CHUNK = 4;
+
+function appRace() {
+	if (app.racing) return;
+	app.racing = true;
+	if (app.running) appToggleRun();
+	$('race').disabled = true;
+	$('race-state').textContent = 'running…';
+	const rows = [];
+	const pairs = [];
+	for (const solverId of SOLVER_IDS) for (const placeId of PLACE_IDS) pairs.push([solverId, placeId]);
+	let index = 0;
+	const next = () => {
+		const limit = Math.min(pairs.length, index + APP_RACE_CHUNK);
+		for (; index < limit; index++) rows.push(appRacePair(pairs[index][0], pairs[index][1]));
+		$('race-state').textContent = `running… ${index}/${pairs.length}`;
+		if (index < pairs.length) return setTimeout(next, 0);
+		app.rows = rows;
+		appRaceTable(rows);
+		app.racing = false;
+		$('race').disabled = false;
+		$('race-state').textContent = `${rows.length} pairs · ${APP_RACE_SECONDS} s each`;
+		appNewRun();
+	};
+	setTimeout(next, 0);
+}
+
+function appRacePair(solverId, placeId) {
+	runReset(solverId, placeId);
+	const ticks = Math.round(APP_RACE_SECONDS / RUN_DT);
+	const start = performance.now();
+	for (let n = 0; n < ticks; n++) runStep();
+	const ms = (performance.now() - start) / ticks;
+	const summary = scenarioSummary(simRun.sim);
+	const residual = runResidual();
+	return {
+		solverId,
+		placeId,
+		coal: summary.coal / APP_RACE_SECONDS,
+		coalTotal: summary.coal,
+		goldTotal: summary.gold,
+		moved: simRun.ledger.moved,
+		effort: simRun.ledger.effort,
+		ms,
+		flight: simRun.ledger.flightUnits > 0 ? simRun.ledger.flightTime / simRun.ledger.flightUnits : null,
+		residual: Math.max(Math.abs(residual[0]), Math.abs(residual[1]))
+	};
+}
+
+function appRaceTable(rows) {
+	const body = $('race-body');
+	while (body.firstChild) body.removeChild(body.firstChild);
+	const best = Math.max(...rows.map(r => r.coalTotal));
+	for (const row of rows) {
+		const tr = document.createElement('tr');
+		tr.dataset.solver = row.solverId;
+		tr.dataset.placement = row.placeId;
+		appCell(tr, SOLVER_LABEL[row.solverId]);
+		appCell(tr, PLACE_LABEL[row.placeId]);
+		appCell(tr, row.coal.toFixed(3));
+		appCell(tr, `${row.coalTotal.toFixed(1)} / ${row.goldTotal.toFixed(1)}`);
+		appCell(tr, row.moved.toFixed(1));
+		appCell(tr, row.effort.toFixed(0));
+		appCell(tr, row.flight === null ? '—' : `${row.flight.toFixed(1)} s`);
+		appCell(tr, row.ms.toFixed(3));
+		appCell(tr, row.residual.toExponential(1));
+		if (row.coalTotal === best) tr.className = 'best';
+		body.appendChild(tr);
+	}
+}
+
+function appCell(tr, text) {
+	const td = document.createElement('td');
+	td.textContent = text;
+	tr.appendChild(td);
+}
+
+function appHover(event) {
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	plot.fit();
+	const rect = event.currentTarget.getBoundingClientRect();
+	const x = Math.floor((event.clientX - rect.left) / plot.cellW);
+	const y = Math.floor((event.clientY - rect.top) / plot.cellH);
+	if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) return appUnhover();
+	const cell = y * grid.w + x;
+	if (cell === app.hover) return;
+	app.hover = cell;
+	const amount = amountPlane(app.item), price = pricePlane(app.item);
+	const owner = simRun.sim.cells.indexOf(cell);
+	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${amount[cell].toFixed(2)} on map · price ${price[cell].toFixed(3)}`
+		+ (owner >= 0 ? ` · ${FACILITY_NAME[owner]} (out ${FACILITY_TAG[owner]})` : '');
+}
+
+function appUnhover() {
+	app.hover = -1;
+	$('inspect').textContent = 'Hover a cell to inspect its stock and price.';
+}
+
+if (typeof module !== 'undefined') {
+	module.exports = { app, appBoot, appRaceTable, APP_SPEEDS };
+}
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+	window.addEventListener('DOMContentLoaded', appBoot);
+}

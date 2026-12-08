@@ -1,0 +1,161 @@
+<!doctype html>
+<!-- Standalone entry point for the transport-select lab. Classic scripts, no build, file:// works. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#0d1418">
+	<title>Transport select lab · price solvers × item placements</title>
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312181c'/%3E%3Cpath d='M6 22h20M6 16h20M6 10h20' stroke='%237fd7c4' stroke-width='2.5'/%3E%3C/svg%3E">
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body data-view="auto">
+	<header class="topbar"><div class="frame topbar-inner">
+		<div class="brand">Transport <span>/</span> select <em>lab</em></div>
+		<span class="tag">32 × 32 torus · coal ⇄ gold pair</span>
+		<div class="playback">
+			<span id="run-state" data-state="on" class="run-state"><i></i>Running</span>
+			<time id="sim-time">t 0.0 s</time>
+			<button id="run" type="button">Pause</button>
+			<button id="step" type="button" title="Advance one 1/60 s tick">Step</button>
+			<select id="speed" aria-label="Playback speed"></select>
+		</div>
+	</div></header>
+
+	<main class="frame">
+		<section class="intro">
+			<h1>Five price solvers, four item placements, one fixture</h1>
+			<p>A mine burns <b>gold</b> to make <b>coal</b>; a gold works burns <b>coal</b> to make <b>gold</b>. They sit 12 cells apart on a torus, and neither can run without the other. Every price solver × item placement pair runs this same fixture, so the table at the bottom compares engine behaviour, not busywork.</p>
+		</section>
+
+		<section class="metrics" aria-label="Live measurements">
+			<div class="metric"><span>Coal rate</span><strong id="rate-coal">0.000</strong><small>items/s</small></div>
+			<div class="metric"><span>Gold rate</span><strong id="rate-gold">0.000</strong><small>items/s</small></div>
+			<div class="metric"><span>Coal made</span><strong id="made-coal">0.0</strong><small>items</small></div>
+			<div class="metric"><span>Gold made</span><strong id="made-gold">0.0</strong><small>items</small></div>
+			<div class="metric"><span>Transported</span><strong id="moved">0.0</strong><small>items</small></div>
+			<div class="metric"><span>Haul work</span><strong id="effort">0</strong><small>Σ moved/c</small></div>
+			<div class="metric"><span>Transit waste</span><strong id="waste">0.00</strong><small>items</small></div>
+			<div class="metric"><span>Transport margin</span><strong id="margin">0.0</strong><small>price·item</small></div>
+			<div class="metric"><span>Stalled</span><strong id="stalled">0.0</strong><small>seconds</small></div>
+			<div class="metric"><span>In flight</span><strong id="parcels">—</strong><small>parcels</small></div>
+			<div class="metric wide"><span>Conservation residual</span><strong id="residual">0.0e+0 / 0.0e+0</strong><small>coal / gold</small></div>
+		</section>
+
+		<div class="layout">
+			<section class="map-panel">
+				<div class="panel-head">
+					<h2 id="map-title">Coal · amount and price</h2>
+					<span id="grid-size">32 × 32 · torus</span>
+				</div>
+				<div class="maps" data-panes="2">
+					<figure class="pane" data-pane="amount">
+						<canvas id="amount-map" aria-label="Amount map"></canvas>
+						<figcaption><span>Amount</span><i id="amount-ramp" class="ramp"></i><b id="amount-scale">max 0.00 / cell</b></figcaption>
+					</figure>
+					<figure class="pane" data-pane="price">
+						<canvas id="price-map" aria-label="Price map"></canvas>
+						<figcaption><span>Price</span><i id="price-ramp" class="ramp"></i><b id="price-scale">max 0.000</b></figcaption>
+					</figure>
+				</div>
+				<div class="map-foot">
+					<div class="view-tabs" id="view-tabs" role="group" aria-label="Map panes"></div>
+					<label class="flow-option"><input id="show-flow" type="checkbox" checked> Flow arrows</label>
+					<p id="inspect" class="inspect">Hover a cell to inspect its stock and price.</p>
+				</div>
+			</section>
+
+			<aside class="side">
+				<section class="panel">
+					<div class="panel-head"><h2>Engine</h2><span>one pair per run</span></div>
+					<label class="field">Price solver<select id="solver" aria-label="Price solver"></select></label>
+					<p id="solver-note" class="note"></p>
+					<label class="field">Item placement<select id="placement" aria-label="Item placement"></select></label>
+					<p id="placement-note" class="note"></p>
+					<label class="field">Map size<select id="grid-mode" aria-label="Map size">
+						<option value="map" selected>32 × 32 · torus</option>
+						<option value="strip">3 × 32 · strip</option>
+					</select></label>
+					<label class="field">Item shown<select id="item" aria-label="Item shown"></select></label>
+					<button id="new-run" type="button" class="accent">Restart this pair</button>
+				</section>
+
+				<section class="panel">
+					<div class="panel-head"><h2>Depots</h2><span>capacity 24</span></div>
+					<div class="facility">
+						<h3><i class="mark mine"></i>Mine <small>burns gold → coal</small></h3>
+						<div class="bar"><span>coal out</span><i class="track"><b id="mine-bar-out"></b></i><strong id="mine-out">0.0</strong></div>
+						<div class="bar"><span>gold in</span><i class="track in"><b id="mine-bar-in"></b></i><strong id="mine-in">0.0</strong></div>
+					</div>
+					<div class="facility">
+						<h3><i class="mark works"></i>Gold works <small>burns coal → gold</small></h3>
+						<div class="bar"><span>gold out</span><i class="track"><b id="works-bar-out"></b></i><strong id="works-out">0.0</strong></div>
+						<div class="bar"><span>coal in</span><i class="track in"><b id="works-bar-in"></b></i><strong id="works-in">0.0</strong></div>
+					</div>
+				</section>
+
+				<section class="panel">
+					<div class="panel-head"><h2>Where the stock is</h2><span>per item</span></div>
+					<table class="stock-table">
+						<thead><tr><th></th><th>on map</th><th>cells</th><th>in depots</th></tr></thead>
+						<tbody>
+							<tr><th>Coal</th><td id="coal-onmap">0.00</td><td id="coal-cells">0</td><td id="coal-depot">0.00</td></tr>
+							<tr><th>Gold</th><td id="gold-onmap">0.00</td><td id="gold-cells">0</td><td id="gold-depot">0.00</td></tr>
+						</tbody>
+					</table>
+					<p class="note">Placements that keep stock in depots report it in that column; the two cell placements keep it on the map.</p>
+				</section>
+			</aside>
+		</div>
+
+		<section class="panel race">
+			<div class="panel-head">
+				<h2>Race — every solver × placement</h2>
+				<span id="race-state">not run</span>
+			</div>
+			<p class="note">Runs all 20 pairs on the same fixture, in this page, one after another. Throughput is items/s; flight is the mean time a parcel spends in transit; the last column is the conservation residual, which must stay near machine precision.</p>
+			<button id="race" type="button" class="accent">Run the race (20 pairs × 60 s)</button>
+			<div class="table-wrap">
+				<table class="race-table">
+					<thead><tr>
+						<th>Price solver</th><th>Item placement</th><th>Coal/s</th><th>Made coal / gold</th>
+						<th>Transported</th><th>Haul work</th><th>Flight</th><th>ms/tick</th><th>Residual</th>
+					</tr></thead>
+					<tbody id="race-body"></tbody>
+				</table>
+			</div>
+		</section>
+
+		<details class="notes">
+			<summary>What this lab is testing, and what it already found</summary>
+			<div class="notes-body">
+				<h3>The fixture</h3>
+				<p>The pair is symmetric: the mine's output is the works' input and the reverse, <b>12</b> cells apart on a 32-cell ring — deliberately not 16, because at 16 the two facilities are antipodal, both routes round the torus measure the same, and the haul splits. Twelve gives the delivery one shortest path. A solver that only pushes one way starves one side and the run says so. Terrain is flat meadow at <code>c = 0.5</code>, so no engine wins on geography.</p>
+				<h3>Two orthogonal selectors</h3>
+				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a damped wave, a Dijkstra delivered price, or a Bellman soft-min. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, or on parcels.</p>
+				<h3>What already fell out of the measurements</h3>
+				<p>The two-map cell placement settles at about <b>0.56 units/s</b> per item at 60 s and <b>0.55–0.59/s</b> at 180 s — a little over half of the 1/s each facility could run, because both directions share one map and each depot only releases what sits above its safety floor. Parcels reach <b>0.40/s</b> with a 12 s mean flight and a pool of ~14 coalesced loads.</p>
+				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>
+				<p>The <b>depot</b> placement produces the most at 60 s (60 / 60) because contracts move stock instantly and the price map never has to carry mass. It pays for that with the highest transport margin and no notion of distance cost — the price difference is the only thing that limits it.</p>
+				<p><b>Parcels</b> make 24 units in 60 s across every solver (0.40/s) with a 12 s mean flight. The interesting result is that the pool stays small (≈14 loads) once loads coalesce at the gate; a naive one-load-per-tick launch fills a fixed pool in seconds. The amount pane shows the pool folded onto cells, because a parcel placement keeps no stock on the map and would otherwise paint an empty field.</p>
+				<h3>Known limits of this slice</h3>
+				<p>Money, owners, workers and wages are out of scope by plan (§T.6): the pair trades by barter and the price difference a transport company would earn is reported as a number, not as money. The <code>3 × 32</code> strip exists so the short axis can be checked for wrap; only the 32 × 32 map is used by the race.</p>
+				<p>Space pauses, S steps, 1/2/3 switch the panes.</p>
+			</div>
+		</details>
+
+		<p class="footer">Headless: <code>node --test</code> · no build, no modules, <code>file://</code> friendly</p>
+	</main>
+
+	<script src="grid.js"></script>
+	<script src="heap.js"></script>
+	<script src="trade.js"></script>
+	<script src="fields.js"></script>
+	<script src="placements.js"></script>
+	<script src="solvers.js"></script>
+	<script src="parcels.js"></script>
+	<script src="runner.js"></script>
+	<script src="render.js"></script>
+	<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+// Owns: where items live — cell planes, depot books, one unified plane, or parcels — and each one's move.
+// Edit for: the draft's four item placements, their gate rules and their transport. Price solvers never live here.
+'use strict';
+
+const PLACE_CELL = 'cell';       // two maps per resource: amount and price
+const PLACE_DEPOT = 'depot';     // one price map; stock in depots, items move by contract
+const PLACE_UNIFIED = 'unified'; // one map: price and amount are the same plane, transit loss is waste
+const PLACE_PARCELS = 'parcels'; // stock leaves the depot as moving parcels, paid on admission
+const PLACE_IDS = [PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS];
+const PLACE_LABEL = {
+	cell: 'Amount + price maps',
+	depot: 'Price map, depot stock',
+	unified: 'Unified price = amount',
+	parcels: 'Parcels on the map'
+};
+const PLACE_NOTE = {
+	cell: 'Stock sits in cells; a separate price plane gives it a slope.',
+	depot: 'No stock on the map: the price map finds the counterparty, depots swap directly.',
+	unified: 'One plane is the stock and the price; every crossing keeps a share as waste.',
+	parcels: 'Stock leaves the depot as moving loads with a cost basis; the buyer admits them on arrival.'
+};
+
+// The unified placement books the in-transit difference to "waste + transport company" as one
+// counter per item, so the ledger closes exactly instead of hiding a leak in profit.
+const UNIFIED_LOSS = 0.02;
+// The depot placement does not write a contract below this size; the stock waits a tick.
+const CONTRACT_MIN = 0.5;
+
+const itemLayout = { id: PLACE_CELL };
+const simCells = new Int32Array(FACILITY_COUNT);
+
+function placementSet(id) {
+	itemLayout.id = PLACE_IDS.includes(id) ? id : PLACE_CELL;
+	return itemLayout.id;
+}
+
+// Reset the planes, then put the pair's starting stock where this placement keeps it. Parcels and
+// depots keep everything in depot books; the two map placements put it on the seller's cell.
+function itemLayoutReset(sim) {
+	simCells[0] = sim.cells[0];
+	simCells[1] = sim.cells[1];
+	fieldReset(grid.n);
+	sim.stock.fill(0);
+	sim.seeded.fill(0);
+	sim.waste.fill(0);
+	scenarioSeed(sim);
+	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return;
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const item = outputItem(f), cell = sim.cells[f];
+		amountPlane(item)[cell] += FIXTURE.startStock;
+		sim.stock[itemIndex(item, f)] -= FIXTURE.startStock;
+	}
+}
+
+// The plane an item's stock climbs. Cell and parcel placements hand back the price plane, which
+// rises toward the buyer. The unified placement has one map only, so price and amount are the same
+// number and the flow runs the other way — downhill. The buyer's gate is the drain, and the only
+// way a symmetric pressure field becomes directional is for the buyer's cell to be the bottom of
+// it: it takes everything that arrives, so the field tilts toward it by itself. `unifiedPotential`
+// rewrites the *read* side of that one plane, never the stock.
+function placementPotential(item) {
+	if (itemLayout.id !== PLACE_UNIFIED) return pricePlane(item);
+	const plane = amountPlane(item);
+	const potential = unifiedScratch(item);
+	const drain = simCells[inputSite(item)];
+	for (let i = 0; i < grid.n; i++) {
+		// Pressure = stock, except the buyer's own cell is pinned to the bottom: it is the well
+		// every load falls into. The pin is a read-side fact and smooths nothing in the stock.
+		potential[i] = i === drain ? 0 : plane[i];
+	}
+	return potential;
+}
+
+const unifiedCache = { planes: null };
+
+function unifiedScratch(item) {
+	if (!unifiedCache.planes) unifiedCache.planes = new Float64Array(grid.n * ITEM_COUNT);
+	return unifiedCache.planes.subarray(item * grid.n, (item + 1) * grid.n);
+}
+
+const placementDownhill = () => itemLayout.id === PLACE_UNIFIED;
+
+// Buyer bid at a facility. Wherever stock can pile up on the map, the bid falls with the pile, so a
+// buyer at its cap stops pulling. Depots and parcels never pile on the buyer's cell, so the bid is
+// a flat want while the depot has room.
+function placementBid(sim, f, item) {
+	if (item !== inputItem(f) || scenarioRoom(sim, f, item) <= 0) return 0;
+	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return 1;
+	return Math.max(0, 1 - amountPlane(item)[sim.cells[f]] / CELL_CAP);
+}
+
+// The unified placement has no separate bid: its buyer is a sink, not a source. The gate removes
+// stock from the buyer's cell every tick, and that hole is what the unified potential shows.
+const placementBids = sim => itemLayout.id !== PLACE_UNIFIED;
+
+// The facility gates, run before transport. Cell placements put the offered output on the seller's
+// cell and take the buyer's input off the buyer's cell; depots and parcels release through their
+// own launch path instead, so they skip this.
+function placementGate(sim) {
+	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return;
+	if (itemLayout.id === PLACE_UNIFIED) placementGateUnified(sim);
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const out = outputItem(f), outCell = sim.cells[f];
+		const offer = Math.min(scenarioOffer(sim, f), cellRoom(out, outCell));
+		if (offer > 0) {
+			sim.stock[itemIndex(out, f)] -= offer;
+			amountPlane(out)[outCell] += offer;
+		}
+		const inp = inputItem(f);
+		const take = scenarioAccept(sim, f, inp, amountPlane(inp)[sim.cells[f]]);
+		if (take > 0) amountPlane(inp)[sim.cells[f]] -= take;
+	}
+}
+
+function placementGateUnified(sim) {
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const out = outputItem(f), outCell = sim.cells[f];
+		const offer = Math.min(scenarioOffer(sim, f), cellRoom(out, outCell));
+		if (offer > 0) {
+			sim.stock[itemIndex(out, f)] -= offer;
+			amountPlane(out)[outCell] += offer;
+		}
+	}
+	// The buyer's gate is a real sink, not a skim of whatever happens to be standing on its cell:
+	// it pulls a bounded amount *toward* itself and takes it. Without that pull a one-map placement
+	// settles into a symmetric equilibrium — stock equalizes everywhere, the drain sees only the
+	// trickle that happens to land on its cell, and the chain stalls at product ≈ 0. A buyer with
+	// appetite is what makes the field directional, and it is the honest reading of the draft's
+	// "buyer buys from the amount map cell" for a map where price and amount are one number.
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const inp = inputItem(f);
+		const cell = sim.cells[f];
+		const plane = amountPlane(inp);
+		const pile = plane[cell];
+		if (pile > 0) {
+			const take = scenarioAccept(sim, f, inp, pile);
+			if (take > 0) plane[cell] -= take;
+		}
+		const want = scenarioRoom(sim, f, inp) - pile;
+		if (want <= 0) continue;
+		const pull = Math.min(want, FIXTURE.rate * RUN_DT * UNIFIED_SUCTION);
+		unifiedSuction(f, inp, plane, pull);
+	}
+}
+
+// Pulls `want` of an item out of the buyer's neighbourhood, nearest cells first, so the buyer's
+// cell refills behind the gate instead of waiting for a pressure wave to diffuse to it.
+const UNIFIED_SUCTION = 4;
+
+function unifiedSuction(f, item, plane, want) {
+	const home = simCells[f];
+	let left = want;
+	let reachSum = 0;
+	for (let k = 0; k < 4 && left > 0; k++) {
+		const cell = grid.neighbor[home * 4 + k];
+		const take = Math.min(plane[cell], left * 0.5);
+		if (take <= 0) continue;
+		plane[cell] -= take;
+		plane[home] += take;
+		left -= take;
+		reachSum += take;
+	}
+	return reachSum;
+}
+
+// Cell and unified placement move: the bounded gradient push. The unified placement keeps a share
+// of every crossing as waste, so a long haul visibly costs stock.
+function placementMove(sim, ledger, dt) {
+	const loss = itemLayout.id === PLACE_UNIFIED ? UNIFIED_LOSS : 0;
+	ledger.moved += pushAll(placementPotential, PUSH_RATE, dt, loss, sim.waste, placementDownhill());
+	ledger.effort += fields.effort;
+}
+
+// Depot placement move: no stock on the map, so no push. Each buyer looks up the delivered price at
+// its own cell, picks the seller whose ask clears it best and writes a contract. Depots swap in one
+// step — the draft's "delivered virtually instantly" — and the price difference is the margin the
+// transport company would keep, reported as a number instead of stock.
+function placementContracts(sim, ledger) {
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		const buyer = inputSite(item);
+		if (scenarioRoom(sim, buyer, item) <= 0) continue;
+		const price = pricePlane(item);
+		const buyerPrice = price[sim.cells[buyer]];
+		let seller = -1, best = 0;
+		for (let f = 0; f < FACILITY_COUNT; f++) {
+			if (outputItem(f) !== item || scenarioOffer(sim, f) < CONTRACT_MIN) continue;
+			const margin = buyerPrice - price[sim.cells[f]];
+			if (margin > best) { best = margin; seller = f; }
+		}
+		if (seller < 0) continue;
+		const amount = Math.min(scenarioOffer(sim, seller), scenarioRoom(sim, buyer, item));
+		if (amount <= 0) continue;
+		sim.stock[itemIndex(item, seller)] -= amount;
+		sim.stock[itemIndex(item, buyer)] += amount;
+		ledger.moved += amount;
+		ledger.margin += best * amount;
+	}
+}
+
+if (typeof module !== 'undefined') {
+	module.exports = {
+		PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS, PLACE_IDS, PLACE_LABEL, PLACE_NOTE,
+		UNIFIED_LOSS, CONTRACT_MIN, itemLayout, placementSet, itemLayoutReset, placementPotential,
+		placementBid, placementGate, placementMove, placementContracts
+	};
+}
