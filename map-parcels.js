@@ -148,7 +148,9 @@ function mapeParcelAdmit(p, cell) {
 	const P = mapeParcels, r = P.res[p], slot = r * world.n + cell, amount = P.amount[p];
 	let take = Math.min(amount, mapeIntakeRoom(r, cell));
 	if (take <= 0 || (take < amount && take < MAPE_PARCEL_DUST)) return;
-	mapeSalesSettle(cell, r, take, P.haul[p] * take / amount, P.payee[p], P.origin[p]);
+	// A mine buys the timber it admits; every other arrival is a depot hand-over.
+	if (r === MAPE_RES.LOGS && mapeGold.actors[cell] === 1) mapeSalesReceiveWood(cell, take);
+	else mapeSalesSettle(cell, r, take, P.haul[p] * take / amount, P.payee[p], P.origin[p]);
 	const left = amount - take;
 	if (left <= MAPE_PARCEL_EPS) take = amount;
 	mape.goods[slot] += take;
