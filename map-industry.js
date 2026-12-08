@@ -168,17 +168,22 @@ function mapeStepMines(dt) {
 		const staff = workers >= MAPE_MINE_WORKERS ? 1 : workers / MAPE_MINE_WORKERS;
 		if (mape.mineRes[m] === MAPE_MINE_GOLD) {
 			// Wood-gated dig (plan M.1 G2): no delivered timber, no gold. Wood scales the shift
-			// before productivity, so consumed wood never exceeds what the cell holds.
+			// before productivity, so consumed wood never exceeds what the cell holds. Diffusion
+			// items stand on the cell; parcels carry their own paid backlog on the mine.
 			const logsSlot = MAPE_RES.LOGS * n + idx;
 			const wantGold = MAPE_GOLD_MINE_RATE * tune.gold * staff * dt;
 			const woodWant = wantGold * MAPE_GOLD_WOOD_PER_GOLD;
-			const woodScale = woodWant > 0 ? Math.min(1, mape.goods[logsSlot] / woodWant) : 0;
+			const held = mape.itemFlow === 'particles' ? mapeGold.woodPaid[idx] : mape.goods[logsSlot];
+			const woodScale = woodWant > 0 ? Math.min(1, held / woodWant) : 0;
 			if (woodScale <= 0) continue;
 			const units = sitesExtract(mape.mineSite[m], wantGold * woodScale, -1);
 			if (units <= 0) continue;
 			const woodUsed = units * MAPE_GOLD_WOOD_PER_GOLD;
-			mape.goods[logsSlot] -= woodUsed;
-			mape.massOut += woodUsed;
+			if (mape.itemFlow === 'particles') mapeGold.woodPaid[idx] = Math.max(0, held - woodUsed);
+			else {
+				mape.goods[logsSlot] -= woodUsed;
+				mape.massOut += woodUsed;
+			}
 			mapeGoldDig(idx, units);
 			mapeGold.mineRate += units / dt;
 			mapeMoney.mintRate += units / dt;
@@ -197,6 +202,22 @@ function mapeStepMines(dt) {
 function mapeMineRate(m) {
 	if (mape.mineRes[m] === MAPE_MINE_GOLD) return MAPE_GOLD_MINE_RATE * tune.gold;
 	return MAPE_MINE_RATE * (mape.mineRes[m] === MAPE_RES.COAL ? tune.coal : tune.iron);
+}
+
+// Sawmill nearest a cell: the payee of a gold mine's timber, since a mill fells logs onto the map
+// and a shaft buys them from whoever cut them.
+function mapeNearestSawmill(x, y) {
+	const size = world.size;
+	let best = -1, bestD = Infinity;
+	for (let f = 0; f < mape.factoryCount; f++) {
+		if (mape.factoryState[f] === MAPE_FACTORY_STATE.GONE || mape.factoryKind[f] !== MAPE_FACTORY_KIND.SAWMILL) continue;
+		const dx = mape.factoryX[f] - x, dy = mape.factoryY[f] - y;
+		const d = dx * dx + dy * dy;
+		if (d >= bestD) continue;
+		bestD = d;
+		best = mape.factoryY[f] * size + mape.factoryX[f];
+	}
+	return best;
 }
 
 function mapeFactoryAt(x, y) {
@@ -528,5 +549,5 @@ function mapeStepWorkshops(dt) {
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { mapeAddStorage, mapeAddFactory, mapeSeedMines, mapeUnlockMine, mapeMineActive, mapeRemoveFactory, mapeStepMines, mapeStepWorkshops, mapeStepFactories, mapeFactoryAt, mapeJobSummary, MAPE_MINE_RATE };
+	module.exports = { mapeAddStorage, mapeAddFactory, mapeSeedMines, mapeUnlockMine, mapeMineActive, mapeRemoveFactory, mapeStepMines, mapeStepWorkshops, mapeStepFactories, mapeFactoryAt, mapeNearestSawmill, mapeJobSummary, MAPE_MINE_RATE };
 }
