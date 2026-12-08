@@ -172,11 +172,25 @@ Automatic gold-deposit founding remains a separate extension.
 
 ### Minimal mine wood extension
 
-Reuse the existing sawmill, `ITEM_WOOD`, forest depletion, goods pool and cost accounting. Extend gold-mine
-buyer eligibility (currently towns/farms for wood), joint cash admission, input buffer and operating recipe.
-Mine construction also consumes real wood under the construction draft; do not require purchased wood before
-zero-start extraction unless founder gathering or recorded initial material stocks make that reachable.
-An empty operating buffer pauses wood-dependent production; resupply restarts it. Wood is not payment.
+Reuse the existing sawmill, logs pool, forest depletion and cost accounting. A gold mine is a **log buyer**: it
+posts log demand, admits delivered timber and pays for it. Mine construction also consumes real wood under the
+construction draft; do not require purchased wood before zero-start extraction unless founder gathering or
+recorded initial material stocks make that reachable. An empty operating buffer pauses wood-dependent
+production; resupply restarts it.
+
+- **Valuation.** One log is worth the gold it unlocks, less the wages that gold also owes:
+  `max(0, 1 − priceLabor·GOLD_MINE_LABOR)·GOLD_INPUT_SHARE / MAPE_GOLD_WOOD_PER_GOLD`. The market log price
+  (`priceWood`, price slot 6) is floored by that valuation, so timber taken with no sawmill on the map and no
+  price formed is still billed. Timber is never free.
+- **Buying gate.** A mine bids for logs only while its buffer is below target and its cash/cool permits; a
+  stocked buffer stops buying but never makes the logs free. Parcels land as the mine's paid log backlog.
+- **Payment.** Log cost joins the four-stream bill set as the timber stream: wages first, timber next, then
+  input bills — a short purse pays its crew before it buys tomorrow's wood. The mine's cash budget carries
+  `MAPE_GOLD_WOOD_RATE·priceWood` as well as crew wages, so a shaft that cannot fund logs stops bidding for
+  them instead of mining on free wood.
+- **Seller.** Timber coin pays the sawmill nearest the shaft (the mill whose crew fell those logs), or the
+  nearest settlement when no mill stands. The mine never holds the seller's coin: settlement hands it on in the
+  same pass. A wood payment is always a transfer of already-mined gold, never an issuance.
 
 ### M.1a Owners, facilities and funding
 
@@ -811,10 +825,11 @@ particle engine as default, the lab is archived; its tests move to the game's `e
 - **Phase B (complete):** ported the validated monetary kernel to `map-money-banks.js` + `map-money-particle.js`
   over `map-money-gold.js`, flipped `mape.moneyEngine` default to `'particle'`, wired live credit/issuer/strategy
   HUD controls + `localStorage` prefs, and ported conservation/identity/bootstrap/scale gates to `experiments/`.
-- **Phase C (next):** complete the game-side gold source: seed finite gold deposits on ordinary survey maps,
-  then port staffed, wood-gated gold extraction into the shared owner/money kernel. Add transport
-  companies/depots, the science/tech tree and the rest of the deferred list directly in the game on the
-  ported engine. The prototype is not reopened for these.
+- **Phase C (in progress):** game-side gold source. Deposits are seeded on ordinary survey maps and staffed
+  wood-gated extraction runs on the shared owner/money kernel, including the paid timber stream (mine log
+  valuation, buffer-gated bidding, timber in the bill waterfall and the mine cash budget, sawmill receipt).
+  Remaining: transport companies/depots (M.1b), `haulPaid`/`producerReceipt` split (M.2), the rest of the M.7
+  slices and the M.10 end-to-end/transfer matrix + visual review. The prototype is not reopened for these.
 
 This keeps one product: the lab answers "does the rule work?", the game answers "does the game play well?".
 The prototype is closed by a decision, not by running out of ideas.

@@ -154,3 +154,16 @@
 - decision: use B2 0.4 g/s and 0.102 logs/g, shared game mine staffing; no gold cargo/resource slot; bootstrap 0.6 timber on unlock.
 - scope: Phase C remains open. Log transport currently admits without monetary settlement; demand/intake is NOT a paid wood purchase. No worker-wealth plot port.
 - next: port validated wood pricing/payment stream and mine budget costs, then run the M.10 end-to-end/transfer matrix and visual review gates.
+
+## 2026-12-08 — M.1 · paid mine timber stream (game)
+- feature: `map-money-gold.js` — log valuation per shaft (`mapeGoldMineWoodValue`), buffer-gated bid, market ask floored by valuation, fourth bill stream `GOLD_PAY_WOOD`, timber in the waterfall (`GOLD_PAY_ORDER`: wages → timber → input bills, committed in order instead of pro rata), `mapeGoldReceiveWood` handing the seller's coin to the nearest sawmill.
+- feature: `map-money-sales.js`, `map-parcels.js` — a mine bids on admitted logs and pays the sawmill at its own cell; paid log backlog gates the dig.
+- feature: `map-industry.js` — `mapeNearestSawmill` (timber payee); particle items burn the mine's paid timber, not cell stock.
+- feature: `map-money-particle.js`, `map-money-banks.js` — notes and escrow widened to 4 streams (`noteTransit` `k*GOLD_STREAMS+s`, mine timber coin joins the owner receipt, firm note bills cover a mine's timber alongside wages); mine cash budget carries `MAPE_GOLD_WOOD_RATE·priceWood`.
+- feature: `map-money.js` price slot 6 = timber ask; `hud-economy.js` shows log price and the shaft's timber bill/buffer.
+- move: timber rules split out of `map-money-gold.js` (734L) into `map-money-timber.js` (76L, owner of valuation/bid/ask/burn/receipt); script order gold → timber → banks.
+- validation: `node --check` clean; `mape_gold_mine` 10/10 (new: billed-never-free, sawmill receipt leaves the mine purse, waterfall order, buffer gate); `mape_particle_money`+`mape_wallets`+`mape_parcels`+`mape_transfers` 50/50; `mape_gas`/`mape_gold_sites`/`mape_matrix`/`mape_workers` 27/27; `map_views`/`dom_smoke` pass. Invariant probe (2 mines staffed, 1200 ticks): `mapeKernelTotal == initial + minted` exactly, `mapeMoneyResidual` ≈ 1e-13.
+- decision: ask is `max(priceWood, valuation)`, not the cooled *bid*. Bid is gated by buffer and cash (B2 `need`), so using it as a price made stocked mines pay near zero and no-price maps pay nothing.
+- decision: dense `MAPE_GOLD_WOOD_RATE` (0.041 logs/s) against a 12 s buffer makes the buffer gate the bid almost always; the in-game price is therefore formed at the sawmill ask, and the mine bid is a backstop.
+- pitfall: a gold-mine owner's cash is fully committed to wages by `mapeKernelPayHoard`/`SweepSites` order — until O2/M.1b waterfall reserves exist, a mine's timber bill stays outstanding (by design: unfinished wood aborts the next dig, never mints).
+- next: M.2 `haulPaid`/`producerReceipt` split so a sawmill's log sale survives reload, then the M.10 end-to-end matrix.
