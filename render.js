@@ -279,7 +279,7 @@ function renderSites(ctx) {
 		}
 		const kind = sites.kind[i];
 		const res = sites.res[i];
-		const isMine = kind === SITE.DEPOSIT && (res === RES.FUEL || res === RES.ORE);
+		const isMine = kind === SITE.GOLD_DEPOSIT || (kind === SITE.DEPOSIT && (res === RES.FUEL || res === RES.ORE));
 		if (!isMine) {
 			ctx.fillStyle = kind === SITE.DEPOSIT || kind === SITE.GATHER ? RES_CSS[res] : SITE_CSS[kind];
 			renderSiteShape(ctx, cx, cy, cell, kind);

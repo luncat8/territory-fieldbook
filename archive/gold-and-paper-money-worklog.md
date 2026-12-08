@@ -144,3 +144,13 @@
 - decision: gold-site placement restores the shared seed, preserving existing deposit, rival and scenario layouts.
 - scope: deposits are geological sites only in this slice; no gold is minted by seeding or player work. Port staffed, wood-gated extraction and its money settlement before treating the source rule as complete.
 - next: link gold deposits to owner-backed mines; add wood admission/billing and conservation tests in both item transfer modes.
+
+## 2026-12-07 — M.10 Phase C: extraction slice
+- feature: `map-industry.js`, `map-economy.js`, `sites.js` register finite gold mines; staff + timber gate extraction; consume timber in mass ledger, not gold grams.
+- feature: `map-money-gold.js` credits owner cash directly (including final depleted shift), tracks minted/mined gold and gold-specific labor bid.
+- feature: `map-diffusion.js`, `map-intake.js` expose timber demand/admission; `tuning.js`, HUD/render files expose gold mines and tuning.
+- tests: `experiments/mape_gold_mine.test.js` covers lock/no seed mint, staffed dig, owner issuance, timber outage/resupply, demand/intake, exhaustion, no-worker halt.
+- validation: extraction 6/6, deposit 2/2, particle money 17/17; smoke 0 failures; DOM smoke 0 failures after knob-count update; map views 84/84; touched-JS syntax and diff whitespace pass.
+- decision: use B2 0.4 g/s and 0.102 logs/g, shared game mine staffing; no gold cargo/resource slot; bootstrap 0.6 timber on unlock.
+- scope: Phase C remains open. Log transport currently admits without monetary settlement; demand/intake is NOT a paid wood purchase. No worker-wealth plot port.
+- next: port validated wood pricing/payment stream and mine budget costs, then run the M.10 end-to-end/transfer matrix and visual review gates.

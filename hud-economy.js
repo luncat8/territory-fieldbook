@@ -353,12 +353,17 @@ function hudMineSiteText(m) {
 	const present = mapeWorkPresent(idx);
 	const staff = Math.min(1, present / MAPE_MINE_WORKERS);
 	const active = mapeMineActive(m);
+	const isGold = mape.mineRes[m] === MAPE_MINE_GOLD;
 	const fuel = sites.res[site] === RES.FUEL;
 	const state = !mape.mineUnlocked[m] ? 'locked' : active ? 'active' : 'inactive';
-	let text = 'Mine S' + (m + 1) + ' · ' + (fuel ? 'coal' : 'iron') + ' · ' + state;
+	let text = 'Mine S' + (m + 1) + ' · ' + (isGold ? 'gold' : fuel ? 'coal' : 'iron') + ' · ' + state;
 	text += '\nCell ' + mape.mineX[m] + ',' + mape.mineY[m] + ' · productivity ' + Math.round(100 * landProductivity(idx)) + '% · disturbed ' + Math.round(100 * land.disturbed[idx]) + '%';
 	text += '\nWorkers ' + present.toFixed(1) + '/' + MAPE_MINE_WORKERS + ' · ' + Math.round(100 * staff) + '% staffed';
 	text += hudSiteMoneyText(idx);
+	if (isGold) {
+		text += '\nRate ' + (active ? (mapeMineRate(m) * staff).toFixed(2) : '0.00') + ' g/s · wood −' + (active ? (MAPE_GOLD_WOOD_RATE * tune.gold * staff).toFixed(3) : '0.000') + '/s · deposit left ' + sites.stock[site].toFixed(1) + ' g';
+		return text;
+	}
 	text += '\nRate ' + (active ? (mapeMineRate(m) * staff).toFixed(2) : '0.00') + '/s · deposit left ' + sites.stock[site].toFixed(1);
 	return text;
 }

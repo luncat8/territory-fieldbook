@@ -25,6 +25,12 @@ const MAPE_FACTORY_STATE_NAME = ['gone', 'building', 'active', 'idle'];
 const MAPE_FACTORY_KIND = { GENERAL: 0, SAWMILL: 1, CHARCOAL: 2, WOOD: 3, FARM: 4, GARDEN: 5 };
 const MAPE_FACTORY_KIND_NAME = ['Factory', 'Sawmill', 'Charcoal works', 'Wood works', 'Farm', 'Monastery garden'];
 const MAPE_CELL_INDUSTRY = 128;
+// Gold mines are mines, not goods: mineRes 6 never indexes mape.goods (no ITEM_GOLD, plan M.1).
+const MAPE_MINE_GOLD = 6;
+const MAPE_GOLD_MINE_RATE = 0.4;        // g/s at full staff (prototype GOLD_RATE)
+const MAPE_GOLD_WOOD_PER_GOLD = 0.102;  // logs per gram (GOLD_WOOD 0.12 × SOURCE_RATE 0.34 / GOLD_RATE 0.4)
+const MAPE_GOLD_WOOD_RATE = MAPE_GOLD_MINE_RATE * MAPE_GOLD_WOOD_PER_GOLD; // logs/s at full staff
+const MAPE_GOLD_START_WOOD = 0.6;       // bootstrap timber on unlock (prototype GOLD_START_WOOD)
 
 // All rates are per sim-second; on 1x speed, 1 s = 1 real second = 1 storyline day.
 const MAPE_SETTLE_TARGET = 0.02;
@@ -463,6 +469,7 @@ if (typeof module !== 'undefined') {
 		mape, mapeInit, mapeStep, mapeStepMoney, mapeField, mapeSetTransfer, mapeTransferAvailable, mapeWorkerIsFluid, MAPE_TRANSFER_MODES, mapeWorkPresent,
 		mapeFinishSetup, mapeSeedSurvey, mapeLedgerResidual, mapePopResidual, MAPE_R, MAPE_RES, MAPE_RES_NAME, MAPE_FIELD, MAPE_FACTORY_STATE, MAPE_FACTORY_STATE_NAME, MAPE_FACTORY_KIND, MAPE_FACTORY_KIND_NAME, MAPE_FACTORY_WORKERS, MAPE_FACTORY_BUILD_WORKERS, MAPE_FACTORY_BUILD_SEC,
 		MAPE_VIEW_ITEM, MAPE_VIEW_ITEM_NAME, MAPE_VIEW_ITEM_LABEL, MAPE_VIEW_AMOUNT_IDS, MAPE_VIEW_DEMAND_IDS, MAPE_VIEW_AMOUNT_NAMES, MAPE_VIEW_DEMAND_NAMES,
-		MAPE_VIEW_POP_MAX, MAPE_VIEW_JOB_MAX, MAPE_VIEW_PULL_REF, MAPE_VIEW_POOL_MAX
+		MAPE_VIEW_POP_MAX, MAPE_VIEW_JOB_MAX, MAPE_VIEW_PULL_REF, MAPE_VIEW_POOL_MAX,
+		MAPE_MINE_GOLD, MAPE_GOLD_MINE_RATE, MAPE_GOLD_WOOD_PER_GOLD, MAPE_GOLD_WOOD_RATE, MAPE_GOLD_START_WOOD
 	};
 }

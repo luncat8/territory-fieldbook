@@ -7,6 +7,8 @@ const MAPE_INTAKE_PARCEL_SEC = 8;
 
 function mapeIntakeRate(r, idx) {
 	if (!mapeIsIndustry(idx)) return r === MAPE_RES.IRON ? 0 : mape.pop[idx] * (r === MAPE_RES.LOGS ? MAPE_NEED_LOGS : mapePopulationRate(r));
+	const m = mapeMineAt(idx % world.size, (idx / world.size) | 0);
+	if (m >= 0 && mape.mineRes[m] === MAPE_MINE_GOLD) return r === MAPE_RES.LOGS && mapeMineActive(m) ? MAPE_GOLD_WOOD_RATE * tune.gold : 0;
 	const f = mapeFactoryAt(idx % world.size, (idx / world.size) | 0);
 	if (f < 0) return 0;
 	const state = mape.factoryState[f];

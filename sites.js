@@ -235,10 +235,12 @@ function sitesExtract(i, amount, owner) {
 	sites.stock[i] = stock - units;
 	sites.remainingStock -= units;
 	const res = sites.res[i];
-	const impact = res === RES.FUEL || res === RES.ORE ? LAND_MINE_DISTURB_PER_UNIT : LAND_DISTURB_PER_UNIT;
+	const isGold = sites.kind[i] === SITE.GOLD_DEPOSIT;
+	const impact = isGold || res === RES.FUEL || res === RES.ORE ? LAND_MINE_DISTURB_PER_UNIT : LAND_DISTURB_PER_UNIT;
 	landDisturbAround(idx, units * impact);
-	economyAccountMining(units);
-	if (owner === FACTION_PLAYER) economyAddResource(res, units * EXTRACT_SHARE);
+	// Gold grams are money, not party mass: they never enter the inventory or mining-mass ledger.
+	if (!isGold) economyAccountMining(units);
+	if (owner === FACTION_PLAYER && !isGold) economyAddResource(res, units * EXTRACT_SHARE);
 	if (owner >= 0) sitesClaim(i, owner);
 	if (sites.stock[i] <= 0) {
 		sites.state[i] = SITE_STATE.DONE;

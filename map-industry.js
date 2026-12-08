@@ -62,14 +62,17 @@ function mapeAddFactory(x, y, state, kind = MAPE_FACTORY_KIND.GENERAL) {
 // Locked deposits hold zero mined stock and emit no surplus or job demand until discovered and unlocked.
 function mapeSeedMines() {
 	for (let i = 0; i < SITE_CAP; i++) {
-		if (sites.state[i] === SITE_STATE.GONE || sites.kind[i] !== SITE.DEPOSIT) continue;
+		if (sites.state[i] === SITE_STATE.GONE) continue;
+		if (sites.kind[i] !== SITE.DEPOSIT && sites.kind[i] !== SITE.GOLD_DEPOSIT) continue;
 		mapeAddMine(i);
 	}
 }
 
 function mapeAddMine(site) {
-	const r = mapeResOf(sites.res[site]);
-	if ((r !== MAPE_RES.COAL && r !== MAPE_RES.IRON) || mape.mineCount >= MAPE_MINE_CAP) return -1;
+	const isGold = sites.kind[site] === SITE.GOLD_DEPOSIT;
+	const r = isGold ? MAPE_MINE_GOLD : mapeResOf(sites.res[site]);
+	if (!isGold && r !== MAPE_RES.COAL && r !== MAPE_RES.IRON) return -1;
+	if (mape.mineCount >= MAPE_MINE_CAP) return -1;
 	const m = mape.mineCount++;
 	const x = sites.x[site], y = sites.y[site];
 	mape.mineX[m] = x;
@@ -107,7 +110,9 @@ function mapeUnlockMine(m) {
 	const y = mape.mineY[m];
 	mape.mineUnlocked[m] = 1;
 	mapeAddStorage(x, y, mape.mineSite[m]);
-	eventsAdd('Unlocked ' + MAPE_RES_NAME[mape.mineRes[m]] + ' deposit at ' + x + ',' + y + ' — recruiting workers.');
+	// Bootstrap timber (plan M.1): one shift's wood on hand so the first extraction never deadlocks.
+	if (mape.mineRes[m] === MAPE_MINE_GOLD) mapeProduceStock(MAPE_RES.LOGS, y * world.size + x, MAPE_GOLD_START_WOOD);
+	eventsAdd('Unlocked ' + (mape.mineRes[m] === MAPE_MINE_GOLD ? 'gold' : MAPE_RES_NAME[mape.mineRes[m]]) + ' deposit at ' + x + ',' + y + ' — recruiting workers.');
 	return true;
 }
 
@@ -153,12 +158,33 @@ function mapeDepositState(x, y) {
 
 function mapeStepMines(dt) {
 	const size = world.size;
+	const n = world.n;
+	mapeGold.mineRate = mapeMoney.mintRate = 0;
 	for (let m = 0; m < mape.mineCount; m++) {
 		if (!mapeMineActive(m)) continue;
 		const idx = mape.mineY[m] * size + mape.mineX[m];
 		const workers = mapeWorkPresent(idx);
 		if (workers < MAPE_MINE_MIN_WORKERS) continue;
 		const staff = workers >= MAPE_MINE_WORKERS ? 1 : workers / MAPE_MINE_WORKERS;
+		if (mape.mineRes[m] === MAPE_MINE_GOLD) {
+			// Wood-gated dig (plan M.1 G2): no delivered timber, no gold. Wood scales the shift
+			// before productivity, so consumed wood never exceeds what the cell holds.
+			const logsSlot = MAPE_RES.LOGS * n + idx;
+			const wantGold = MAPE_GOLD_MINE_RATE * tune.gold * staff * dt;
+			const woodWant = wantGold * MAPE_GOLD_WOOD_PER_GOLD;
+			const woodScale = woodWant > 0 ? Math.min(1, mape.goods[logsSlot] / woodWant) : 0;
+			if (woodScale <= 0) continue;
+			const units = sitesExtract(mape.mineSite[m], wantGold * woodScale, -1);
+			if (units <= 0) continue;
+			const woodUsed = units * MAPE_GOLD_WOOD_PER_GOLD;
+			mape.goods[logsSlot] -= woodUsed;
+			mape.massOut += woodUsed;
+			mapeGoldDig(idx, units);
+			mapeGold.mineRate += units / dt;
+			mapeMoney.mintRate += units / dt;
+			landDisturbRing(idx, MAPE_MINE_WASTE * dt);
+			continue;
+		}
 		const units = sitesExtract(mape.mineSite[m], mapeMineRate(m) * staff * dt, -1);
 		if (units <= 0) continue;
 		mape.minedTotal += mapeProduceStock(mape.mineRes[m], idx, units);
@@ -169,6 +195,7 @@ function mapeStepMines(dt) {
 }
 
 function mapeMineRate(m) {
+	if (mape.mineRes[m] === MAPE_MINE_GOLD) return MAPE_GOLD_MINE_RATE * tune.gold;
 	return MAPE_MINE_RATE * (mape.mineRes[m] === MAPE_RES.COAL ? tune.coal : tune.iron);
 }
 

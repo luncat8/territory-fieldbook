@@ -227,9 +227,23 @@ function mapeGoldFactoryLaborBid(i) {
 }
 
 function mapeGoldMineLaborBid(i) {
-	const out = mapeGold.priceCoal[i];
+	// A gram of gold is worth a gram (prototype outPrice 1); coal mines bid from the coal price.
+	const m = mapeMineAt(i % world.size, (i / world.size) | 0);
+	const out = m >= 0 && mape.mineRes[m] === MAPE_MINE_GOLD ? 1 : mapeGold.priceCoal[i];
 	const cool = mapeGoldCreditCool(i, GOLD_INPUT_SHARE * out * 0.34 * GOLD_PURSE_SEC);
 	return optimalBid(out / GOLD_MINE_LABOR, 0, 1, cool, false);
+}
+
+// The only new-gold source (draft/economy-money-bank.md): finite deposit becomes owned mine gold.
+// Credit owners directly, including the final dig when depletion makes the mine inactive.
+function mapeGoldDig(idx, amount) {
+	if (amount <= 0) return;
+	const m = mapeMineAt(idx % world.size, (idx / world.size) | 0);
+	const owner = mapeKernelHasOwners() && m >= 0 ? mapeKernel.mineOwner[m] : -1;
+	if (owner > 0) mapeKernel.ownerCash[owner] += amount;
+	else mapeGold.purse[idx] += amount;
+	mapeGold.mined += amount;
+	mapeMoney.minted += amount;
 }
 
 function goldDiffuseSlice(field, next) {
@@ -592,6 +606,6 @@ if (typeof module !== 'undefined') {
 		mapeGold, mapeGoldReady, mapeGoldPrepare, mapeGoldReset, mapeGoldSyncActors,
 		mapeGoldUpdateFields, mapeGoldBill, mapeGoldSettle, mapeGoldTransport,
 		mapeGoldWriteInterface, mapeGoldPlayer, mapeGoldSyncActorBooks, mapeGoldTotal,
-		mapeGoldCreditResidents, mapeGoldRemitWage
+		mapeGoldCreditResidents, mapeGoldRemitWage, mapeGoldDig, mapeGoldMineLaborBid
 	};
 }

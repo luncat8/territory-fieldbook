@@ -287,7 +287,10 @@ function hudSiteText(i) {
 	if (kind === SITE.GOLD_DEPOSIT) {
 		let text = 'Gold deposit. ';
 		text += party.unlocks.assay ? 'Stock ' + sites.stock[i].toFixed(1) + ' of ' + SITE_GOLD_DEPOSIT_STOCK + '.' : 'Stock unassessed — field assay would read it.';
-		return text + hudClaimText(i);
+		text += hudClaimText(i);
+		const lock = mapeDepositState(party.x, party.y);
+		if (lock >= 0) text += ' Mine ' + hudMineText(lock, idx) + '.';
+		return text;
 	}
 	if (kind === SITE.DEPOSIT) {
 		const mineRes = mapeResOf(sites.res[i]);

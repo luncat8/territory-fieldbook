@@ -138,7 +138,8 @@ function renderMineMarker(ctx, mine, field) {
 	const open = mape.mineUnlocked[mine] === 1;
 	const size = CELL_PX * (mapScene.id ? 1.5 : 1);
 	const style = field ? render.fieldStyle : RENDER_STYLE.FIELDBOOK;
-	ctx.fillStyle = open ? field ? '#58e187' : RES_CSS[sites.res[mape.mineSite[mine]]] : MINE_LOCK_FILL;
+	const base = mape.mineRes[mine] === MAPE_MINE_GOLD ? SITE_CSS[SITE.GOLD_DEPOSIT] : RES_CSS[sites.res[mape.mineSite[mine]]];
+	ctx.fillStyle = open ? field ? '#58e187' : base : MINE_LOCK_FILL;
 	if (style === RENDER_STYLE.A) {
 		ctx.fillRect(cx - size * 0.5, cy - size * 0.5, size, size);
 		if (!open) {
@@ -222,7 +223,8 @@ function renderBuildLabels(layer, view, item) {
 	if (!render.showSources) return;
 	const hideMines = view === VIEW.DEMAND && render.fieldStyle === RENDER_STYLE.A;
 	for (let k = 0; k < mape.mineCount; k++) {
-		if (hideMines || item > MAPE_RES.CO2 || mape.mineRes[k] !== item || sites.state[mape.mineSite[k]] !== SITE_STATE.VISIBLE) continue;
+		const isGold = mape.mineRes[k] === MAPE_MINE_GOLD;
+		if (hideMines || (isGold ? item !== MAPE_VIEW_ITEM.MONEY : item > MAPE_RES.CO2 || mape.mineRes[k] !== item) || sites.state[mape.mineSite[k]] !== SITE_STATE.VISIBLE) continue;
 		renderActorLabel(ctx, mape.mineY[k] * world.size + mape.mineX[k], renderMarkers.mines[k], true);
 	}
 	if (item === MAPE_RES.GOODS) {

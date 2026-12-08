@@ -157,6 +157,12 @@ function mapeInjectDemand(dt, buyersOnly) {
 			if (st === MAPE_FACTORY_STATE.ACTIVE) demand[co2Off + idx] -= MAPE_FACTORY_CO2 * gain;
 		}
 	}
+	// Timber demand follows the shared log transport; monetary settlement is separate.
+	for (let m = 0; m < mape.mineCount; m++) {
+		if (mape.mineRes[m] !== MAPE_MINE_GOLD || !mapeMineActive(m)) continue;
+		const idx = mape.mineY[m] * size + mape.mineX[m];
+		demand[MAPE_RES.LOGS * n + idx] += MAPE_GOLD_WOOD_RATE * tune.gold * gain;
+	}
 	if (!buyersOnly) mapeStockAntidemand(dt);
 }
 

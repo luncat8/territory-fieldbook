@@ -340,7 +340,7 @@ check('paused_frames_idle', result.pausedIdle === true);
 check('paused_hover_repaints', result.pausedHover === true);
 check('copy_buttons', result.copyInspect && result.copyLog && result.copyParty && result.copyMoney && result.copyGlyphs);
 check('money_panel', result.moneyPanel === true);
-check('tune_panel', result.tuneKnobs === 31 && result.tuneForest === 2 && /\ntune: forest=2$/.test(result.tuneSummary || ''));
+check('tune_panel', result.tuneKnobs === 32 && result.tuneForest === 2 && /\ntune: forest=2$/.test(result.tuneSummary || ''));
 check('all_buttons_safe', (result.buttonsClicked || 0) >= 4);
 check('new_survey_restarts', result.restartState === 'true:0');
 check('test_scene_boot', result.sceneBoots);
