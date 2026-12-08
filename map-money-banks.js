@@ -405,7 +405,7 @@ function mapeKernelCreditResidentNotes(k, cell, notes) {
 
 function mapeKernelRemitNoteWage(k, cell, notes) {
 	mapeKernel.noteCoin[k][GOLD_PAY_WAGE][cell] += notes;
-	mapeKernel.noteTransit[k * 3 + GOLD_PAY_WAGE] += notes;
+	mapeKernel.noteTransit[k * GOLD_STREAMS + GOLD_PAY_WAGE] += notes;
 }
 
 // Note wages join the crew's carried wallets before transport, mirroring mapeGoldPayCrew. The transit
@@ -425,16 +425,17 @@ function mapeKernelReceiveNotes(k) {
 	const coins = mapeKernel.noteCoin[k];
 	for (let idx = 0; idx < count; idx++) {
 		const i = list[idx], a = actors[i];
-		if ((coins[GOLD_PAY_COAL][i] > eps || coins[GOLD_PAY_GOODS][i] > eps) && (a === 1 || a === 2)) {
+		// Timber notes ride the same owner receipt as coal and goods: a sawmill is paid for its logs.
+		if ((coins[GOLD_PAY_COAL][i] > eps || coins[GOLD_PAY_GOODS][i] > eps || coins[GOLD_PAY_WOOD][i] > eps) && (a === 1 || a === 2)) {
 			const o = mapeKernelSiteOwner(i, a);
 			if (o > 0) {
-				const sale = coins[GOLD_PAY_COAL][i] + coins[GOLD_PAY_GOODS][i];
+				const sale = coins[GOLD_PAY_COAL][i] + coins[GOLD_PAY_GOODS][i] + coins[GOLD_PAY_WOOD][i];
 				mapeKernel.ownerNotes[k][o] += sale;
 				if (a === 1 || mape.factoryState[mapeFactoryAt(i % world.size, (i / world.size) | 0)] === MAPE_FACTORY_STATE.ACTIVE) {
 					mapeKernel.receipts[o] += sale;
 					mapeKernel.receiptsInflow[o] += sale;
 				}
-				coins[GOLD_PAY_COAL][i] = coins[GOLD_PAY_GOODS][i] = 0;
+				coins[GOLD_PAY_COAL][i] = coins[GOLD_PAY_GOODS][i] = coins[GOLD_PAY_WOOD][i] = 0;
 			}
 		}
 		if (coins[GOLD_PAY_WAGE][i] > eps && a === 3) {
@@ -462,7 +463,7 @@ function mapeKernelSettleNotes(rateScale = 1) {
 					mapeKernel.workerNotes[k][i] -= w;
 					mapeKernel.townNotes[k][i] -= pay - w;
 					mapeKernel.noteCoin[k][s][i] += pay;
-					mapeKernel.noteTransit[k * 3 + s] += pay;
+					mapeKernel.noteTransit[k * GOLD_STREAMS + s] += pay;
 					mapeGold.owed[s][i] -= pay;
 					mapeKernel.noteBills += pay;
 					if (mapeGold.owed[s][i] <= eps) break;
@@ -471,7 +472,9 @@ function mapeKernelSettleNotes(rateScale = 1) {
 		} else if (a === 1 || a === 2) {
 			const o = mapeKernelSiteOwner(i, a);
 			if (o <= 0) continue;
-			for (let s = a === 2 ? 0 : 2; s <= 2; s += 2) {
+			// A factory owes coal and wages; a mine owes wages and the timber it bought.
+			for (let s = a === 2 ? GOLD_PAY_COAL : GOLD_PAY_WAGE; s < GOLD_STREAMS; s++) {
+				if (a === 1 && s === GOLD_PAY_COAL) continue;
 				if (mapeGold.owed[s][i] <= eps) continue;
 				for (let k = 0; k < slots; k++) {
 					if (s === GOLD_PAY_COAL && !mapeKernelOwnerAccepts(k)) continue;
@@ -479,7 +482,7 @@ function mapeKernelSettleNotes(rateScale = 1) {
 					if (pay <= eps) continue;
 					mapeKernel.ownerNotes[k][o] -= pay;
 					mapeKernel.noteCoin[k][s][i] += pay;
-					mapeKernel.noteTransit[k * 3 + s] += pay;
+					mapeKernel.noteTransit[k * GOLD_STREAMS + s] += pay;
 					mapeGold.owed[s][i] -= pay;
 					if (s === GOLD_PAY_WAGE) mapeKernel.noteWages += pay;
 					else mapeKernel.noteBills += pay;
@@ -491,19 +494,19 @@ function mapeKernelSettleNotes(rateScale = 1) {
 	for (let k = 0; k < slots; k++) {
 		mapeKernelPayNoteCrews(k);
 		if (rateScale > 0) {
-			for (let s = 0; s < 3; s++) {
-				if (mapeKernel.noteTransit[k * 3 + s] > eps && mapeGold.askMax[s] > 0) {
+			for (let s = 0; s < GOLD_STREAMS; s++) {
+				if (mapeKernel.noteTransit[k * GOLD_STREAMS + s] > eps && mapeGold.askMax[s] > 0) {
 					mapeGoldTransport(mapeKernel.kScratch[k][s], mapeKernel.noteCoin[k][s], mapeGold.ask[s], rateScale);
 				}
 			}
 		}
 		mapeKernelReceiveNotes(k);
-		for (let s = 0; s < 3; s++) {
-			if (mapeKernel.noteTransit[k * 3 + s] <= eps) continue;
+		for (let s = 0; s < GOLD_STREAMS; s++) {
+			if (mapeKernel.noteTransit[k * GOLD_STREAMS + s] <= eps) continue;
 			const col = mapeKernel.noteCoin[k][s], land = mapeGold.landCells, lc = mapeGold.landCount;
 			let sum = 0;
 			for (let idx = 0; idx < lc; idx++) sum += col[land[idx]];
-			mapeKernel.noteTransit[k * 3 + s] = sum;
+			mapeKernel.noteTransit[k * GOLD_STREAMS + s] = sum;
 		}
 	}
 }
@@ -514,7 +517,7 @@ function mapeKernelNoteDrift(k = 0) {
 	for (let o = 1; o < mapeKernel.count; o++) held -= mapeKernel.ownerNotes[k][o];
 	for (let i = 0; i < n; i++) {
 		held -= mapeKernel.townNotes[k][i] + mapeKernel.workerNotes[k][i];
-		held -= mapeKernel.noteCoin[k][0][i] + mapeKernel.noteCoin[k][1][i] + mapeKernel.noteCoin[k][2][i];
+		for (let s = 0; s < GOLD_STREAMS; s++) held -= mapeKernel.noteCoin[k][s][i];
 	}
 	return held - mapeWalletTotal(1 + k);
 }
