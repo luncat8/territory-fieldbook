@@ -2,10 +2,12 @@
 // edit for: mapeMoney fields, price-slot constants, player-trade ledger crossing and residual reads
 
 const MAPE_PAY = { BUY: 0, WAGE: 1 };
-const MAPE_PRICE_SLOTS = 6;
-// CO2 is never bought, so its slot carries the price of labour (per worker-second).
+const MAPE_PRICE_SLOTS = 7;
+// CO2 is never bought, so its slot carries the price of labour (per worker-second);
+// slot 6 carries the timber a gold mine pays the sawmill that felled it.
 const MAPE_PRICE_LABOUR = 5;
-const MAPE_PRICE_BASE = [1.0, 1.0, 1.2, 0.5, 1.0, 0.05];
+const MAPE_PRICE_WOOD = 6;
+const MAPE_PRICE_BASE = [1.0, 1.0, 1.2, 0.5, 1.0, 0.05, 1.0];
 const MAPE_PRICE_MIN = 0.2;
 const MAPE_PRICE_MAX = 4;
 const MAPE_VIEW_MONEY_MAX = 4000;
@@ -82,7 +84,8 @@ function mapeMoneyPriceSlot(item) {
 	if (item === MAPE_VIEW_ITEM.PRICE_COAL) return MAPE_RES.COAL;
 	if (item === MAPE_VIEW_ITEM.PRICE_GOODS) return MAPE_RES.GOODS;
 	if (item === MAPE_VIEW_ITEM.PRICE_FOOD) return MAPE_RES.FOOD;
-	return item === MAPE_VIEW_ITEM.WAGE ? MAPE_PRICE_LABOUR : -1;
+	if (item === MAPE_VIEW_ITEM.WAGE) return MAPE_PRICE_LABOUR;
+	return -1;
 }
 
 function mapeMoneyPriceRatio(r, i) {
@@ -130,6 +133,6 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		mapeMoney, mapeMoneyEarn, mapeMoneyPlayer, mapeMoneyResidual, mapeMoneyTotal, mapeMoneyTransit,
 		mapeMoneyUnitScale, mapeMoneyPriceRef, mapeMoneyPriceRatio, mapeMoneyBuy, mapeMoneyHire, MAPE_PAY,
-		mapeMoneyPriceSlot, MAPE_PRICE_BASE, MAPE_PRICE_LABOUR, MAPE_PRICE_MIN, MAPE_PRICE_MAX
+		mapeMoneyPriceSlot, MAPE_PRICE_BASE, MAPE_PRICE_LABOUR, MAPE_PRICE_WOOD, MAPE_PRICE_MIN, MAPE_PRICE_MAX
 	};
 }
