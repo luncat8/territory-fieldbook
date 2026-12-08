@@ -22,13 +22,20 @@ function mapeSalesReset() {
 	mapeSales.transportNotes.fill(0);
 }
 
-// Parity with the three-stream substrate: diffusion items bill coal at towns and factories and
-// goods at towns, so only those purchases carry a price; iron, logs and food admit on room alone.
+// Parity with the substrate bills: coal is bought by towns and factories, goods by towns, and
+// logs by a gold mine as its timber input — the one purchased wood stream (B2 G2).
 function mapeSalesBid(r, i) {
 	const a = mapeGold.actors[i];
 	if (r === MAPE_RES.COAL && (a === 3 || a === 2)) return mapeGold.priceCoal[i];
 	if (r === MAPE_RES.GOODS && a === 3) return mapeGold.priceGoods[i];
+	if (r === MAPE_RES.LOGS && a === 1) return mapeGoldWoodAsk(i);
 	return 0;
+}
+
+// Which bill a purchase opens: a mine buying logs owes its owner a timber payment, not coal.
+function mapeSalesStream(r, buyer) {
+	if (r === MAPE_RES.LOGS && mapeGold.actors[buyer] === 1) return GOLD_PAY_WOOD;
+	return r === MAPE_RES.COAL ? GOLD_PAY_COAL : GOLD_PAY_GOODS;
 }
 
 // Towns spend municipal gold, then resident and municipal notes (the bill-settlement order);
@@ -90,15 +97,17 @@ function mapeSalesNoteTotal() {
 }
 
 // Buyer pays amount × bid from cash on hand; the haul share goes to the transport account first,
-// the rest to the producer's owner, or to the town nearest an ownerless origin. Returns what was paid.
+// the rest to the producer's owner, or to the town nearest an ownerless origin. Timber is the one
+// purchase whose payee is chosen at the buyer's cell: the sawmill nearest the shaft.
 function mapeSalesSettle(buyer, r, amount, haulCost, payee, origin) {
+	if (r === MAPE_RES.LOGS && mapeGold.actors[buyer] === 1) payee = mapeGoldWoodPayee(buyer);
 	const want = amount * mapeSalesBid(r, buyer);
 	if (want <= 0) return 0;
 	const paid = mapeSalesDebit(buyer, want);
 	// What cash on hand does not cover becomes the bill the diffusion path writes on use, paid
 	// later from the buyer's purse through the ordinary bill streams.
 	if (want > paid) {
-		mapeGold.owed[r === MAPE_RES.COAL ? GOLD_PAY_COAL : GOLD_PAY_GOODS][buyer] += want - paid;
+		mapeGold.owed[mapeSalesStream(r, buyer)][buyer] += want - paid;
 		mapeSales.billed += want - paid;
 	}
 	if (paid <= 0) return 0;
@@ -122,7 +131,12 @@ function mapeSalesSettle(buyer, r, amount, haulCost, payee, origin) {
 	return paid;
 }
 
-// Haulers live in towns (lab T0): the account drips back to resident wallets by population.
+// Timber admitted by a mine becomes the paid log backlog the shaft gates on. Admission already paid
+// the sawmill through the ordinary sale split, so this books the input only; nothing is billed twice.
+function mapeSalesReceiveWood(buyer, amount) {
+	if (amount > 0) mapeGold.woodPaid[buyer] += amount;
+}
+
 function mapeSalesDrip(dt) {
 	const frac = 1 - Math.exp(-dt / SALES_DRIP_SEC);
 	let pop = 0;
@@ -168,6 +182,6 @@ function mapeSalesLedgerLine() {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		mapeSales, mapeSalesPrepare, mapeSalesReset, mapeSalesBid,
-		mapeSalesSettle, mapeSalesDrip, mapeSalesHeld, mapeSalesHeldNotes, mapeSalesLedgerLine, SALES_DRIP_SEC
+		mapeSalesSettle, mapeSalesDrip, mapeSalesHeld, mapeSalesHeldNotes, mapeSalesLedgerLine, mapeSalesStream, mapeSalesReceiveWood, SALES_DRIP_SEC
 	};
 }
