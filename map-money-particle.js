@@ -92,15 +92,13 @@ function mapeKernelPrepare() {
 	mapeKernel.townNotes = [new Float64Array(n), new Float64Array(n)];
 	mapeKernel.workerNotes = [new Float64Array(n), new Float64Array(n)];
 	mapeKernel.custodyNotes = new Float64Array(KERNEL_ISSUERS);
-	mapeKernel.noteCoin = [
-		[new Float64Array(n), new Float64Array(n), new Float64Array(n)],
-		[new Float64Array(n), new Float64Array(n), new Float64Array(n)]
-	];
-	mapeKernel.noteTransit = new Float64Array(KERNEL_ISSUERS * 3);
-	mapeKernel.kScratch = [
-		[makeGoldScratch(1 << 1), makeGoldScratch(1 << 2), makeGoldScratch(1 << 3)],
-		[makeGoldScratch(1 << 1), makeGoldScratch(1 << 2), makeGoldScratch(1 << 3)]
-	];
+	mapeKernel.noteCoin = [];
+	mapeKernel.kScratch = [];
+	for (let k = 0; k < KERNEL_ISSUERS; k++) {
+		mapeKernel.noteCoin.push([new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)]);
+		mapeKernel.kScratch.push([makeGoldScratch(1 << 1), makeGoldScratch(1 << 2), makeGoldScratch(1 << 3), makeGoldScratch(1 << 2)]);
+	}
+	mapeKernel.noteTransit = new Float64Array(KERNEL_ISSUERS * GOLD_STREAMS);
 	mapeKernel.facTarget = new Float64Array(MAPE_FACTORY_CAP);
 	mapeKernel.mineTarget = new Float64Array(MAPE_MINE_CAP);
 	mapeKernel.factoryOwner = new Int16Array(MAPE_FACTORY_CAP).fill(-1);
@@ -127,7 +125,7 @@ function mapeKernelReset() {
 		mapeKernel.ownerNotes[k].fill(0);
 		mapeKernel.townNotes[k].fill(0);
 		mapeKernel.workerNotes[k].fill(0);
-		for (let s = 0; s < 3; s++) {
+		for (let s = 0; s < GOLD_STREAMS; s++) {
 			mapeKernel.noteCoin[k][s].fill(0);
 			clearGoldScratch(mapeKernel.kScratch[k][s]);
 		}
@@ -318,9 +316,11 @@ function mapeKernelCaptureRevenue() {
 		const i = list[idx], a = actors[i];
 		if (a !== 1 && a !== 2) continue;
 		const recv = a === 2 ? GOLD_PAY_GOODS : GOLD_PAY_COAL;
-		const incoming = mapeGold.coin[recv][i];
+		// A mine also earns timber coin; both channels are the same owner receipt.
+		const incoming = mapeGold.coin[recv][i] + (a === 1 ? mapeGold.coin[GOLD_PAY_WOOD][i] : 0);
 		if (incoming <= 0) continue;
 		mapeGold.coin[recv][i] = 0;
+		if (a === 1) mapeGold.coin[GOLD_PAY_WOOD][i] = 0;
 		const o = mapeKernelSiteOwner(i, a);
 		if (o > 0) {
 			mapeKernel.ownerCash[o] += incoming;
@@ -375,7 +375,10 @@ function mapeKernelSweepSites() {
 			mapeGold.purse[i] = 0;
 		}
 		const crew = bootZero ? Math.max(3, mapeWorkPresent(i)) : mapeWorkPresent(i);
-		const rate = crew * mapeGold.priceLabor[i];
+		// The mine's budget carries wages and the timber it burns: a shaft that cannot fund logs
+		// stops bidding for them instead of mining on free wood.
+		const timber = mape.mineRes[m] === MAPE_MINE_GOLD ? MAPE_GOLD_WOOD_RATE * tune.gold * mapeGold.priceWood[i] : 0;
+		const rate = crew * mapeGold.priceLabor[i] + timber;
 		costRate[o] += rate;
 		mapeKernel.mineTarget[m] = rate * KERNEL_BUDGET_SEC;
 		ownerSites[o]++;
@@ -426,7 +429,7 @@ function mapeKernelPayHoard(o, dt) {
 		for (let m = 0; m < mape.mineCount; m++) {
 			if (mapeMineActive(m) && mapeKernel.mineOwner[m] === o) mapeKernel.noteCoin[k][GOLD_PAY_WAGE][minePurseOf(m)] += each;
 		}
-		mapeKernel.noteTransit[k * 3 + GOLD_PAY_WAGE] += pay;
+		mapeKernel.noteTransit[k * GOLD_STREAMS + GOLD_PAY_WAGE] += pay;
 		mapeKernel.noteWages += pay;
 	}
 }
@@ -510,9 +513,9 @@ function mapeKernelWriteInterface() {
 	if (!hasNotes) return;
 	const land = mapeGold.landCells, landCount = mapeGold.landCount;
 	for (let k = 0; k < slots; k++) {
-		const c0 = mapeKernel.noteCoin[k][0], c1 = mapeKernel.noteCoin[k][1], c2 = mapeKernel.noteCoin[k][2];
+		const c0 = mapeKernel.noteCoin[k][0], c1 = mapeKernel.noteCoin[k][1], c2 = mapeKernel.noteCoin[k][2], c3 = mapeKernel.noteCoin[k][GOLD_PAY_WOOD];
 		for (let idx = 0; idx < landCount; idx++) {
-			const i = land[idx], t = c0[i] + c1[i] + c2[i];
+			const i = land[idx], t = c0[i] + c1[i] + c2[i] + c3[i];
 			if (t > 0) mapeMoney.view[i] += t;
 		}
 	}
@@ -530,8 +533,8 @@ function mapeParticleStep(dt) {
 	mapeKernelAllocate(dt);
 	mapeGoldSettle(dt);
 	if (fullSweep) {
-		for (let s = 0; s < 3; s++) {
-			if (mapeGold.askMax[s] > 0) mapeGoldTransport(mapeGold.scratch[s], mapeGold.coin[s], mapeGold.ask[s], 2);
+		for (let s = 0; s < GOLD_STREAMS; s++) {
+			if (mapeGold.askMax[s] > 0) mapeGoldTransport(mapeGold.scratch[s] || (mapeGold.scratch[s] = makeGoldScratch(1 << (s + 1))), mapeGold.coin[s], mapeGold.ask[s], 2);
 		}
 	}
 	if (mapeKernel.creditOn || mapeKernelActiveNotes() > mapeKernelEps()) {
@@ -586,6 +589,7 @@ function mapeKernelLedger() {
 	for (let i = 0; i < world.n; i++) resident += mapeGold.workerPurse[i];
 	let carriedNotes = 0;
 	for (let k = 0; k < slots; k++) carriedNotes += mapeWalletTotal(1 + k);
+	lines.push(`timber bought ${mapeGold.woodBilled.toFixed(2)}`);
 	lines.push(mapeSalesLedgerLine(), `wallets resident ${resident.toFixed(2)} carried ${mapeWalletTotal(0).toFixed(2)} notes ${carriedNotes.toFixed(2)} · paid ${mapeWallet.paid.toFixed(2)} banked ${mapeWallet.banked.toFixed(2)} remitted ${mapeWallet.remitted.toFixed(2)}`);
 	return lines.join('\n');
 }
