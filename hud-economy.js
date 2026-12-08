@@ -293,7 +293,8 @@ function hudMoneyReadout(idx) {
 	if (mapeIsSettlement(idx)) text += ' · purse ' + Math.round(100 * mapeMoneyBuy(idx)) + '%';
 	if (mape.jobNeed[idx] > 0) text += ' · hire ×' + mapeMoneyHire(idx).toFixed(2);
 	return text + '\nPrice coal ' + price[MAPE_RES.COAL * n + idx].toFixed(2) + ' · goods ' + price[MAPE_RES.GOODS * n + idx].toFixed(2) +
-		' · food ' + price[MAPE_RES.FOOD * n + idx].toFixed(2) + ' · wage ' + price[MAPE_PRICE_LABOUR * n + idx].toFixed(3);
+		' · logs ' + price[MAPE_PRICE_WOOD * n + idx].toFixed(2) + ' · food ' + price[MAPE_RES.FOOD * n + idx].toFixed(2) +
+		' · wage ' + price[MAPE_PRICE_LABOUR * n + idx].toFixed(3);
 }
 
 function hudSiteMoneyText(idx) {
@@ -362,6 +363,7 @@ function hudMineSiteText(m) {
 	text += hudSiteMoneyText(idx);
 	if (isGold) {
 		text += '\nRate ' + (active ? (mapeMineRate(m) * staff).toFixed(2) : '0.00') + ' g/s · wood −' + (active ? (MAPE_GOLD_WOOD_RATE * tune.gold * staff).toFixed(3) : '0.000') + '/s · deposit left ' + sites.stock[site].toFixed(1) + ' g';
+		text += '\nTimber ' + (mapeGoldWoodStock(idx)).toFixed(2) + ' logs bought · bill ' + mapeGold.owed[GOLD_PAY_WOOD][idx].toFixed(3) + ' at ' + mapeGold.priceWood[idx].toFixed(2) + '/log';
 		return text;
 	}
 	text += '\nRate ' + (active ? (mapeMineRate(m) * staff).toFixed(2) : '0.00') + '/s · deposit left ' + sites.stock[site].toFixed(1);
