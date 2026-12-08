@@ -4,7 +4,6 @@
 
 const RAMP_STOCK = [[0, '#141a20'], [0.14, '#1d2a30'], [0.3, '#25434a'], [0.5, '#2f6a6a'], [0.72, '#5c9c88'], [1, '#c8f0d0']];
 const RAMP_PRICE = [[0, '#151220'], [0.16, '#241c38'], [0.34, '#3a2a58'], [0.56, '#5e3f86'], [0.78, '#9268bd'], [1, '#e2c8ff']];
-const RAMP_GAP = 0.0002;   // the floor/ceiling guard: an all-zero plane must not divide by zero
 const FLOW_GAIN = 14;      // arrow length per cell/s of net flux
 const FLOW_MIN = 0.004;    // below this a cell draws no arrow, so an idle map stays clean
 
@@ -37,51 +36,64 @@ class FieldCanvas {
 		this.ctx = canvas.getContext('2d', { alpha: false });
 		this.lut = ramp;
 		this.label = label;
-		this.plane = 'amount';
-		this.scale = 1;
+		this.layer = label;
+		this.min = 0;
+		this.max = 0;
+		this.scale = 0;
+		this.gridW = 0;
+		this.gridH = 0;
 		this.showFlow = true;   // set by the app; the canvas must not read app state itself
 		this.raster = document.createElement('canvas');
-		this.raster.width = grid.w;
-		this.raster.height = grid.h;
 		this.rasterCtx = this.raster.getContext('2d');
-		this.image = this.rasterCtx.createImageData(grid.w, grid.h);
-		this.pixels = new Uint32Array(this.image.data.buffer);
+		this.image = null;
+		this.pixels = null;
 		this.overlay = document.createElement('canvas');
 		this.overlayCtx = this.overlay.getContext('2d');
 	}
 
 	fit() {
 		const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-		if (this.w === w && this.h === h && this.overlay.width === w) return;
-		this.w = w;
-		this.h = h;
-		this.canvas.width = w;
-		this.canvas.height = h;
-		this.overlay.width = w;
-		this.overlay.height = h;
-		this.cellW = w / grid.w;
-		this.cellH = h / grid.h;
+		const sizeChanged = this.w !== w || this.h !== h || this.overlay.width !== w;
+		const gridChanged = this.gridW !== grid.w || this.gridH !== grid.h;
+		if (sizeChanged) {
+			this.w = w;
+			this.h = h;
+			this.canvas.width = w;
+			this.canvas.height = h;
+			this.overlay.width = w;
+			this.overlay.height = h;
+		}
+		if (gridChanged) {
+			this.gridW = grid.w;
+			this.gridH = grid.h;
+			this.raster.width = grid.w;
+			this.raster.height = grid.h;
+			this.image = this.rasterCtx.createImageData(grid.w, grid.h);
+			this.pixels = new Uint32Array(this.image.data.buffer);
+		}
+		if (gridChanged || sizeChanged) {
+			this.cellW = w / grid.w;
+			this.cellH = h / grid.h;
+		}
 	}
 
-	// One paint per layer per frame: the raster is a 32x32 ImageData scaled up, so the whole map is
-	// one putImageData and one drawImage, with markers and parcels on top.
-	paint(item, secondary) {
+	paint(item) {
 		this.fit();
-		// Parcels carry stock between cells, so the amount plane is empty by design and the amount
-		// pane would read as a dead map. Paint the loads instead: one unit of stock at the load's
-		// cell, so the same colour ramp means the same thing on every placement.
-		const source = this.plane === 'amount' ? amountPlane(item) : this.plane === 'price' ? pricePlane(item) : null;
-		const plane = source || amountPlane(item);
-		if (this.plane === 'amount' && itemLayout.id === PLACE_PARCELS) this.paintParcelStock(plane, item);
-		let peak = 0;
-		for (let i = 0; i < grid.n; i++) if (plane[i] > peak) peak = plane[i];
-		this.scale = peak > RAMP_GAP ? peak : 1;
-		this.peak = peak;
+		const plane = this.planeFor(item);
+		let min = Infinity, max = -Infinity;
+		for (let i = 0; i < grid.n; i++) {
+			const value = plane[i];
+			if (value < min) min = value;
+			if (value > max) max = value;
+		}
+		this.min = Number.isFinite(min) ? min : 0;
+		this.max = Number.isFinite(max) ? max : 0;
+		this.scale = this.max - this.min;
 		const px = this.pixels;
 		const lut = this.lut;
 		for (let i = 0; i < grid.n; i++) {
-			const t = Math.min(1, Math.max(0, plane[i] / this.scale));
-			px[i] = lut[(t * 1080) | 0];
+			const t = this.scale > 0 ? (plane[i] - this.min) / this.scale : (this.max > 0 ? 1 : 0);
+			px[i] = lut[(Math.min(1, Math.max(0, t)) * 1080) | 0];
 		}
 		this.rasterCtx.putImageData(this.image, 0, 0);
 		const ctx = this.ctx;
@@ -91,7 +103,15 @@ class FieldCanvas {
 		this.drawFlow(ctx, item);
 		this.drawParcels(ctx);
 		this.drawFacilities(ctx);
-		return peak;
+		return this.max;
+	}
+
+	planeFor(item) {
+		if (this.layer === 'amount') {
+			if (itemLayout.id === PLACE_PARCELS) return this.parcelStock(item);
+			return amountPlane(item);
+		}
+		return itemLayout.id === PLACE_UNIFIED ? placementPotential(item) : pricePlane(item);
 	}
 
 	drawGrid(ctx) {
@@ -114,11 +134,12 @@ class FieldCanvas {
 	drawFlow(ctx, item) {
 		if (!this.showFlow) return;
 		const qx = fields.qx, qy = fields.qy;
+		const flowOffset = item * fields.size;
 		ctx.strokeStyle = 'rgba(150, 235, 220, 0.5)';
 		ctx.lineWidth = 1.5;
 		ctx.beginPath();
 		for (let i = 0; i < grid.n; i++) {
-			const vx = qx[i], vy = qy[i];
+			const vx = qx[flowOffset + i], vy = qy[flowOffset + i];
 			if (Math.abs(vx) + Math.abs(vy) < FLOW_MIN) continue;
 			const x = (i % grid.w + 0.5) * this.cellW;
 			const y = (Math.floor(i / grid.w) + 0.5) * this.cellH;
@@ -129,15 +150,16 @@ class FieldCanvas {
 		ctx.stroke();
 	}
 
-	// Fold the in-flight pool into a scratch plane so peak, ramp and colour all come from one path.
-	paintParcelStock(plane, item) {
-		const scratch = this.scratch || (this.scratch = new Float64Array(grid.n));
+	// Parcel stock is a display-only projection; never copy it into the simulation's empty map plane.
+	parcelStock(item) {
+		if (!this.scratch || this.scratch.length !== grid.n) this.scratch = new Float64Array(grid.n);
+		const scratch = this.scratch;
 		scratch.fill(0);
 		for (let p = 0; p < parcel.count; p++) {
 			if (parcel.item[p] !== item) continue;
 			scratch[gridCell(Math.floor(parcel.x[p]), Math.floor(parcel.y[p]))] += parcel.amount[p];
 		}
-		plane.set(scratch);
+		return scratch;
 	}
 
 	drawParcels(ctx) {

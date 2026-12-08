@@ -46,3 +46,11 @@
 - next step suggestion: give the lab one non-flat terrain pack (forest band across the pair) to
   measure reach per solver, then port the two-selector table shape into
   `plan-transfer-engines.md` §E.7 so the game's matrix gate reports the same columns.
+
+## 2026-12-08 — visual ranges and per-item fields
+- changed: `render.js`, `app.js` (fix) — price canvas now samples price, both ramps auto-normalize min–max, and captions report both endpoints.
+- changed: `fields.js`, `render.js` (fix) — flow vectors are stored/rendered per item; parcel stock is a display projection, not a write to model state.
+- changed: `placements.js` (fix) — unified display cache resizes with map mode; `ui.test.js` adds range, item, parcel and strip checks; `README.md` corrects the 12-cell fixture distance.
+- validation: L0 `node --check` on touched JavaScript; L1 `node --test prototype/transport-select/*.test.js`, 43/43 passed, including all 20 solver/placement conservation gates; after readout cadence adjustment, UI suite rerun 10/10.
+- decision: price fields retain each solver's own numeric meaning; visual auto-range maps observed minimum to the ramp floor and maximum to its ceiling, without changing simulation values.
+- next step suggestion: try the maps in the browser with each solver and placement, especially unified-price projection and the 3 × 32 strip mode.

@@ -74,7 +74,9 @@ function placementPotential(item) {
 const unifiedCache = { planes: null };
 
 function unifiedScratch(item) {
-	if (!unifiedCache.planes) unifiedCache.planes = new Float64Array(grid.n * ITEM_COUNT);
+	if (!unifiedCache.planes || unifiedCache.planes.length !== grid.n * ITEM_COUNT) {
+		unifiedCache.planes = new Float64Array(grid.n * ITEM_COUNT);
+	}
 	return unifiedCache.planes.subarray(item * grid.n, (item + 1) * grid.n);
 }
 

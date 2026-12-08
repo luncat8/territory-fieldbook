@@ -93,7 +93,14 @@ function appBindInput() {
 	$('solver').addEventListener('change', appNewRun);
 	$('placement').addEventListener('change', appNewRun);
 	$('speed').addEventListener('change', () => { app.speed = Number($('speed').value); });
-	$('item').addEventListener('change', () => { app.item = Number($('item').value); appTitle(); appPaint(); appReadout(); });
+	$('item').addEventListener('change', () => {
+		app.item = Number($('item').value);
+		appTitle();
+		app.hover = -1;
+		appUnhover();
+		appPaint();
+		appReadout();
+	});
 	$('show-flow').addEventListener('change', () => {
 		app.showFlow = $('show-flow').checked;
 		app.amountPlot.showFlow = app.showFlow;
@@ -134,6 +141,8 @@ function appNewRun() {
 	runReset(want.solverId, want.placeId, want.mode);
 	app.stage = 'live';
 	app.acc = 0;
+	app.hover = -1;
+	appUnhover();
 	$('solver-note').textContent = SOLVER_NOTE[priceEngine.id] || '';
 	$('placement-note').textContent = PLACE_NOTE[itemLayout.id] || '';
 	$('grid-size').textContent = `${grid.w} × ${grid.h} · ${grid.mode === 'strip' ? '3×32 strip' : '32×32 map'} · torus`;
@@ -173,11 +182,17 @@ function appFrame(now) {
 		app.acc = 0;
 	}
 	appPaint();
-	if (now - app.lastReadout > APP_READOUT * 1000) {
+	if (app.running && now - app.lastReadout > APP_READOUT * 1000) {
 		app.lastReadout = now;
 		appReadout();
 	}
 	requestAnimationFrame(appFrame);
+}
+
+function appScaleNumber(value) {
+	if (value === 0) return '0';
+	if (Math.abs(value) < 0.001 || Math.abs(value) >= 1000) return value.toExponential(2);
+	return Number(value.toPrecision(3)).toString();
 }
 
 // Canvas text is not redrawn when paused: a paused frame repaints the raster (cheap) and the
@@ -185,15 +200,15 @@ function appFrame(now) {
 function appPaint() {
 	if (!app.amountPlot) return;
 	app.amountPlot.paint(app.item);
-	const peak = app.pricePlot.paint(app.item);
-	$('amount-scale').textContent = `max ${app.amountPlot.peak.toFixed(2)} / cell`;
-	$('price-scale').textContent = `max ${peak.toFixed(3)}`;
+	app.pricePlot.paint(app.item);
 }
 
 function appReadout() {
 	const sim = simRun.sim;
 	if (!sim) return;
 	const summary = scenarioSummary(sim);
+	$('amount-scale').textContent = `min ${appScaleNumber(app.amountPlot.min)} · max ${appScaleNumber(app.amountPlot.max)} / cell`;
+	$('price-scale').textContent = `min ${appScaleNumber(app.pricePlot.min)} · max ${appScaleNumber(app.pricePlot.max)}`;
 	$('sim-time').textContent = `t ${summary.seconds.toFixed(1)} s`;
 	$('rate-coal').textContent = (summary.coal / Math.max(summary.seconds, 1)).toFixed(3);
 	$('rate-gold').textContent = (summary.gold / Math.max(summary.seconds, 1)).toFixed(3);
@@ -321,9 +336,9 @@ function appHover(event) {
 	const cell = y * grid.w + x;
 	if (cell === app.hover) return;
 	app.hover = cell;
-	const amount = amountPlane(app.item), price = pricePlane(app.item);
+	const amount = app.amountPlot.planeFor(app.item), price = app.pricePlot.planeFor(app.item);
 	const owner = simRun.sim.cells.indexOf(cell);
-	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${amount[cell].toFixed(2)} on map · price ${price[cell].toFixed(3)}`
+	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])}`
 		+ (owner >= 0 ? ` · ${FACILITY_NAME[owner]} (out ${FACILITY_TAG[owner]})` : '');
 }
 

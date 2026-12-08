@@ -28,8 +28,8 @@ function fieldReset(n = grid.n) {
 	fields.amount = new Float64Array(len);
 	fields.price = new Float64Array(len);
 	fields.next = new Float64Array(n);
-	fields.qx = new Float64Array(n);
-	fields.qy = new Float64Array(n);
+	fields.qx = new Float64Array(len);
+	fields.qy = new Float64Array(len);
 	fields.moved = 0;
 	fields.effort = 0;
 	fields.lost = 0;
@@ -66,6 +66,7 @@ function pushAmount(item, potential, rate, dt, loss, downhill) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
+	const flowOffset = item * fields.size;
 	next.set(plane);
 	let moved = 0, effort = 0, lost = 0;
 	for (let i = 0; i < grid.n; i++) {
@@ -98,8 +99,8 @@ function pushAmount(item, potential, rate, dt, loss, downhill) {
 			send -= want;
 			moved += want;
 			lost += want - arrives;
-			fields.qx[i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
-			fields.qy[i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
+			fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
+			fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
 			if (dirSpeed[k] > 0) effort += want / dirSpeed[k];
 		}
 	}
@@ -134,6 +135,7 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
+	const flowOffset = item * fields.size;
 	next.set(plane);
 	let moved = 0, effort = 0, lost = 0;
 	for (let i = 0; i < grid.n; i++) {
@@ -153,8 +155,8 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 		next[neighbor[i * 4 + k]] += arrives;
 		moved += want;
 		lost += want - arrives;
-		fields.qx[i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
-		fields.qy[i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
+		fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
+		fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
 		effort += want / c;
 	}
 	plane.set(next);

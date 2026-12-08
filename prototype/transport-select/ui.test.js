@@ -138,6 +138,51 @@ test('the view switch hides one pane and the tabs follow it', () => {
 	}
 });
 
+test('each map renders its own item plane with an automatic min-to-max range', () => {
+	const { simRun, elements } = boot();
+	for (let n = 0; n < 900; n++) simRun('runStep()');
+	simRun('appPaint()');
+	simRun('appReadout()');
+	assert.equal(simRun("app.amountPlot.layer"), 'amount');
+	assert.equal(simRun("app.pricePlot.layer"), 'price');
+	assert.equal(simRun('app.amountPlot.planeFor(ITEM_COAL).buffer === fields.amount.buffer'), true);
+	assert.equal(simRun('app.pricePlot.planeFor(ITEM_COAL).buffer === fields.price.buffer'), true);
+	assert.ok(simRun('app.pricePlot.max > app.pricePlot.min'), 'price propagation must form a visible range');
+	assert.match(elements.get('amount-scale').textContent, /^min .* · max .* \/ cell$/);
+	assert.match(elements.get('price-scale').textContent, /^min .* · max /);
+	const coalAtMine = simRun('pricePlane(ITEM_COAL)[simRun.sim.cells[0]]');
+	const goldAtMine = simRun('pricePlane(ITEM_GOLD)[simRun.sim.cells[0]]');
+	assert.notEqual(coalAtMine, goldAtMine, 'the selected item must use its own buyer price field');
+	assert.equal(simRun('fields.qx.length'), simRun('grid.n * ITEM_COUNT'));
+	assert.equal(simRun('fields.qx.subarray(0, grid.n).some((v, i) => v !== fields.qx[grid.n + i])'), true,
+		'flow overlays must be item-specific rather than combining both directions');
+	elements.get('item').value = '1';
+	elements.get('item').listeners.change[0]();
+	simRun("appHover({ currentTarget: document.getElementById('price-map'), clientX: 100, clientY: 100 })");
+	assert.match(elements.get('inspect').textContent, /Gold .* price /);
+});
+
+test('parcel stock is projected for display without writing into the simulation amount plane', () => {
+	const { simRun, elements } = boot();
+	elements.get('placement').value = 'parcels';
+	simRun('appNewRun()');
+	for (let n = 0; n < 1200; n++) simRun('runStep()');
+	simRun('appPaint()');
+	assert.equal(simRun('planeSum(amountPlane(ITEM_COAL))'), 0);
+	assert.ok(simRun('planeSum(app.amountPlot.scratch)') > 0, 'the amount pane must show the in-flight item');
+});
+
+test('switching map size rebuilds raster and cell geometry', () => {
+	const { simRun, elements } = boot();
+	elements.get('grid-mode').value = 'strip';
+	simRun('appNewRun()');
+	simRun('appPaint()');
+	assert.equal(simRun('app.amountPlot.pixels.length'), 96);
+	assert.equal(simRun('app.pricePlot.pixels.length'), 96);
+	assert.equal(simRun('app.amountPlot.cellH'), 512 / 32);
+	assert.equal(simRun('app.amountPlot.cellW'), 512 / 3);
+});
+
 test('the race table renders one row per solver x placement pair', () => {
 	const { simRun, elements } = boot();
 	const rows = [];
