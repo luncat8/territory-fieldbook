@@ -24,8 +24,8 @@
 
 	<main class="frame">
 		<section class="intro">
-			<h1>Five price solvers, five item placements, one fixture</h1>
-			<p>A mine burns <b>gold</b> to make <b>coal</b>; a gold works burns <b>coal</b> to make <b>gold</b>. They sit 12 cells apart on a torus, and neither can run without the other. Every price solver × item placement pair runs this same fixture, so the table at the bottom compares engine behaviour, not busywork.</p>
+			<h1>Test the full item cycle: production → price → transport</h1>
+			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility and tune its work speed. This slice isolates items, prices and transport—no workers or money.</p>
 		</section>
 
 		<section class="metrics" aria-label="Live measurements">
@@ -61,7 +61,7 @@
 				<div class="map-foot">
 					<div class="view-tabs" id="view-tabs" role="group" aria-label="Map panes"></div>
 					<label class="flow-option"><input id="show-flow" type="checkbox" checked> Flow arrows</label>
-					<p id="inspect" class="inspect">Hover a cell to inspect its stock and price.</p>
+					<p id="inspect" class="inspect">Hover to inspect · drag M/G to move; dropping restarts the cycle.</p>
 				</div>
 			</section>
 
@@ -83,12 +83,20 @@
 				<section class="panel">
 					<div class="panel-head"><h2>Depots</h2><span>capacity 24</span></div>
 					<div class="facility">
-						<h3><i class="mark mine"></i>Mine <small>burns gold → coal</small></h3>
+						<h3><i class="mark mine"></i>Mine <small><span id="mine-position">06, 16</span> · gold → coal</small></h3>
+						<label class="work-control" for="mine-work">
+							<span>Work speed</span><output id="mine-work-value" for="mine-work">1.0 items/s</output>
+							<input id="mine-work" type="range" min="0" max="2" step="0.1" value="1" aria-label="Mine work speed">
+						</label>
 						<div class="bar"><span>coal out</span><i class="track"><b id="mine-bar-out"></b></i><strong id="mine-out">0.0</strong></div>
 						<div class="bar"><span>gold in</span><i class="track in"><b id="mine-bar-in"></b></i><strong id="mine-in">0.0</strong></div>
 					</div>
 					<div class="facility">
-						<h3><i class="mark works"></i>Gold works <small>burns coal → gold</small></h3>
+						<h3><i class="mark works"></i>Gold works <small><span id="works-position">18, 16</span> · coal → gold</small></h3>
+						<label class="work-control" for="works-work">
+							<span>Work speed</span><output id="works-work-value" for="works-work">1.0 items/s</output>
+							<input id="works-work" type="range" min="0" max="2" step="0.1" value="1" aria-label="Gold works work speed">
+						</label>
 						<div class="bar"><span>gold out</span><i class="track"><b id="works-bar-out"></b></i><strong id="works-out">0.0</strong></div>
 						<div class="bar"><span>coal in</span><i class="track in"><b id="works-bar-in"></b></i><strong id="works-in">0.0</strong></div>
 					</div>
@@ -113,7 +121,7 @@
 				<h2>Race — every solver × placement</h2>
 				<span id="race-state">not run</span>
 			</div>
-			<p class="note">Runs all 25 pairs on the same fixture, in this page, one after another. Throughput is items/s; flight is the mean time a load spends in transit; the last column is the conservation residual, which must stay near machine precision.</p>
+			<p class="note">Runs all 25 pairs with the current map, facility positions and work speeds, one after another. Throughput is items/s; flight is mean transit time; the last column is the conservation residual.</p>
 			<button id="race" type="button" class="accent">Run the race (25 pairs × 60 s)</button>
 			<div class="table-wrap">
 				<table class="race-table">

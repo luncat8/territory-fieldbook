@@ -156,14 +156,15 @@ Standalone transfer-engine comparison on a 32×32 torus with a coal ⇄ gold fac
 |---|---|---|
 | `grid.js` | `GRID_SIZES`, `grid`, `gridBuild`, `gridReset`, `gridCell`, `gridDistance`, `shortDx`, `shortDy` | Torus size modes (`map` 32×32, `strip` 3×32), wrapped neighbour table, edge conductance |
 | `heap.js` | `heap`, `heapReset`, `heapPush`, `heapPop` | One preallocated binary min-heap for the delivered-price solver |
-| `trade.js` | `FIXTURE`, `scenarioReset`, `scenarioProduce`, `scenarioOffer`, `scenarioRoom`, `scenarioAccept`, `ITEM_*`, `FACILITY_*` | The coal ⇄ gold fixture: depots, safety floor, gate rules, conversion |
+| `trade.js` | `FIXTURE`, `scenarioReset`, `scenarioProduce`, `scenarioOffer`, `scenarioRoom`, `scenarioAccept`, `ITEM_*`, `FACILITY_*` | Coal ⇄ gold cycle, facility positions and work speeds, depots and gate rules |
 | `fields.js` | `fields`, `fieldReset`, `amountPlane`, `pricePlane`, `pushAmount`, `pushAll`, `diffusePlane` | Amount/price planes, donor-bounded gradient push, flux read-out |
-| `placements.js` | `PLACE_*`, `placement`, `placementBid`, `placementGate`, `placementMove`, `placementContracts` | Four item placements: amount+price maps, depot contracts, unified plane, parcels |
-| `solvers.js` | `SOLVER_*`, `solver`, `solverState`, `solverStep` | Five price solvers: diffusion, gas pressure, telegraph wave, Dijkstra delivered, Bellman soft-min |
+| `placements.js` | `PLACE_*`, `itemLayout`, `placementBid`, `placementGate`, `placementMove`, `placementContracts`, `placementSyncCells` | Five item placements: cell, depot, unified, parcels and road |
+| `solvers.js` | `SOLVER_*`, `priceEngine`, `priceEngineState`, `solverStep`, `solverClear` | Five price solvers: diffusion, gas pressure, telegraph wave, Dijkstra delivered, Bellman soft-min |
 | `parcels.js` | `parcel`, `parcelReset`, `parcelLaunch`, `parcelStep`, `PARCEL_*` | SoA parcel pool: coalescing launch, gradient climb, doorstep admission |
-| `runner.js` | `RUN_DT`, `run`, `runReset`, `runStep`, `runResidual` | Run reset, tick order (gate → solve → transport → produce), conservation ledger |
-| `render.js` | `FieldCanvas`, `RAMP_STOCK`, `RAMP_PRICE`, `rampLut` | Two canvas maps, facility markers, parcel dots, flow arrows |
-| `app.js` | `app`, `appBoot`, `appRace`, `appRaceTable` | Boot, frame clock, engine pickers, readouts and the 20-pair race table |
+| `convoy.js` | `convoy`, `convoyReset`, `convoyPath`, `convoyStep`, `ROAD_*` | Scheduled road fleet, rebuilt from the selected facility positions |
+| `runner.js` | `RUN_DT`, `simRun`, `runReset`, `runStep`, `runResidual` | Run reset, tick order (gate → solve → transport → produce), conservation ledger |
+| `render.js` | `FieldCanvas`, `RAMP_STOCK`, `RAMP_PRICE`, `rampLut` | Two canvas maps, draggable facility markers, parcel/truck dots, flow arrows |
+| `app.js` | `app`, `appBoot`, `appDragStart`, `appSetWorkSpeed`, `appRace`, `appRaceTable` | Boot, frame clock, selectors, facility drag/work-speed controls, readouts, 25-pair race |
 
 ## 6. Node experiments & probes (`experiments/`, never loaded by pages)
 

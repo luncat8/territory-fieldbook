@@ -19,13 +19,21 @@ const app = {
 	showFlow: true,
 	stage: 'live',
 	view: 'auto',
+	positions: [FIXTURE.x, FIXTURE.y, FIXTURE.x + FIXTURE.longSide, FIXTURE.y],
+	workSpeed: [FIXTURE.rate, FIXTURE.rate],
 	amountPlot: null,
 	pricePlot: null,
 	rows: [],
 	hover: -1,
+	dragging: -1,
+	dragMoved: false,
+	resumeAfterDrag: false,
 	racing: false
 };
 
+const APP_WORK_INPUT = ['mine-work', 'works-work'];
+const APP_WORK_OUTPUT = ['mine-work-value', 'works-work-value'];
+const APP_FACILITY_POSITION = ['mine-position', 'works-position'];
 const APP_VIEWS = ['auto', 'amount', 'price'];
 const APP_VIEW_LABEL = { auto: 'Both', amount: 'Amount only', price: 'Price only' };
 
@@ -108,14 +116,95 @@ function appBindInput() {
 		appPaint();
 	});
 	$('grid-mode').addEventListener('change', appNewRun);
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const input = $(APP_WORK_INPUT[f]);
+		input.max = String(FIXTURE.maxRate);
+		input.value = String(app.workSpeed[f]);
+		input.addEventListener('input', () => appSetWorkSpeed(f, input.value));
+	}
 	document.addEventListener('keydown', appKey);
-	$('amount-map').addEventListener('mousemove', appHover);
-	$('price-map').addEventListener('mousemove', appHover);
-	$('amount-map').addEventListener('mouseleave', appUnhover);
-	$('price-map').addEventListener('mouseleave', appUnhover);
+	for (const canvas of [$('amount-map'), $('price-map')]) {
+		canvas.addEventListener('pointerdown', appDragStart);
+		canvas.addEventListener('pointermove', appPointerMove);
+		canvas.addEventListener('pointerup', appDragEnd);
+		canvas.addEventListener('pointercancel', appDragEnd);
+		canvas.addEventListener('mouseleave', appUnhover);
+	}
+}
+
+function appSetWorkSpeed(f, value) {
+	const rate = Math.max(0, Math.min(FIXTURE.maxRate, Number(value)));
+	app.workSpeed[f] = rate;
+	if (simRun.sim) simRun.sim.workSpeed[f] = rate;
+	$(APP_WORK_INPUT[f]).value = String(rate);
+	$(APP_WORK_OUTPUT[f]).textContent = `${rate.toFixed(1)} items/s`;
+	appReadout();
+}
+
+function appWorkSpeedControls() {
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const rate = app.workSpeed[f];
+		$(APP_WORK_INPUT[f]).value = String(rate);
+		$(APP_WORK_OUTPUT[f]).textContent = `${rate.toFixed(1)} items/s`;
+	}
+}
+
+function appDragStart(event) {
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	plot.fit();
+	const cell = appCellAt(event, plot, false);
+	if (cell < 0) return;
+	const facility = simRun.sim.cells.indexOf(cell);
+	if (facility < 0) return;
+	app.dragging = facility;
+	app.dragMoved = false;
+	app.resumeAfterDrag = app.running;
+	event.currentTarget.style.cursor = 'grabbing';
+	if (app.running) appToggleRun();
+	if (event.currentTarget.setPointerCapture) event.currentTarget.setPointerCapture(event.pointerId);
+	if (event.preventDefault) event.preventDefault();
+}
+
+function appPointerMove(event) {
+	if (app.dragging < 0) return appHover(event);
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	plot.fit();
+	const cell = appCellAt(event, plot, true);
+	const other = 1 - app.dragging;
+	if (cell === simRun.sim.cells[app.dragging] || cell === simRun.sim.cells[other]) return;
+	simRun.sim.cells[app.dragging] = cell;
+	app.positions[app.dragging * 2] = cell % grid.w;
+	app.positions[app.dragging * 2 + 1] = Math.floor(cell / grid.w);
+	app.dragMoved = true;
+	placementSyncCells(simRun.sim);
+	appPositionReadout();
+	appPaint();
+}
+
+function appDragEnd(event) {
+	if (event.currentTarget) event.currentTarget.style.cursor = 'crosshair';
+	if (app.dragging < 0) return;
+	const moved = app.dragMoved;
+	const resume = app.resumeAfterDrag;
+	app.dragging = -1;
+	app.dragMoved = false;
+	app.resumeAfterDrag = false;
+	if (moved) appNewRun();
+	if (resume && !app.running) appToggleRun();
+}
+
+function appCellAt(event, plot, clamp) {
+	const rect = event.currentTarget.getBoundingClientRect();
+	let x = Math.floor((event.clientX - rect.left) / plot.cellW);
+	let y = Math.floor((event.clientY - rect.top) / plot.cellH);
+	if (!clamp && (x < 0 || y < 0 || x >= grid.w || y >= grid.h)) return -1;
+	x = Math.max(0, Math.min(grid.w - 1, x));
+	y = Math.max(0, Math.min(grid.h - 1, y));
+	return y * grid.w + x;
 }
 
 function appKey(event) {
+	if (app.dragging >= 0) return;
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
 	if (event.code === 'Space') { event.preventDefault(); appToggleRun(); }
 	if (event.key === 's' || event.key === 'S') appStep();
@@ -136,9 +225,15 @@ function appTitle() {
 	$('map-title').textContent = `${ITEM_WORD[app.item]} · amount and price`;
 }
 
+function appPositionReadout() {
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		$(APP_FACILITY_POSITION[f]).textContent = gridName(simRun.sim.cells[f]);
+	}
+}
+
 function appNewRun() {
 	const want = appRequested();
-	runReset(want.solverId, want.placeId, want.mode);
+	runReset(want.solverId, want.placeId, want.mode, app.positions, app.workSpeed);
 	app.stage = 'live';
 	app.acc = 0;
 	app.hover = -1;
@@ -146,6 +241,8 @@ function appNewRun() {
 	$('solver-note').textContent = SOLVER_NOTE[priceEngine.id] || '';
 	$('placement-note').textContent = PLACE_NOTE[itemLayout.id] || '';
 	$('grid-size').textContent = `${grid.w} × ${grid.h} · ${grid.mode === 'strip' ? '3×32 strip' : '32×32 map'} · torus`;
+	appWorkSpeedControls();
+	appPositionReadout();
 	appTitle();
 	appPaint();
 	appReadout();
@@ -171,7 +268,7 @@ function appStep() {
 function appFrame(now) {
 	const dt = Math.min(APP_FRAME_MAX, (now - app.last) / 1000);
 	app.last = now;
-	if (app.running && app.stage === 'live') {
+	if (app.running && app.stage === 'live' && app.dragging < 0) {
 		app.acc += dt * app.speed;
 		let guard = 0;
 		while (app.acc >= RUN_DT && guard++ < 240) {
@@ -246,10 +343,9 @@ function appReadout() {
 	}
 }
 
-// The race: every solver x placement pair on the same fresh fixture, in one process. The table is
-// the lab's actual deliverable — throughput, work, cost and the ledger residual per pair. Pairs run
-// in chunks so the page paints between them; one pair per timeout would take a minute for a job the
-// whole batch does in a few seconds.
+// The race snapshots the current map, facility positions and work speeds so every solver x
+// placement pair sees the same fresh fixture. It reports throughput, work, cost and the ledger residual
+// per pair, in chunks so the page paints between them instead of waiting for the whole batch.
 const APP_RACE_CHUNK = 4;
 
 function appRace() {
@@ -260,11 +356,16 @@ function appRace() {
 	$('race-state').textContent = 'running…';
 	const rows = [];
 	const pairs = [];
+	const setup = {
+		mode: $('grid-mode').value || 'map',
+		positions: app.positions.slice(),
+		workSpeed: app.workSpeed.slice()
+	};
 	for (const solverId of SOLVER_IDS) for (const placeId of PLACE_IDS) pairs.push([solverId, placeId]);
 	let index = 0;
 	const next = () => {
 		const limit = Math.min(pairs.length, index + APP_RACE_CHUNK);
-		for (; index < limit; index++) rows.push(appRacePair(pairs[index][0], pairs[index][1]));
+		for (; index < limit; index++) rows.push(appRacePair(pairs[index][0], pairs[index][1], setup));
 		$('race-state').textContent = `running… ${index}/${pairs.length}`;
 		if (index < pairs.length) return setTimeout(next, 0);
 		app.rows = rows;
@@ -277,8 +378,9 @@ function appRace() {
 	setTimeout(next, 0);
 }
 
-function appRacePair(solverId, placeId) {
-	runReset(solverId, placeId);
+function appRacePair(solverId, placeId, setup = null) {
+	if (setup) runReset(solverId, placeId, setup.mode, setup.positions, setup.workSpeed);
+	else runReset(solverId, placeId);
 	const ticks = Math.round(APP_RACE_SECONDS / RUN_DT);
 	const start = performance.now();
 	for (let n = 0; n < ticks; n++) runStep();
@@ -335,17 +437,18 @@ function appHover(event) {
 	const y = Math.floor((event.clientY - rect.top) / plot.cellH);
 	if (x < 0 || y < 0 || x >= grid.w || y >= grid.h) return appUnhover();
 	const cell = y * grid.w + x;
+	const owner = simRun.sim.cells.indexOf(cell);
+	event.currentTarget.style.cursor = owner >= 0 ? 'grab' : 'crosshair';
 	if (cell === app.hover) return;
 	app.hover = cell;
 	const amount = app.amountPlot.planeFor(app.item), price = app.pricePlot.planeFor(app.item);
-	const owner = simRun.sim.cells.indexOf(cell);
 	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])}`
 		+ (owner >= 0 ? ` · ${FACILITY_NAME[owner]} (out ${FACILITY_TAG[owner]})` : '');
 }
 
 function appUnhover() {
 	app.hover = -1;
-	$('inspect').textContent = 'Hover a cell to inspect its stock and price.';
+	$('inspect').textContent = 'Hover to inspect · drag M/G to move; dropping restarts the cycle.';
 }
 
 if (typeof module !== 'undefined') {

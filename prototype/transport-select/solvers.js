@@ -44,7 +44,7 @@ const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, 
 // Per-run solver state, sized to the widest map mode and sliced per item so a switch never allocates.
 const priceEngineState = {
 	prev: null, wave: null, gas: null, gasNext: null, visit: null, keys: null, keyStamp: null,
-	stamp: 0, solvedAt: -1, solves: 0, heldFrames: 0, held: false, hasField: false
+	stamp: 0, solvedAt: -1, solves: 0, heldFrames: 0, held: null, hasField: null
 };
 
 function solverReset(n = grid.n * 4) {
@@ -59,8 +59,8 @@ function solverReset(n = grid.n * 4) {
 	priceEngineState.stamp = 0;
 	priceEngineState.solves = 0;
 	priceEngineState.heldFrames = 0;
-	priceEngineState.held = false;
-	priceEngineState.hasField = false;
+	priceEngineState.held = new Uint8Array(ITEM_COUNT);
+	priceEngineState.hasField = new Uint8Array(ITEM_COUNT);
 }
 
 function solverSet(id) {
@@ -161,8 +161,13 @@ function solverDijkstra(sim, item, dt, clock) {
 	const cond = grid.cond, neighbor = grid.neighbor;
 	const cell = sim.cells[inputSite(item)];
 	const bid = solverBid(sim, item);
-	if (bid <= 0) { clock.held = true; return; }
-	if (clock.held && clock.hasField) return;
+	if (bid <= 0) {
+		if (clock.hasField[item]) price.fill(0);
+		clock.held[item] = 1;
+		clock.hasField[item] = 0;
+		return;
+	}
+	if (clock.hasField[item] && !clock.held[item]) return;
 	const stamp = ++priceEngineState.stamp;
 	const keys = priceEngineState.keys, keyStamp = priceEngineState.keyStamp, visit = priceEngineState.visit;
 	heap.size = 0;
@@ -189,8 +194,8 @@ function solverDijkstra(sim, item, dt, clock) {
 			heapPush(-reach, j);
 		}
 	}
-	clock.held = false;
-	clock.hasField = true;
+	clock.held[item] = 0;
+	clock.hasField[item] = 1;
 	clock.solves++;
 }
 
@@ -235,10 +240,22 @@ function solverBellman(sim, item, dt) {
 	for (let i = 0; i < size; i++) price[i] = keep / (1 + cost[i]);
 }
 
+function solverClear(item) {
+	const start = item * grid.n, end = start + grid.n;
+	fields.price.fill(0, start, end);
+	priceEngineState.prev.fill(0, start, end);
+	priceEngineState.wave.fill(0, start, end);
+	priceEngineState.gas.fill(0, start, end);
+	priceEngineState.gasNext.fill(0, start, end);
+	priceEngineState.held[item] = 1;
+	priceEngineState.hasField[item] = 0;
+}
+
 // The one dispatch every placement and the run loop call. Solvers only ever write price.
 function solverStep(sim, dt) {
 	if (!placementBids(simRun.sim)) return;
 	for (let item = 0; item < ITEM_COUNT; item++) {
+		if (solverBid(sim, item) <= 0) { solverClear(item); continue; }
 		if (priceEngine.id === SOLVER_DIFFUSE) solverDiffuse(sim, item, dt);
 		else if (priceEngine.id === SOLVER_GAS) solverGas(sim, item, dt);
 		else if (priceEngine.id === SOLVER_TELEGRAPH) solverTelegraph(sim, item, dt);
@@ -251,6 +268,6 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN,
 		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK,
-		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverStep
+		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverClear, solverStep
 	};
 }

@@ -51,7 +51,54 @@ test('the 3x32 strip mode wraps its short axis', () => {
 	assert.equal(grid.h, 32);
 	assert.equal(gridDistance(gridCell(1, 0), gridCell(1, 31)), 1, 'y wraps in strip mode');
 	assert.equal(gridDistance(gridCell(0, 16), gridCell(2, 16)), 1, 'x wraps in strip mode');
+	assert.notEqual(sim.cells[0], sim.cells[1], 'default facilities must remain draggable when x wraps to the same strip cell');
+	assert.equal(gridDistance(sim.cells[0], sim.cells[1]), FIXTURE.longSide);
 	scenarioReset('map');
+});
+
+test('facility work rates scale production and a stopped facility rejects new input', () => {
+	const sim = scenarioReset('map', [4, 7, 9, 10], [0.25, 2]);
+	sim.stock[itemIndex(inputItem(FACILITY_MINE), FACILITY_MINE)] = 10;
+	sim.stock[itemIndex(inputItem(FACILITY_WORKS), FACILITY_WORKS)] = 10;
+	scenarioProduce(sim, 1);
+	assert.equal(sim.cells[FACILITY_MINE], gridCell(4, 7));
+	assert.equal(sim.cells[FACILITY_WORKS], gridCell(9, 10));
+	assert.equal(sim.made[ITEM_COAL], 0.25);
+	assert.equal(sim.made[ITEM_GOLD], 2);
+	sim.workSpeed[FACILITY_MINE] = 0;
+	assert.equal(scenarioRoom(sim, FACILITY_MINE, ITEM_GOLD), 0);
+	assert.equal(scenarioAccept(sim, FACILITY_MINE, ITEM_GOLD, 1), 0);
+});
+
+test('price solvers clear and restore only the paused buyer field', () => {
+	for (const solverId of SOLVER_IDS) {
+		runReset(solverId, PLACE_DEPOT);
+		for (let n = 0; n < 3; n++) runStep();
+		assert.ok(planeSum(pricePlane(ITEM_GOLD)) > 0, `${solverId} gold field should be active`);
+		assert.ok(planeSum(pricePlane(ITEM_COAL)) > 0, `${solverId} coal field should be active`);
+		simRun.sim.workSpeed[FACILITY_MINE] = 0;
+		runStep();
+		assert.equal(planeSum(pricePlane(ITEM_GOLD)), 0, `${solverId} should clear the paused buyer field`);
+		assert.ok(planeSum(pricePlane(ITEM_COAL)) > 0, `${solverId} should keep the other facility active`);
+		simRun.sim.workSpeed[FACILITY_MINE] = FIXTURE.rate;
+		runStep();
+		assert.ok(planeSum(pricePlane(ITEM_GOLD)) > 0, `${solverId} should rebuild the resumed field`);
+	}
+});
+
+test('relocated facilities and independent work rates conserve across every transfer design', () => {
+	for (const placeId of PLACE_IDS) {
+		runReset(SOLVER_DIFFUSE, placeId, 'map', [3, 6, 25, 23], [0.7, 1.4]);
+		for (let n = 0; n < Math.round(RUN_SECONDS / RUN_DT); n++) runStep();
+		const residual = runResidual();
+		assert.ok(Math.abs(residual[ITEM_COAL]) < RESIDUAL_MAX, `${placeId} coal residual ${residual[ITEM_COAL]}`);
+		assert.ok(Math.abs(residual[ITEM_GOLD]) < RESIDUAL_MAX, `${placeId} gold residual ${residual[ITEM_GOLD]}`);
+		assert.ok(simRun.sim.made[ITEM_COAL] > 0 && simRun.sim.made[ITEM_GOLD] > 0, `${placeId} cycle stalled`);
+		assert.ok(simRun.ledger.moved > 0, `${placeId} did not transport stock`);
+		assert.equal(simRun.sim.cells[0], gridCell(3, 6));
+		assert.equal(simRun.sim.cells[1], gridCell(25, 23));
+		assert.deepEqual(Array.from(simRun.sim.workSpeed), [0.7, 1.4]);
+	}
 });
 
 test('the torus neighbour table is symmetric and complete', () => {

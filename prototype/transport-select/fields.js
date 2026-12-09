@@ -113,11 +113,15 @@ function pushAmount(item, potential, rate, dt, loss, downhill) {
 
 // One pass over every item. `potentialOf(item)` returns the plane an item climbs, so a solver
 // hands back its own field and the placement decides whether that field also holds stock.
-function pushAll(potentialOf, rate, dt, loss, waste, downhill) {
+function pushAll(potentialOf, rate, dt, loss, waste, downhill, active = null) {
 	fields.qx.fill(0);
 	fields.qy.fill(0);
 	let moved = 0, effort = 0;
 	for (let item = 0; item < ITEM_COUNT; item++) {
+		if (active && !active[item]) {
+			fields.moved = fields.effort = fields.lost = 0;
+			continue;
+		}
 		moved += pushAmount(item, potentialOf(item), rate, dt, loss, downhill);
 		effort += fields.effort;
 		if (waste) waste[item] += fields.lost;

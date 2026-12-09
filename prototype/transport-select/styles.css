@@ -63,7 +63,7 @@ body[data-view=amount] .maps, body[data-view=price] .maps { grid-template-column
 body[data-view=amount] .pane[data-pane=price], body[data-view=price] .pane[data-pane=amount] { display: none; }
 @media (max-width: 720px) { body[data-view=auto] .maps { grid-template-columns: 1fr; } }
 .pane { min-width: 0; }
-.pane canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: #0a1114; image-rendering: pixelated; cursor: crosshair; }
+.pane canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: #0a1114; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
 .pane figcaption { display: flex; align-items: center; gap: 8px; margin-top: 6px; font: 10px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); }
 .pane figcaption .ramp { flex: 1; height: 7px; border-radius: 4px; border: 1px solid var(--line); }
 .pane figcaption b { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
@@ -86,6 +86,9 @@ body[data-view=amount] .pane[data-pane=price], body[data-view=price] .pane[data-
 .facility:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
 .facility h3 { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; margin-bottom: 7px; }
 .facility h3 small { font-weight: 400; color: var(--dim); font: 10px var(--mono); margin-left: auto; }
+.work-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; margin: 7px 0 8px; font: 10px var(--mono); color: var(--dim); cursor: pointer; }
+.work-control output { color: var(--accent); font-variant-numeric: tabular-nums; }
+.work-control input { grid-column: 1 / -1; width: 100%; margin: 3px 0 0; accent-color: var(--accent); cursor: ew-resize; }
 .mark { width: 10px; height: 10px; display: inline-block; transform: rotate(45deg); }
 .mark.mine { background: #ffd9a8; }
 .mark.works { background: #b8f0ff; border-radius: 1px; transform: none; }

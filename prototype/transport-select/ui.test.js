@@ -22,7 +22,10 @@ function makeCanvas() {
 		width: 0, height: 0, clientWidth: 512, clientHeight: 512,
 		getContext: () => ctx,
 		getBoundingClientRect: () => ({ left: 0, top: 0, width: 512, height: 512 }),
-		addEventListener() {}, style: {}, dataset: {}, children: [], textContent: ''
+		listeners: {},
+		addEventListener(type, fn) { (this.listeners[type] || (this.listeners[type] = [])).push(fn); },
+		setPointerCapture() {},
+		style: {}, dataset: {}, children: [], textContent: ''
 	};
 }
 
@@ -74,7 +77,7 @@ function boot() {
 
 test('the page defines every id its app reads', () => {
 	const { ids } = boot();
-	for (const id of ['solver', 'placement', 'grid-mode', 'item', 'speed', 'amount-map', 'price-map', 'view-tabs', 'race-body', 'inspect', 'residual']) {
+	for (const id of ['solver', 'placement', 'grid-mode', 'item', 'speed', 'amount-map', 'price-map', 'view-tabs', 'race-body', 'inspect', 'residual', 'mine-work', 'works-work', 'mine-work-value', 'works-work-value', 'mine-position', 'works-position']) {
 		assert.ok(ids.includes(id), `index.html is missing #${id}`);
 	}
 });
@@ -113,6 +116,43 @@ test('pause stops the clock and a step advances exactly one tick', () => {
 	assert.equal(simRun('simRun.ticks'), before, 'a paused frame must not step');
 	simRun('appStep()');
 	assert.equal(simRun('simRun.ticks'), before + 1);
+});
+
+test('work-speed sliders update each facility live without resetting the cycle', () => {
+	const { simRun, elements } = boot();
+	for (let k = 0; k < 120; k++) simRun('runStep()');
+	const ticks = simRun('simRun.ticks');
+	elements.get('mine-work').value = '0.4';
+	elements.get('mine-work').listeners.input[0]();
+	elements.get('works-work').value = '1.8';
+	elements.get('works-work').listeners.input[0]();
+	assert.equal(simRun('simRun.sim.workSpeed[0]'), 0.4);
+	assert.equal(simRun('simRun.sim.workSpeed[1]'), 1.8);
+	assert.equal(simRun('simRun.ticks'), ticks, 'changing production speed must preserve the running economy');
+	assert.equal(elements.get('mine-work-value').textContent, '0.4 items/s');
+	assert.equal(elements.get('works-work-value').textContent, '1.8 items/s');
+});
+
+test('dragging a facility moves the marker and restarts a clean cycle at the new cell', () => {
+	const { simRun, elements } = boot();
+	const canvas = elements.get('amount-map');
+	const at = (x, y) => ({
+		currentTarget: canvas, clientX: (x + 0.5) * 16, clientY: (y + 0.5) * 16,
+		pointerId: 1, preventDefault() {}
+	});
+	canvas.listeners.pointerdown[0](at(6, 16));
+	assert.equal(simRun('app.running'), false, 'dragging pauses the simulation');
+	canvas.listeners.pointermove[0](at(18, 16));
+	assert.equal(simRun('simRun.sim.cells[0]'), 16 * 32 + 6, 'facilities cannot overlap');
+	canvas.listeners.pointermove[0](at(10, 20));
+	canvas.listeners.pointerup[0](at(10, 20));
+	assert.equal(simRun('simRun.sim.cells[0]'), 20 * 32 + 10);
+	assert.equal(simRun('app.positions[0]'), 10);
+	assert.equal(simRun('app.positions[1]'), 20);
+	assert.equal(simRun('simRun.ticks'), 0, 'dropping starts from a clean fixture');
+	assert.equal(simRun('amountPlane(ITEM_COAL)[simRun.sim.cells[0]]'), simRun('FIXTURE.startStock'));
+	assert.equal(elements.get('mine-position').textContent, '10, 20');
+	assert.equal(simRun('app.running'), true, 'a run that was active before dragging resumes');
 });
 
 test('switching engines restarts the pair instead of half-warming it', () => {
@@ -181,6 +221,16 @@ test('the race times any pair, including the road fleet', () => {
 	assert.ok(row.ms >= 0 && row.ms < 2, `ms/tick out of budget: ${row.ms}`);
 	assert.ok(row.residual < 1e-6, `residual ${row.residual}`);
 	assert.ok(row.flight > 9 && row.flight < 11, `flight ${row.flight} s is not the one-way haul`);
+});
+
+test('a race pair uses the shared live map and work-speed setup', () => {
+	const { simRun } = boot();
+	const row = simRun("appRacePair('diffusion', 'road', { mode: 'map', positions: [3, 6, 25, 23], workSpeed: [0.7, 1.4] })");
+	assert.equal(row.placeId, 'road');
+	assert.equal(simRun('simRun.sim.cells[0]'), simRun('gridCell(3, 6)'));
+	assert.equal(simRun('simRun.sim.cells[1]'), simRun('gridCell(25, 23)'));
+	assert.deepEqual(Array.from(simRun('simRun.sim.workSpeed')), [0.7, 1.4]);
+	assert.ok(row.residual < 1e-6);
 });
 
 test('road cargo is projected for display while the simulation keeps it in depot books', () => {

@@ -31,6 +31,7 @@ const CONTRACT_MIN = 0.5;
 
 const itemLayout = { id: PLACE_CELL };
 const simCells = new Int32Array(FACILITY_COUNT);
+const placementActive = new Uint8Array(ITEM_COUNT);
 
 function placementSet(id) {
 	itemLayout.id = PLACE_IDS.includes(id) ? id : PLACE_CELL;
@@ -45,9 +46,12 @@ const placementStocksInDepot = () =>
 
 // Reset the planes, then put the pair's starting stock where this placement keeps it. Depot
 // stockers keep everything in depot books; the two map placements put it on the seller's cell.
+function placementSyncCells(sim) {
+	for (let f = 0; f < FACILITY_COUNT; f++) simCells[f] = sim.cells[f];
+}
+
 function itemLayoutReset(sim) {
-	simCells[0] = sim.cells[0];
-	simCells[1] = sim.cells[1];
+	placementSyncCells(sim);
 	fieldReset(grid.n);
 	sim.stock.fill(0);
 	sim.seeded.fill(0);
@@ -114,7 +118,8 @@ function placementGate(sim) {
 	if (itemLayout.id === PLACE_UNIFIED) { placementGateUnified(sim); return; }
 	for (let f = 0; f < FACILITY_COUNT; f++) {
 		const out = outputItem(f), outCell = sim.cells[f];
-		const offer = Math.min(scenarioOffer(sim, f), cellRoom(out, outCell));
+		const buyerRoom = scenarioRoom(sim, inputSite(out), out);
+		const offer = buyerRoom > 0 ? Math.min(scenarioOffer(sim, f), cellRoom(out, outCell)) : 0;
 		if (offer > 0) {
 			sim.stock[itemIndex(out, f)] -= offer;
 			amountPlane(out)[outCell] += offer;
@@ -128,7 +133,8 @@ function placementGate(sim) {
 function placementGateUnified(sim) {
 	for (let f = 0; f < FACILITY_COUNT; f++) {
 		const out = outputItem(f), outCell = sim.cells[f];
-		const offer = Math.min(scenarioOffer(sim, f), cellRoom(out, outCell));
+		const buyerRoom = scenarioRoom(sim, inputSite(out), out);
+		const offer = buyerRoom > 0 ? Math.min(scenarioOffer(sim, f), cellRoom(out, outCell)) : 0;
 		if (offer > 0) {
 			sim.stock[itemIndex(out, f)] -= offer;
 			amountPlane(out)[outCell] += offer;
@@ -151,7 +157,7 @@ function placementGateUnified(sim) {
 		}
 		const want = scenarioRoom(sim, f, inp) - pile;
 		if (want <= 0) continue;
-		const pull = Math.min(want, FIXTURE.rate * RUN_DT * UNIFIED_SUCTION);
+		const pull = Math.min(want, sim.workSpeed[f] * RUN_DT * UNIFIED_SUCTION);
 		unifiedSuction(f, inp, plane, pull);
 	}
 }
@@ -184,7 +190,10 @@ function unifiedSuction(f, item, plane, want) {
 // The law is not unified's problem; see plan.md T.7 for what is.
 function placementMove(sim, ledger, dt) {
 	const loss = itemLayout.id === PLACE_UNIFIED ? UNIFIED_LOSS : 0;
-	ledger.moved += pushAll(placementPotential, PUSH_RATE, dt, loss, sim.waste, placementDownhill());
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		placementActive[item] = scenarioRoom(sim, inputSite(item), item) > 0 ? 1 : 0;
+	}
+	ledger.moved += pushAll(placementPotential, PUSH_RATE, dt, loss, sim.waste, placementDownhill(), placementActive);
 	ledger.effort += fields.effort;
 }
 
@@ -217,7 +226,7 @@ function placementContracts(sim, ledger) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS, PLACE_IDS, PLACE_LABEL, PLACE_NOTE,
-		UNIFIED_LOSS, CONTRACT_MIN, itemLayout, placementSet, itemLayoutReset, placementPotential,
+		UNIFIED_LOSS, CONTRACT_MIN, itemLayout, placementSet, itemLayoutReset, placementSyncCells, placementPotential,
 		placementBid, placementGate, placementMove, placementContracts
 	};
 }

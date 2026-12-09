@@ -12,27 +12,34 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 - **32 × 32 cells, torus.** Both axes wrap; every neighbour lookup goes through the shared table,
   distances are shortest-image, and no cell is a border. A `3 × 32` strip mode exists so the short
   axis can be checked for wrap; the race runs the 32 × 32 map only.
-- Terrain is flat meadow, `c = 0.5` on every edge, so no solver wins on geography.
-- **Two facilities, 12 cells apart** on the same row:
-  - **Mine** at (6, 16) — burns `gold`, makes `coal`.
-  - **Gold works** at (18, 16) — burns `coal`, makes `gold`.
+- Terrain is flat meadow, `c = 0.5` on every edge, so no solver wins on geography. In strip mode,
+  the default separation follows the y axis so the wrapped x coordinates do not overlap.
+- **Two facilities**, defaulting to 12 cells apart on the same row:
+  - **Mine** at (6, 16) — consumes `gold`, makes `coal`.
+  - **Gold works** at (18, 16) — consumes `coal`, makes `gold`.
+- Either facility can be dragged to another cell. Dropping it starts a fresh cycle at the new
+  positions so each placement rebuilds its routes and price fields. The race snapshots the current
+  map, positions and work speeds so every solver × placement uses the same scenario.
+- Each facility's live work speed is independently adjustable from 0 to 2 items/s, default 1.
+  Zero pauses production and closes its input gate; speed changes keep the current cycle and stocks.
 - 12 and not 16, deliberately. At 16 the pair is exactly antipodal on a 32-ring: both routes round
   the torus are the same length, the price field is symmetric, and the haul splits in two. That
   measured the map's symmetry, not the engine — it cost the `cell` placement 0.40 → 0.56 items/s
-  and the parcels 12.3 s → 17.1 s of flight time when fixed. `longSide` is a constant and a test
-  asserts the pair is never antipodal, so the mistake cannot come back silently.
-- Both facilities: depot cap 24, safety floor 2, conversion rate 1 item/s while input lasts, start
-  with 8 units of their own output. Gold is a resource here, not a currency: one unit is
+  and the parcels 12.3 s → 17.1 s of flight time when fixed. The default `longSide` stays 12 and
+  the fixture test checks that baseline; manual placement can intentionally explore antipodal sites.
+- Both facilities: depot cap 24, safety floor 2, default conversion rate 1 item/s while input lasts,
+  and 8 units of their own output at cycle start. Gold is a resource here, not a currency: one unit is
   interchangeable with one unit of coal at this layer.
 - A facility offers only its **own output above the safety floor**. Its input is working stock and
-  is never offered, so no engine can starve the crew that feeds the chain by hauling away fuel.
+  is never offered, so transport cannot ship away fuel already reserved for production.
 - The pair is closed and coupled: neither side runs without the other's deliveries, so an engine
   that refuses one direction stalls both facilities instead of idling quietly.
 
 ## T.2 Selectors
 
-Two orthogonal selectors; the pair chosen is fixed for a run, and switching either starts a fresh
-run because comparing engines on half-warmed state compares their memory.
+Two orthogonal selectors; the solver and placement are fixed for a run, and switching either
+starts a fresh run. Facility positions also start fresh on drop; work speeds can change live so
+production response can be observed without discarding the cycle.
 
 ### Price solvers (`solvers.js`)
 
@@ -127,7 +134,7 @@ carries the 2-line `// Owns:` header. One owner per file, no junk drawers.
 |---|---|
 | `grid.js` | torus size modes, wrapped neighbour table, edge conductance, shortest-image distance |
 | `heap.js` | one preallocated binary min-heap, shared by `dijkstra` (and free for future solvers) |
-| `trade.js` | fixture: depots, gates, conversion, start state, per-run counters |
+| `trade.js` | fixture: facility coordinates, work rates, depots, gates, conversion, start state, per-run counters |
 | `fields.js` | amount/price planes, the bounded gradient push, the flux read-out |
 | `placements.js` | the five item placements and their moves |
 | `solvers.js` | the five price solvers and the per-run solver state |
@@ -135,7 +142,7 @@ carries the 2-line `// Owns:` header. One owner per file, no junk drawers.
 | `convoy.js` | the road fleet: lane, timetable, load, haul and delivery |
 | `runner.js` | run reset, tick order, the conservation residual |
 | `render.js` | the two canvas maps, facility markers, parcel/truck dots, flow arrows |
-| `app.js` | boot, frame clock, pickers, readouts, the race table |
+| `app.js` | boot, frame clock, pickers, facility drag/work-speed controls, readouts, the race table |
 | `index.html`, `styles.css` | page shell and layout |
 | `harness.test.js` | headless gates: conservation, liveness, cost, solver stability |
 | `ui.test.js` | stub-DOM boot, pickers, stepping, race table |
@@ -172,8 +179,12 @@ produce     burn input, make output, on the same dt every engine paid for
 - **Cost**: every pair under 2 ms/tick.
 - **Solvers**: finite non-negative price fields on every cell; telegraph stable at γ ∈ {0.2, 1.2, 4};
   the soft-min β sweep monotone in throughput.
+- **Scenario controls**: distinct facility coordinates and work rates conserve stock across all five
+  placements; zero work speed closes input acceptance; live speed changes do not reset stored stock.
 - **UI**: page ids match what `app.js` reads, script order, pickers built, pause/step, engine switch
-  restarts, race table renders 25 rows × 9 columns.
+  restarts, both map canvases drag facilities without overlap, drop rebuilds the cycle and preserves
+  its previous running state, work-speed sliders update the live sim, and the race table renders
+  25 rows × 9 columns.
 
 ## T.6 Non-goals
 

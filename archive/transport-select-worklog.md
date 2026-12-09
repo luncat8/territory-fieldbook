@@ -54,3 +54,14 @@
 - validation: L0 `node --check` on touched JavaScript; L1 `node --test prototype/transport-select/*.test.js`, 43/43 passed, including all 20 solver/placement conservation gates; after readout cadence adjustment, UI suite rerun 10/10.
 - decision: price fields retain each solver's own numeric meaning; visual auto-range maps observed minimum to the ramp floor and maximum to its ceiling, without changing simulation values.
 - next step suggestion: try the maps in the browser with each solver and placement, especially unified-price projection and the 3 × 32 strip mode.
+
+## 2026-12-09 — adjustable closed-cycle fixture
+- plan: `prototype/transport-select/plan.md` T.1, T.2 and T.5; draft now specifies drag placement and live work speeds.
+- changed: `trade.js`, `runner.js`, `placements.js`, `fields.js`, `solvers.js` (feature/fix) — configurable sites/rates, zero-demand gating, per-item solver state.
+- changed: `app.js`, `index.html`, `styles.css`, both tests (feature) — facility drag, live speed sliders, cycle reset on drop, race snapshot of the active setup.
+- changed: `draft.md`, `plan.md`, `code-index.md` (docs) — record the minimal scope and current ownership/behavior.
+- validation: L0 `node --check` on touched JavaScript; L1 `node --test prototype/transport-select/*.test.js`, 57/57; `git diff --check` clean; HTTP preview returns 200.
+- decisions: work speed is 0–2 items/s (default 1); zero closes demand and blocks new transfers, while already-launched loads stay accounted for.
+- decisions: dropping a moved facility starts a fresh run so parcels, price fields and road routes share the new geography; strip defaults stay distinct.
+- pitfalls: Dijkstra held/field cache must be per item, otherwise pausing one buyer can freeze the other item's field.
+- next step suggestion: manually drag both markers and exercise 0/1/2 items/s in the browser preview, including strip and road modes.

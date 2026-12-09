@@ -23,10 +23,9 @@ function runLedger() {
 	};
 }
 
-// A run is one scenario + one solver + one placement, fixed for its lifetime. Switching
-// either starts a fresh run: comparing engines on half-warmed state would compare their memory.
-function runReset(solverId = priceEngine.id, placeId = itemLayout.id, mode = 'map') {
-	const sim = scenarioReset(mode);
+// Switching solver, placement or facility position starts a fresh cycle; work speed is live tuning.
+function runReset(solverId = priceEngine.id, placeId = itemLayout.id, mode = 'map', positions = null, workSpeed = null) {
+	const sim = scenarioReset(mode, positions, workSpeed);
 	placementSet(placeId);
 	itemLayoutReset(sim);
 	solverSet(solverId);

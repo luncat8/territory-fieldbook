@@ -16,7 +16,8 @@ const FACILITY_NAME = ['Mine', 'Gold works'];
 const FACILITY_TAG = ['M', 'G'];
 
 const FIXTURE = {
-	rate: 1,          // items/s a facility converts while its input depot has cover
+	rate: 1,          // default items/s while the facility has input
+	maxRate: 2,       // adjustable work speed in the live prototype
 	depotCap: 24,     // depot ceiling; a full depot is a buyer that cannot take more
 	safety: 2,        // output a facility keeps back before offering a load
 	startStock: 8,    // the pair starts with this much of each item at its producer
@@ -26,9 +27,8 @@ const FIXTURE = {
 	y: 16
 };
 
-// Gold is money and an item at once: the works mints it out of coal, the mine burns it to keep
-// running. Coal only moves mine -> works and gold only works -> mine, so an engine that refuses
-// one direction starves the pair instead of quietly idling.
+// Gold is a commodity here: the works makes it from coal, the mine consumes it, and the reverse
+// coal flow feeds the works. Both directions are required to keep the pair running.
 const OUTPUT_ITEM = [ITEM_COAL, ITEM_GOLD];
 const INPUT_ITEM = [ITEM_GOLD, ITEM_COAL];
 
@@ -42,11 +42,25 @@ const outputSite = item => {
 	return -1;
 };
 
-function scenarioReset(mode = 'map') {
+function scenarioReset(mode = 'map', positions = null, workSpeed = null) {
 	gridReset(mode);
+	const cells = new Array(FACILITY_COUNT);
+	const rates = new Float64Array(FACILITY_COUNT);
+	rates.fill(FIXTURE.rate);
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const x = positions ? positions[f * 2] : FIXTURE.x + (f === FACILITY_WORKS ? FIXTURE.longSide : 0);
+		const y = positions ? positions[f * 2 + 1] : FIXTURE.y;
+		cells[f] = gridCell(x, y);
+		if (workSpeed) rates[f] = Math.max(0, Math.min(FIXTURE.maxRate, Number(workSpeed[f])));
+	}
+	if (cells[FACILITY_MINE] === cells[FACILITY_WORKS]) {
+		const cell = cells[FACILITY_WORKS];
+		cells[FACILITY_WORKS] = gridCell(cell % grid.w, Math.floor(cell / grid.w) + FIXTURE.longSide);
+	}
 	return {
 		mode: grid.mode,
-		cells: [gridCell(FIXTURE.x, FIXTURE.y), gridCell(FIXTURE.x + FIXTURE.longSide, FIXTURE.y)],
+		cells,
+		workSpeed: rates,
 		stock: new Float64Array(ITEM_COUNT * FACILITY_COUNT),
 		made: new Float64Array(ITEM_COUNT),
 		used: new Float64Array(ITEM_COUNT),
@@ -74,7 +88,7 @@ function scenarioProduce(sim, dt) {
 	let produced = 0;
 	for (let f = 0; f < FACILITY_COUNT; f++) {
 		const out = itemIndex(outputItem(f), f), inp = itemIndex(inputItem(f), f);
-		const amount = Math.min(FIXTURE.rate * dt, sim.stock[inp], FIXTURE.depotCap - sim.stock[out]);
+		const amount = Math.min(sim.workSpeed[f] * dt, sim.stock[inp], FIXTURE.depotCap - sim.stock[out]);
 		if (amount <= 0) continue;
 		sim.stock[inp] -= amount;
 		sim.stock[out] += amount;
@@ -87,14 +101,15 @@ function scenarioProduce(sim, dt) {
 	return produced;
 }
 
-// A facility offers only its own output above the safety floor. Its input is working stock and is
-// never offered: an engine must not be able to starve the crew that feeds the chain.
+// A facility offers only its own output above the safety floor. Its input is reserved for
+// production, so transport cannot ship away the stock the chain needs to keep running.
 const scenarioOffer = (sim, f) => Math.max(0, sim.stock[itemIndex(outputItem(f), f)] - FIXTURE.safety);
-const scenarioRoom = (sim, f, item) => Math.max(0, FIXTURE.depotCap - sim.stock[itemIndex(item, f)]);
+const scenarioRoom = (sim, f, item) => sim.workSpeed[f] > 0
+	? Math.max(0, FIXTURE.depotCap - sim.stock[itemIndex(item, f)]) : 0;
 
 // The buyer gate takes its input only, up to the cap. Returns what it took.
 function scenarioAccept(sim, f, item, amount) {
-	if (item !== inputItem(f)) return 0;
+	if (item !== inputItem(f) || sim.workSpeed[f] <= 0) return 0;
 	const idx = itemIndex(item, f);
 	const take = Math.min(amount, FIXTURE.depotCap - sim.stock[idx]);
 	if (take <= 0) return 0;
