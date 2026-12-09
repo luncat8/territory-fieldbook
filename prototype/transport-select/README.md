@@ -7,6 +7,7 @@ node --test          # both suites: fixture/conservation gates and the stub-DOM 
 node bench.js 180    # every solver x placement, timed: the markdown table plan.md quotes
 node rate.js 60      # multi-rate lab: solve cost, field rise time, stride error, ringing (T.9)
 node probe.js 60 diffusion unified   # one pair, headless: planes, rate windows, residual
+node ../../experiments/transport-loss-range.js   # the slider's cost: 25 pairs, flat / 10x / 20x
 ```
 
 A mine burns gold to make coal; a gold works burns coal to make gold. They sit 12 cells apart on a
@@ -18,6 +19,11 @@ time and cost for all twenty-five pairs on that same fixture.
 The two selectors are independent: a solver decides how a buyer's bid becomes a field, a placement
 decides where stock lives and how it moves. Money, workers and wages are deliberately out of scope;
 the pair trades by barter so a pricing bug cannot masquerade as an engine result.
+
+Transport loss is a seeded 2D noise map, rescaled live by a **Loss map range** slider (1×–20×,
+default 10×). Every cell crossed costs `1 − exp(−0.001 × loss there)` of the load, booked as waste;
+instant depot contracts are exempt. Plan T.10 has what the map does and does not change — the
+fields' heights, not their routes, on this shape — and why the charge is 0.1 %/cell and not 1 %.
 
 Telegraph is last in the picker on purpose: it is the only field that rings, and T.9 measures the
 ringing against the four that settle. `dijkstra` holds its field and re-solves when its bid or its

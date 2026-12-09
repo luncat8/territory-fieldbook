@@ -9,7 +9,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PAGE = path.join(__dirname, 'index.html');
-const DEFAULTS = { solver: 'diffusion', placement: 'cell', 'grid-mode': 'map', item: '0', speed: '2', 'solver-rate': '1' };
+// The slider's own start, as index.html writes it; every other input starts on its first child.
+const DEFAULTS = { solver: 'diffusion', placement: 'cell', 'grid-mode': 'map', item: '0', speed: '2', 'solver-rate': '1', 'loss-range': '10' };
 
 function makeCanvas() {
 	const ctx = {
@@ -359,4 +360,40 @@ test('loss pane renders the multiplier and can be selected', () => {
 	assert.ok(button);
 	button.listeners.click[0]();
 	assert.equal(document.body.dataset.view, 'loss');
+});
+
+test('a restarted run keeps the range the slider shows', () => {
+	const { simRun, elements } = boot();
+	elements.get('loss-range').value = '4';
+	elements.get('loss-range').listeners.input[0]();
+	assert.equal(simRun('grid.lossMax'), 4);
+	// A reset rebuilds the ground; the slider only re-applies it if the app says so, and a readout
+	// of 4x above a 10x map is the bug this gate exists for.
+	simRun('appNewRun()');
+	assert.equal(simRun('grid.lossMax'), 4, 'a restart reset the ground under the slider');
+	assert.ok(Math.abs(simRun('Math.max(...grid.loss)') - 4) < 1e-9);
+	assert.equal(elements.get('loss-range-value').textContent, '1×–4×');
+	assert.equal(elements.get('loss-max').textContent, '4×');
+	assert.equal(simRun('app.lossPlot.max'), 4);
+	elements.get('loss-range').value = '10';
+	elements.get('loss-range').listeners.input[0]();
+});
+
+test('the loss range slider rescales the map live and repaints its legend', () => {
+	const { simRun, elements } = boot();
+	const ticks = simRun('simRun.ticks');
+	assert.equal(elements.get('loss-range').value, '10', 'the map starts at its default ceiling');
+	elements.get('loss-range').value = '4';
+	elements.get('loss-range').listeners.input[0]();
+	assert.equal(simRun('grid.lossMax'), 4);
+	assert.ok(Math.abs(simRun('Math.max(...grid.loss)') - 4) < 1e-9, 'the plane follows the slider');
+	assert.equal(simRun('simRun.ticks'), ticks, 'a range change must not restart the clock');
+	assert.equal(elements.get('loss-range-value').textContent, '1×–4×');
+	assert.equal(elements.get('loss-max').textContent, '4×');
+	assert.equal(simRun('app.lossPlot.max'), 4, 'the loss canvas rescales with the plane');
+	// The picker clamps at the map's ceiling, so a stray value cannot build a 100x wall.
+	assert.equal(simRun('runSetLoss(99)'), 20);
+	assert.equal(simRun('runSetLoss(1)'), 2, 'the slider floor is a 1x-2x map, never a flat plane');
+	elements.get('loss-range').value = '10';
+	elements.get('loss-range').listeners.input[0]();
 });

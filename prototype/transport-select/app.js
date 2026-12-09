@@ -25,6 +25,7 @@ const app = {
 	view: 'auto',
 	positions: [FIXTURE.x, FIXTURE.y, FIXTURE.x + FIXTURE.longSide, FIXTURE.y],
 	workSpeed: [FIXTURE.rate, FIXTURE.rate],
+	lossMax: 10,
 	amountPlot: null,
 	pricePlot: null,
 	rows: [],
@@ -115,6 +116,7 @@ function appBindInput() {
 	$('solver-rate').addEventListener('change', () => {
 		app.solverRate = Math.max(1, Number($('solver-rate').value) || 1);
 	});
+	$('loss-range').addEventListener('input', () => appSetLossRange($('loss-range').value));
 	$('item').addEventListener('change', () => {
 		app.item = Number($('item').value);
 		appTitle();
@@ -144,6 +146,27 @@ function appBindInput() {
 		canvas.addEventListener('pointercancel', appDragEnd);
 		canvas.addEventListener('mouseleave', appUnhover);
 	}
+}
+
+// A reset rebuilds the plane at the map's default ceiling, so a fresh run must re-apply the range the
+// slider is showing or the readout and the ground disagree (and the pane legend with them).
+function appLossSync() {
+	app.lossMax = runSetLoss($('loss-range').value);
+}
+
+// The range is a live edit of the map, not a new run: `runSetLoss` rebuilds the ground and drops the
+// held price fields; production, depots and the clock keep going, so a change can be watched on the
+// same cycle it happens to.
+function appSetLossRange(value) {
+	app.lossMax = runSetLoss(value);
+	appPaintLossLegend();
+	appPaint();
+	appReadout();
+}
+
+function appPaintLossLegend() {
+	$('loss-range-value').textContent = `1×–${app.lossMax}×`;
+	$('loss-max').textContent = `${app.lossMax}×`;
 }
 
 function appSetWorkSpeed(f, value) {
@@ -271,6 +294,7 @@ function appNewRun() {
 	$('placement-note').textContent = PLACE_NOTE[itemLayout.id] || '';
 	$('clear-map').textContent = 'Clear products';
 	$('grid-size').textContent = `${grid.w} × ${grid.h} · ${grid.mode === 'strip' ? '3×32 strip' : '32×32 map'} · torus`;
+	appLossSync();
 	appWorkSpeedControls();
 	appPositionReadout();
 	appTitle();
@@ -473,7 +497,7 @@ function appHover(event) {
 	if (cell === app.hover) return;
 	app.hover = cell;
 	const amount = app.amountPlot.planeFor(app.item), price = app.pricePlot.planeFor(app.item);
-	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])} · loss ${grid.loss[cell].toFixed(2)}×`
+	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])} · loss ${grid.loss[cell].toFixed(2)}× (${(LOSS_RATE * grid.loss[cell] * 100).toFixed(2)}%/cell)`
 		+ (owner >= 0 ? ` · ${FACILITY_NAME[owner]} (out ${FACILITY_TAG[owner]})` : '');
 }
 

@@ -38,6 +38,7 @@ const GAS_DONOR = 0.25;          // share of a cell's density one edge may take
 const GAS_CAP = 3;               // density clip: above it the field is incompressible
 const WAVE_C2 = 48;              // c² for the telegraph operator: c ≈ 6.9 cells/s at c = 1
 const GAMMA = 0.9;               // damping: the front dies in roughly 1/γ seconds, not before it arrives
+const SOLVER_SINK = 40;          // price/s a stopped buyer destroys: the field's far end is a near-zero floor
 const SOLVER_SOURCE = 4;         // price/s a fully open buyer injects while it stays unmet
 // Stock feedback, two laws for one experiment. A cell holding a full CELL_CAP of an item is a glut:
 // a *persistent* field (diffusion, gas, telegraph) pays for it with a decay rate (below), and a
@@ -84,13 +85,23 @@ function solverSet(id) {
 	return priceEngine.id;
 }
 
-// The buyer stops bidding when its input depot is full or stopped; cell stock at its gate
-// additionally reduces its bid. Other stock only affects prices when the experiment is enabled.
+// The bid is a purchase, not the buyer's existence. A buyer at its cap, or one whose work has
+// stopped, bids nothing — but its cell stays a sink (`solverSink`), so the field around it is still
+// "the place a unit goes to be absorbed" and the far end drops to near zero. Without that floor the
+// source keeps pressing and the field relaxes toward flat wherever the goods cannot move: a 10× map
+// then reads as a weaker version of a flat one instead of a map with a market at one end.
 function solverBid(sim, item) {
 	const f = inputSite(item);
 	if (scenarioRoom(sim, f, item) <= 0) return 0;
 	if (placementStocksInDepot()) return 1;
 	return Math.max(0, 1 - amountPlane(item)[sim.cells[f]] / CELL_CAP);
+}
+
+// The sink: the buyer's cell is a fixed-price boundary held at its bid — never a stale maximum. A
+// satisfied buyer therefore stops pulling on the tick it fills, and a leaky field cannot keep a
+// plateau the buyer is no longer paying for, so the far end keeps a real floor.
+function solverSink(sim, item, plane) {
+	plane[sim.cells[inputSite(item)]] = solverBid(sim, item);
 }
 
 // Diffusion — the baseline: one pass and a decay. Slow, and non-monotone at long range.
@@ -99,7 +110,8 @@ function solverDiffuse(sim, item, dt) {
 	const cell = sim.cells[inputSite(item)];
 	const bid = solverBid(sim, item);
 	if (bid > price[cell]) price[cell] = bid;
-	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt), grid.loss);
+	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt), SOLVER_LEAK);
+	solverSink(sim, item, price);
 }
 
 // Gas — pressure as a compressible density: conservative edge flux between clipped potentials, a
@@ -300,6 +312,14 @@ function solverRelocate(f, from, to) {
 	}
 }
 
+// The map changed under a held field: every field is rebuilt from the new ground on its next pass.
+function solverInvalidate() {
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		priceEngineState.held[item] = 1;
+		priceEngineState.hasField[item] = 0;
+	}
+}
+
 function solverClear(item) {
 	const start = item * grid.n, end = start + grid.n;
 	fields.price.fill(0, start, end);
@@ -362,7 +382,7 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN,
 		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK,
-		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverClear, solverStep,
+		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverInvalidate, solverClear, solverStep,
 		solverStockField, SOLVER_STOCK
 	};
 }

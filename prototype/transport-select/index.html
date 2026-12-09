@@ -25,7 +25,7 @@
 	<main class="frame">
 		<section class="intro">
 			<h1>Test the full item cycle: production → price → transport</h1>
-			<p>Transport loss is seeded 2D noise: 1×–10× multiplies the per-cell loss rate (0.1% at 1×). Loss on actual travel is booked as waste; instant depot contracts are exempt. Price solvers account for the map, while unified placement has no separate price solver.</p>
+			<p>Transport loss is seeded 2D noise: the map scales a 0.1% per-cell loss rate, so a 12-cell haul keeps 94% of its load at 1×, 87% at the default 10× and 76% at 20×. The slider sets the map's ceiling (1×–20×). Loss on actual travel is booked as waste; instant depot contracts are exempt. Every price solver pays it through its own field (the unified placement has no separate price solver); at this map's smoothness that changes the field's height and its local heading, not the road between the two gates — plan T.10 measures both.</p>
 			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility: the products stay where they are and only the routes change. Tune work speed live, and use <b>Clear products</b> to empty the map without moving anything. This slice isolates items, prices and transport—no workers or money.</p>
 		</section>
 
@@ -60,7 +60,7 @@
 					</figure>
 					<figure class="pane" data-pane="loss">
 						<canvas id="loss-map" aria-label="Transport loss multiplier map"></canvas>
-						<figcaption><span>Loss · 1×</span><i id="loss-ramp" class="ramp"></i><b>10×</b></figcaption>
+						<figcaption><span>Loss · 1×</span><i id="loss-ramp" class="ramp"></i><b id="loss-max">10×</b></figcaption>
 					</figure>
 				</div>
 				<div class="map-foot">
@@ -82,6 +82,11 @@
 					<p class="note">Stride for the price solve only; transport still runs every tick. Holding a field is exact in shape and N× slower to arrive (plan.md T.9).</p>
 					<label class="field">Item placement<select id="placement" aria-label="Item placement"></select></label>
 					<p id="placement-note" class="note"></p>
+					<label class="work-control" for="loss-range">
+						<span>Loss map range</span><output id="loss-range-value" for="loss-range">1×–10×</output>
+						<input id="loss-range" type="range" min="1" max="20" step="1" value="10" aria-label="Loss map ceiling">
+					</label>
+					<p class="note">The map's worst ground. The shape stays fixed, so every step only makes the bad belts worse; a delivered unit pays the loss of each cell it crosses.</p>
 					<label class="field">Map size<select id="grid-mode" aria-label="Map size">
 						<option value="map" selected>32 × 32 · torus</option>
 						<option value="strip">3 × 32 · strip</option>
@@ -155,6 +160,7 @@
 				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a Dijkstra delivered price, a Bellman soft-min, or a damped wave (last in the list because it is the one that rings). <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>
 				<p>Loss and the shared corridor limit throughput below the 1/s each facility could run. The race reports the actual rate for the current fixture.</p>
+				<p>The <b>loss map</b> charges per cell crossed, so the cost is the same whether stock moves by a few rich hops or many thin ones. What it changes first is the <i>height</i> of every price field: against a flat map, the mean field at 10× is 34–75 % higher depending on the solver, and the steepest-ascent <i>heading</i> changes on 17–19 % of cells (diffusion, gas, telegraph) and on 52 % under Dijkstra — the solver whose roads visibly bend. What it does not do here is make the field take a detour: on this smooth noise the straight row is also the cheapest row at every setting, so follow any field from mine to buyer and it walks the row (plan T.10 has the measurements and the reason). The throughput falls in a staircase instead — five-minute windows run 0.43 / 0.28 / 0.17 / 0.10 coal/s at 20×, 0.49 / 0.39 / 0.29 / 0.22 at 10× and 0.53 / 0.50 / 0.45 / 0.40 at 2×. Two floors sit under that: a closed supply cycle decays on any map (flat 1× reads 0.52 → 0.28 over five minutes), and a cell's loss is <code>1 − exp(−0.001 × m)</code>, so 12 cells at the default 10× keep 87 % of the load while 20× keeps 76 %. The slider moves only the ceiling; the cheaper ground is already there at 1×, it simply costs less to ignore.</p>
 				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>
 				<p>The <b>depot</b> placement produces the most at 60 s (60 / 60) because contracts move stock instantly and the price map never has to carry mass. It pays for that with the highest transport margin and no notion of distance cost — the price difference is the only thing that limits it.</p>
 				<p>Parcels coalesce at the gate, keeping the pool small. The amount pane shows loads folded onto cells, because parcel placement keeps no stock on the map.</p>

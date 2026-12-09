@@ -3,7 +3,7 @@
 'use strict';
 
 const RAMP_STOCK = [[0, '#141a20'], [0.14, '#1d2a30'], [0.3, '#25434a'], [0.5, '#2f6a6a'], [0.72, '#5c9c88'], [1, '#c8f0d0']];
-const RAMP_LOSS = [[0, '#153b45'], [0.25, '#387e76'], [0.5, '#e1bd6a'], [0.75, '#d66e42'], [1, '#8e2939']];
+const RAMP_LOSS = [[0, '#153b45'], [0.2, '#387e76'], [0.4, '#7fae72'], [0.6, '#e1bd6a'], [0.8, '#d66e42'], [1, '#8e2939']];
 const RAMP_PRICE = [[0, '#151220'], [0.16, '#241c38'], [0.34, '#3a2a58'], [0.56, '#5e3f86'], [0.78, '#9268bd'], [1, '#e2c8ff']];
 // Flux is a per-second rate (fields.js divides the tick's move by dt), so the busiest corridor
 // cell — about 0.6 items/s on this fixture — draws roughly half a cell of arrow. The overlay used
@@ -92,7 +92,7 @@ class FieldCanvas {
 		}
 		this.min = Number.isFinite(min) ? min : 0;
 		this.max = Number.isFinite(max) ? max : 0;
-		if (this.layer === 'loss') { this.min = 1; this.max = 10; }
+		if (this.layer === 'loss') { this.min = 1; this.max = grid.lossMax; }
 		this.scale = this.max - this.min;
 		const px = this.pixels;
 		const lut = this.lut;

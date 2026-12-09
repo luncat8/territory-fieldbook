@@ -15,9 +15,10 @@ const RUN_SECONDS = 60;
 const RESIDUAL_MAX = 1e-6;
 // A pass means the pair actually traded and both directions ran: the fixture needs both, because a
 // mine that gets no gold stops mining coal and the works then starves. 60 s of a 1 item/s pair is
-// 60 units per side at the cap. The floor sits just under the measured worst case (24.0, bellman x
-// parcels) so a stall fails loudly instead of passing as "slow".
-const MADE_FLOOR = 20;
+// 60 units per side at the cap. The floor sits just under the measured worst case (15.8, dijkstra x
+// parcels on the default 10x loss map, which also eats the first seconds of ramp) so a stall fails
+// loudly instead of passing as "slow". Without loss the worst case is 24.0.
+const MADE_FLOOR = 12;
 
 function play(solverId, placeId) {
 	runReset(solverId, placeId);
@@ -135,12 +136,16 @@ for (const solverId of SOLVER_IDS) {
 }
 
 test('both directions run, and the pair settles at a shared rate below its own capacity', () => {
-	// The loss map and the shared corridor reduce throughput; both directions must stay alive.
+	// The loss map and the shared corridor reduce throughput; both directions must stay alive. The
+	// floor is a stall gate, not a performance target: the measure is the last 120 s, past the ramp.
 	for (const solverId of SOLVER_IDS) {
 		runReset(solverId, PLACE_CELL);
-		for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
-		const rate = simRun.sim.made[ITEM_COAL] / simRun.sim.seconds;
-		assert.ok(rate > 0.3 && rate < FIXTURE.rate, `${solverId}: steady rate ${rate.toFixed(2)}/s outside the measured band`);
+		const ticks = Math.round(180 / RUN_DT), warm = Math.round(120 / RUN_DT);
+		for (let n = 0; n < warm; n++) runStep();
+		const madeAtWarm = simRun.sim.made[ITEM_COAL];
+		for (let n = warm; n < ticks; n++) runStep();
+		const rate = (simRun.sim.made[ITEM_COAL] - madeAtWarm) / 60;
+		assert.ok(rate > 0.2 && rate < FIXTURE.rate, `${solverId}: steady rate ${rate.toFixed(2)}/s outside the measured band`);
 		assert.ok(simRun.sim.stalled < 30, `${solverId}: chain stalled ${simRun.sim.stalled.toFixed(0)} s of 180`);
 	}
 });
@@ -288,12 +293,13 @@ test('a live move keeps every product, re-routes both directions, and conserves 
 			if (placeId === PLACE_UNIFIED) continue;
 			// Both directions must survive the geography change: a truck on a lane that still points
 			// at the old gate, or a held Dijkstra field that still points at the old buyer, stalls
-			// here even though the residual stays clean.
-			assert.ok(simRun.sim.made[ITEM_COAL] - made > 5, `${tag}: the moved pair made no coal`);
+			// here even though the residual stays clean. The floors pass on the 20x map: the moved
+			// pair keeps trading at a fifth of its flat rate where an aim bug gives zero.
+			assert.ok(simRun.sim.made[ITEM_COAL] - made > 2, `${tag}: the moved pair made no coal`);
 			// Burnt input is the tell: stock can sit in depots for minutes while the haul that feeds
 			// the other facility is dead (a truck lane still aimed at the old gate, a held Dijkstra
 			// field still aimed at the old buyer), and only a used-input check sees it.
-			assert.ok(simRun.sim.used[ITEM_COAL] - used > 5, `${tag}: the moved pair stopped burning fuel`);
+			assert.ok(simRun.sim.used[ITEM_COAL] - used > 2, `${tag}: the moved pair stopped burning fuel`);
 		}
 	}
 });
@@ -424,14 +430,29 @@ test('clearing products clears hidden solver state', () => {
 });
 
 
-test('loss noise is deterministic, bounded and spans the legend in both map modes', () => {
+test('loss noise is a deterministic 0..1 shape, and the range rescales it in place', () => {
 	for (const [w, h] of Object.values(GRID_SIZES)) {
-		const a = gridLoss(w, h), b = gridLoss(w, h);
+		const a = gridLossNoise(w, h), b = gridLossNoise(w, h);
 		assert.deepEqual(a, b);
-		assert.ok(Math.abs(Math.min(...a) - 1) < 1e-9);
-		assert.ok(Math.abs(Math.max(...a) - 10) < 1e-9);
-		assert.ok(a.every(v => Number.isFinite(v) && v >= 1 && v <= 10));
+		assert.ok(Math.abs(Math.min(...a)) < 1e-9);
+		assert.ok(Math.abs(Math.max(...a) - 1) < 1e-9);
+		assert.ok(a.every(v => Number.isFinite(v) && v >= 0 && v <= 1));
 	}
+	gridReset('map');
+	for (const max of [2, 5, 10, 20]) {
+		assert.equal(gridLossSet(max), max);
+		assert.ok(Math.abs(Math.min(...grid.loss) - 1) < 1e-9);
+		assert.ok(Math.abs(Math.max(...grid.loss) - max) < 1e-9);
+		assert.ok(grid.loss.every(v => v >= 1 && v <= max));
+	}
+	// The setter is idempotent from the raw shape: 10 → 20 → 10 is the same map, not a drifting one.
+	gridLossSet(10);
+	const once = Float64Array.from(grid.loss);
+	gridLossSet(20);
+	gridLossSet(10);
+	assert.deepEqual(Float64Array.from(grid.loss), once);
+	assert.equal(grid.lossMax, 10);
+	gridLossSet(LOSS_DEFAULT);
 });
 
 test('every price solver responds to loss while retaining a gradient toward the buyer', () => {
@@ -478,3 +499,80 @@ test('noise map produces a buyer-directed gradient on every price solver', () =>
 		}
 	}
 });
+
+test('the top of the range stays playable on every design that crosses the map', () => {
+	// The ceiling the slider offers has to cost throughput, not deadlock the cycle: at 20x every
+	// transport the fixture runs must still trade both directions and conserve.
+	for (const solverId of [SOLVER_DIFFUSE, SOLVER_DIJKSTRA]) {
+		for (const placeId of [PLACE_CELL, PLACE_PARCELS, PLACE_ROAD]) {
+			runReset(solverId, placeId);
+			gridLossSet(LOSS_MAX);
+			for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
+			const summary = scenarioSummary(simRun.sim);
+			assert.ok(summary.coal > 15, `${solverId} x ${placeId} at ${LOSS_MAX}x made only ${summary.coal.toFixed(1)} coal in 180 s`);
+			assert.ok(summary.gold > 15, `${solverId} x ${placeId} at ${LOSS_MAX}x made only ${summary.gold.toFixed(1)} gold in 180 s`);
+			for (const residual of runResidual()) assert.ok(Math.abs(residual) < RESIDUAL_MAX);
+		}
+	}
+	gridLossSet(LOSS_DEFAULT);
+});
+
+test('loss range is a live map edit that drops held fields without touching the cycle', () => {
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	for (let n = 0; n < 600; n++) runStep();
+	const ticks = simRun.ticks;
+	const made = simRun.sim.made[ITEM_COAL];
+	assert.equal(runSetLoss(5), 5);
+	assert.equal(grid.lossMax, 5);
+	assert.ok(Math.abs(Math.max(...grid.loss) - 5) < 1e-9);
+	assert.equal(simRun.ticks, ticks, 'the range must not restart the clock');
+	assert.equal(simRun.sim.made[ITEM_COAL], made, 'the range must not restart production');
+	assert.equal(priceEngineState.hasField[ITEM_COAL], 0, 'a held field must be rebuilt from the new ground');
+	// The shape is the same map at both settings: the bad cells are the same cells.
+	const bad = [];
+	for (let i = 0; i < grid.n; i++) if (grid.loss[i] > 4) bad.push(i);
+	runSetLoss(20);
+	for (const i of bad) assert.ok(grid.loss[i] > 15, `${gridName(i)} left the bad belt when the range grew`);
+	runSetLoss(LOSS_DEFAULT);
+});
+
+test('a belt of loss that the map cannot route around throttles the pair without freezing it', () => {
+	// The default smooth map always offers a road between the fixture gates (T.10 has the measured
+	// reason), so the honest gate for "the map can bite" builds the one shape that cannot be walked
+	// around: a full-height wall of expensive cells across the short axis. A delivered-price field
+	// crosses it because the buyer is still worth more than the wall costs; no design deadlocks.
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	grid.loss.fill(1);
+	for (let y = 0; y < grid.h; y++) for (let x = 12; x <= 13; x++) grid.loss[gridCell(x, y)] = LOSS_MAX;
+	const windows = [];
+	let made = 0;
+	for (let w = 0; w < 4; w++) {
+		for (let n = 0; n < Math.round(60 / RUN_DT); n++) runStep();
+		windows.push(simRun.sim.made[ITEM_COAL] - made);
+		made = simRun.sim.made[ITEM_COAL];
+	}
+	assert.ok(windows[3] > 2, `a walled pair made only ${windows[3].toFixed(1)} coal in its fourth minute`);
+	assert.ok(windows[3] < windows[0], `a wall did not throttle the pair: ${windows.join(' ')}`);
+	for (const residual of runResidual()) assert.ok(Math.abs(residual) < RESIDUAL_MAX);
+	gridLossSet(LOSS_DEFAULT);
+});
+
+test('the loss range scales the whole map, and every quote follows it', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_CELL);
+	runSetLoss(10);
+	const mean10 = planeMean(grid.loss);
+	runSetLoss(20);
+	const mean20 = planeMean(grid.loss);
+	// Pulling the range up raises every cell: the cheapest ground is the 1x anchor at every setting.
+	assert.ok(mean20 > mean10 * 1.7, `20x mean ${mean20.toFixed(2)} is not the 10x mean ${mean10.toFixed(2)} scaled`);
+	for (let i = 0; i < grid.n; i++) {
+		if (grid.lossRaw[i] < 1e-9) assert.ok(Math.abs(grid.loss[i] - 1) < 1e-9, 'the cheapest cell stays at 1x');
+	}
+	gridLossSet(LOSS_DEFAULT);
+});
+
+function planeMean(plane) {
+	let sum = 0;
+	for (let i = 0; i < grid.n; i++) sum += plane[i];
+	return sum / grid.n;
+}

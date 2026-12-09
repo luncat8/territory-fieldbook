@@ -45,6 +45,15 @@ function runMoveFacility(f, cell) {
 	return placementMoveFacility(simRun.sim, f, cell);
 }
 
+// The loss range is a live map edit, not a new run: stock, depots and the clock stay, and only what
+// read the ground is rebuilt — the held price fields, then whatever the next solves and moves make
+// of it. A restarted cycle would hide the very thing the slider is for.
+function runSetLoss(max) {
+	const ceiling = gridLossSet(max);
+	solverInvalidate();
+	return ceiling;
+}
+
 function runClear() {
 	const cleared = placementClear(simRun.sim);
 	simRun.sim.seconds = 0;
@@ -124,6 +133,6 @@ function runResidual() {
 
 if (typeof module !== 'undefined') {
 	module.exports = {
-		RUN_DT, simRun, runReset, runMoveFacility, runClear, runStep, runResidual, parcelLaunchAll, runLedger
+		RUN_DT, simRun, runReset, runMoveFacility, runSetLoss, runClear, runStep, runResidual, parcelLaunchAll, runLedger
 	};
 }

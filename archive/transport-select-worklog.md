@@ -160,3 +160,47 @@
 - Decisions: normalized seeded noise wraps with the torus; a 0.1% per-cell base rate is multiplied by the map and charged by distance, not by frame. Price attenuation is a separate tuning signal, not a claim of monetary parity with physical waste. Exponential Dijkstra discount preserves long-range gradients; all five solvers are tested against both uniform extremes and the actual noise map.
 - Pitfalls: heterogeneous routes invalidate the old claim that a sharper Bellman β must increase throughput; the gate now checks that all tested β values remain live.
 - Next: compare player-selected seeds and calibrated price/physical-loss coupling if the prototype graduates to the main game.
+
+## 2026-12-09 — the loss map's range slider, and what the map really moves
+
+- plan: `prototype/transport-select/plan.md` — the "Transport loss map" section and new T.10.
+  Reported: the 1×–10× map was hard to see in the solvers' fields and in the routes; add a slider.
+- changed: `grid.js` (feature) — `gridLossNoise` now keeps the 0..1 shape beside the plane and
+  `gridLossSet(max)` rescales from it (idempotent; ceiling 2..20, default 10, `LOSS_DEFAULT`);
+  the base rate stays 0.001 but the map's ceiling doubles (10 → 20) and the default sits at 10×,
+  so a 12-cell haul goes from 3 % loss (old map's mean ~1.35× on that row) to 13 % at the default
+  and 24 % at 20×. Unified, parcel and road waste scale with the slider.
+- changed: `fields.js`, `solvers.js` (fix) — `diffusePlane` takes a decay rate and uses one
+  `Math.exp` per cell instead of `Math.pow(keep, loss)`: diffusion's tick 0.153 → 0.052 ms.
+  `solverSink` holds the buyer's cell at its bid (never a stale maximum) after every solve; at 2×
+  the buyer's price had been pinned above 1 by a leak rate larger than the bid could fill.
+  `solverInvalidate` drops held fields when the map changes.
+- changed: `runner.js` (feature) — `runSetLoss(max)`: live map edit, keeps stock/depots/clock.
+- changed: `app.js`, `index.html`, `render.js`, `styles` (feature) — **Loss map range** slider
+  (1×–20×, default 10×) with live legend, the loss pane scales to the live ceiling, the inspector
+  prints m× and %/cell, intro and notes carry the measured numbers.
+- changed: `harness.test.js` (gates) — 4 new: the 20× ceiling stays playable, the range is a live
+  edit (shape kept, clock kept, held field dropped), a wall of loss throttles without freezing,
+  the range scales every cell; noise test now checks the shape + setter, the loss-response test
+  fills both maps. `ui.test.js`: the slider moves the plane, legend and canvas without a restart.
+  Loss floors adjusted to the 10× map (made floor 20 → 12; live-move floor 5 → 2 units).
+- changed: `experiments/transport-loss-range.js` (new) — every solver × placement at
+  1× / 5× / 10× / 20×; README, code-index updated.
+- validation: L1 `node --test` 58 + 20. `node bench.js 180` (10×): cell 0.362, depot 1.000,
+  unified 0.013, parcels 0.352, road 0.335; worst residual 3.5e-13; ms/tick ≤ 0.29.
+  `experiments/transport-loss-range.js`: cell 0.534 / 0.480 / 0.420 / 0.322 (diffusion) and
+  0.534 / 0.473 / 0.381 / 0.290 (dijkstra) at 1× / 5× / 10× / 20×; depot 1.000 throughout.
+- decisions: the charge stays per cell crossed — a per-trip charge (steps-to-buyer × loss) that I
+  tried first double-counted the hops the push already charges and starved the pair. 1 %/cell
+  deleted a fifth of each haul at 1× and stalled 20×; 0.001 with a 2..20 slider keeps the top
+  playable (0.27 items/s at 20×).
+  Map shape left untouched: every route number in this file was measured on it, and at this
+  smoothness the straight row is also the cheapest row on every setting (T.10 has the table).
+- pitfalls: on this noise map a stronger price response does not turn routes — the steepest-ascent
+  road is the straight row at 1× and at 20×, even where `dijkstra`'s heading map is rewritten on
+  half the cells. A closed two-depot cycle also has a throughput floor that is not the map: a flat
+  1× map reads 0.52 → 0.28 items/s over five minutes, so a lossy run must not be blamed for all of
+  its decay. `gridLossSet` must rescale from the raw shape — scaling the scaled plane compounds.
+- next: if routes are the goal, the follow-up is a *cost-weighted* field (price net of the loss the
+  delivery would pay), not a stronger multiplier; and a line-shaped map (barrier belts), which is
+  the one shape a push can walk around. Both are separate plans.

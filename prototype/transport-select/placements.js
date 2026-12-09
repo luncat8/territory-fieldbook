@@ -228,8 +228,9 @@ function unifiedSuction(f, item, plane, want) {
 	return reachSum;
 }
 
-// Cell and unified placement move: the bounded gradient push. The unified placement keeps a share
-// of every crossing as waste, so a long haul visibly costs stock. Both run the same share law on
+// Cell and unified placement move: the bounded gradient push. A cell charges each edge it crosses
+// with the map's loss there, the unified placement keeps a share of every crossing, and both book it
+// to waste, so a long haul visibly costs stock. Both run the same share law on
 // purpose: it was tried with a Darcy law instead (budget = rate·dt·Σ g·c, the physically correct
 // law for a plane whose potential is its own stock) and unified got *slower*, 3.61 → 2.39 coal in
 // 180 s, because the share law's magnitude-blind release is what keeps a thin film moving at all.

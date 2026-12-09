@@ -10,18 +10,59 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 ## Transport loss map
 
 A deterministic, periodic three-octave value-noise plane is independent of the flat terrain.
-Each topology is normalized to 1×–10× and shown on a fixed linear palette, including on the
-strip. Moving one cell loses `1 − exp(−0.001 × mean endpoint multiplier)` of cargo; partial
-parcel and truck movement uses the corresponding fractional distance. Cell and unified pushes,
-parcels and road fleet book the lost stock as waste. Unified also retains its original 2% loss;
-instant depot contracts have no physical path and are exempt. Prices are an experimental transport
-signal, not a monetary valuation of that exact loss rate: diffusion, gas and telegraph scale local
-leak by the multiplier; Bellman scales step cost and Dijkstra discounts exponentially per edge,
-which keeps a nonzero gradient over long or expensive routes. Unified has no price solver.
+Each topology builds the same shape and normalizes it to 0..1 once; `gridLossSet(max)` then
+rescales that shape (never rescaled in place, so it is idempotent) to 1×–max×, holding the raw
+plane beside the scaled one. The slider sets `max` from 2 to 20 and defaults to 10; every change
+is a live map edit (`runSetLoss`): stock, depots and the clock keep going and the held price fields
+are dropped so the next solve reads the new ground. The map is drawn on the live ceiling.
 
-The historical flat-loss measurements below predate this map. With loss enabled, the 180 s
-benchmark's last 120 s means are cell 0.362, depot 1.000, unified 0.013, parcels 0.352 and road
-0.335 items/s. A sharper Bellman β does not guarantee higher throughput on heterogeneous ground.
+Moving one cell loses `1 − exp(−LOSS_RATE × mean endpoint multiplier)` of cargo, with
+`LOSS_RATE = 0.001`: **on the default 8× map a 12-cell haul keeps 94 % of its load at 1×, 82 % at
+8× and 52 % at 20×** (mean multiplier on the fixture row: 2.2 / 4.0 / 6.2). Partial parcel and
+truck movement uses the corresponding fractional distance, so a fine gradient costs the same per
+cell as a coarse one — a delivered unit pays the loss of each cell it crosses, however many ticks a
+cell takes. The charge is per edge crossed, which is why the slider has to be strong to matter:
+at 0.1 %/cell (the seeded first version) a 12-cell trip cost 3 % at 10×, and the map barely moved
+the price field, the route or the throughput. At `LOSS_RATE = 0.01` a 20× map halved the haul and
+stalled the pair; 0.001 is the setting where the top of the slider still trades (T.10).
+
+Cell and unified pushes, parcels and the road fleet book the lost stock as waste. Unified also
+retains its original 2 % loss. Instant depot contracts have no physical path and are exempt.
+
+Prices are an experimental transport signal, not a monetary valuation of that exact loss rate:
+diffusion, gas and telegraph scale local leak by the multiplier; Bellman scales step cost and
+Dijkstra discounts exponentially per edge, which keeps a nonzero gradient over long or expensive
+routes. Unified has no price solver. Two things about that signal, measured in T.10:
+
+- **The field's height reacts strongly** — mean absolute change against a flat map at 10× is
+  +72 % (diffusion), +75 % (gas), +75 % (telegraph), +57 % (dijkstra), +34 % (bellman); at 20×
+  it is 80 % or more for four of the five.
+- **The field's route reacts almost not at all on this map.** The steepest-ascent direction from
+  the mine changes on 17–19 % of cells (diffusion, gas, telegraph), 52–53 % (dijkstra, largest of
+  all) and 29–34 % (bellman) — and yet every ascent still walks the straight row. T.10 has the
+  mechanism: on this shape the straight road is also the cheapest road, at every setting.
+
+The benchmark on the default 10× map (`node bench.js 180`, rate over the last 120 s):
+
+| placement | coal/s | ms/tick | solver spread | waste |
+|---|---:|---:|---:|---:|
+| `depot` | **1.000** | 0.153 | 0.000 | 0.00 |
+| `cell` | 0.362 | 0.154 | 0.031 | 5.6–6.0 |
+| `parcels` | 0.352 | 0.145 | 0.015 | 4.3–4.4 |
+| `road` | 0.335 | 0.152 | 0.000 | 5.0 |
+| `unified` | 0.013 | 0.156 | 0.000 | 8.7 |
+
+On `cell` at 10×: `diffusion` 0.376 ≥ `telegraph` 0.371 > `gas` 0.361 ≈ `bellman` 0.356 >
+`dijkstra` 0.346. The slider, `cell` under `diffusion` (180 s means, the same runs as the 2×/5×/10×
+columns of `node bench.js`): 0.497 at 2×, 0.448 at 5×, 0.376 at 10×, 0.268 at 20×. Five-minute
+windows show the staircase and the floor: 0.53 / 0.50 / 0.45 / 0.40 at 2×, 0.49 / 0.39 / 0.29 / 0.22
+at 10×, 0.43 / 0.28 / 0.17 / 0.10 at 20× — and a flat 1× map still reads 0.52 / 0.43 / 0.35 / 0.28,
+because a closed two-depot cycle queues stock above its safety floor over any distance (T.10). The
+all-range table (every solver × placement, 1× / 5× / 10× / 20×) is
+`node experiments/transport-loss-range.js`: `cell` 0.534 / 0.480 / 0.420 / 0.322 under diffusion
+and 0.534 / 0.473 / 0.381 / 0.290 under dijkstra, `parcels` 0.463 / 0.434 / 0.400 / 0.338,
+`road` 0.444 / 0.412 / 0.376 / 0.311, `depot` 1.000 throughout, `unified` 0.017 / 0.016 / 0.015 /
+0.014.
 
 ## T.1 Fixture
 
@@ -138,6 +179,11 @@ starves it in between — measured 0.30 items/s with 86 s of stall in 180 s agai
 
 Coal items/s, averaged over the five solvers, with the spread across solvers in brackets. Gold
 tracks coal within 0.02 everywhere. Full 25-pair table: `node bench.js [seconds]`.
+
+**These numbers predate the transport loss map** (they are the loss-free fixture, kept because the
+engine comparisons they support are still the reference). The with-loss numbers are in the section
+above and in T.10; at the default 10× map `cell` reads 0.362 and `parcels` 0.352, and the ordering
+of the solvers on `cell` stays inside the spread except where T.10 says otherwise.
 
 | placement | coal/s | ms/tick | solver spread | mean flight | waste |
 |---|---:|---:|---:|---:|---:|
@@ -435,3 +481,75 @@ third of the frame) or when several fields run at once. The one case where CPU f
 `dijkstra` under stock feedback: re-solving on every stock move takes it from 0.006 to 0.012 ms/tick
 on `cell` and to 0.056 on `parcels` (3 766 solves in 60 s), still far below `bellman`, and it is the
 price of a field that is not lying. Holding it longer than its inputs hold is how the T.2 bug happened.
+
+## T.10 What the loss map actually does (measured)
+
+The question this answers: the loss map is visible on its own pane, yet the price fields, the
+routes and the throughput barely moved when it was first added (0.1 %/cell base, 1×–10×). Three
+separate effects were hiding there, and only one of them is the map's fault.
+
+### 1. The charge was too small to see
+
+Moving one cell is `1 − exp(−LOSS_RATE × mean m)`. At `LOSS_RATE = 0.001` and the fixture's mean
+multiplier of ~2.4, a **12-cell haul loses 3 %** of its load — less than the run-to-run noise of the
+cycle. The table below is `cell`, first 300 s in 75 s windows (`node probe.js`-style headless run):
+
+| base rate | 1× trip kept | 10× trip kept | 20× trip kept | 20×, fifth minute |
+|---|---:|---:|---:|---:|
+| 0.001 (shipped) | 94 % | 87 % | 76 % | 0.10 items/s |
+| 0.0015 | 96 % | 82 % | 60 % | 0.03 |
+| 0.003 | 92 % | 77 % | 37 % | stalls |
+
+(`trip kept = exp(−rate × 12 × mean m)`, with the row's mean multiplier 2.4 / 4.0 / 6.2.)
+
+The first version also let the map scale that 0.1 % rate, so at the default 10× a trip cost the
+same 3 %. What the slider would have shown is the 20× column of the 0.003 row — a pair that starves
+halfway through the first minute. The shipped setting is 0.001 with a 1×–20× map, default 10×,
+which keeps the cycle trading at the top of the slider (`cell` 0.268 items/s at 20×, `road` 0.258,
+`parcels` 0.285, 180 s means).
+
+### 2. The price fields do react — the routes do not
+
+Against a flat-loss field, mean absolute change per cell at 10×, and the share of cells whose
+steepest-ascent direction changes:
+
+| solver | mean |Δprice/price| at 10× | at 20× | ascent direction changes at 10× | at 20× |
+|---|---:|---:|---:|---:|
+| `diffusion` | 72 % | 84 % | 17 % | 19 % |
+| `gas` | 75 % | 86 % | 17 % | 19 % |
+| `telegraph` | 75 % | 86 % | 18 % | 19 % |
+| `dijkstra` | 57 % | 80 % | **52 %** | 53 % |
+| `bellman` | 34 % | 48 % | 29 % | 34 % |
+
+`dijkstra` is the one solver whose *heading map* is rewritten by the ground — half the map points
+somewhere new — and it is the one the eye catches first. But follow any field from the mine to the
+buyer and it walks the straight row at every setting, because on this noise the straight row is
+also the cheapest row. The first octave is a 4×4 lattice smoothed into a blobby 4×4 period: the
+expensive ground sits in broad lobes, and any 12-cell haul can thread between them without
+detouring. A test that reshaped the map (sharper octaves, ridges, a finer period) can produce a
+detour, but it stops being the map every number in this plan was measured on, so the shape stays
+and the finding is recorded here instead.
+
+What would make routes turn is not a stronger multiplier but a different question: a *cost-weighted*
+field (price per unit delivered, loss included) rather than a price that merely decays, or a map
+with line-like obstacles. Both are follow-ups, not knobs.
+
+### 3. The throughput has a floor that is not the map
+
+The closed pair is a queue: the seller offers only stock above its `safety` floor of 2, so whatever
+sits above the floor keeps circulating through the map to be drained. On a flat 1× map, with no
+loss at all, `cell` still reads 0.52 / 0.43 / 0.35 / 0.28 items/s in four 75 s windows. The decay is
+the queueing of a supply cycle whose depot floor is small, not the map. The loss map multiplies it
+(0.43 / 0.28 / 0.17 / 0.10 at 20×), and the union is why a high setting "keeps getting worse" for
+minutes. Galvanic check: raising `FIXTURE.safety` makes it worse, not better (safety 4 reads
+0.31 / 0.19 / 0.12 / 0.07 over 600 s at 10×, safety 6 reads 0.18 / …), so the cycle is transport-
+limited at every setting; the floor belongs to the fixture, and T.10 records it rather than tuning
+it away.
+
+### The slider
+
+`gridLossSet(max)` rescales the raw shape (kept beside the scaled plane, so repeated 10 → 20 → 10
+round-trips are identical) to `1 + (max − 1) · shape^1.5`, ceiling clamped to 2..20. It is a live
+edit: `runSetLoss` drops the held price fields and leaves stock, depots and the clock alone, so a
+change can be watched on the same cycle it lands on. The loss pane scales to the live ceiling, the
+inspector prints both `m×` and `%/cell`, and the intro quote follows the same numbers.

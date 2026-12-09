@@ -1,4 +1,4 @@
-// Owns: torus geometry — size modes, wrapped neighbour tables, edge conductance, loss noise and shortest-image distance.
+// Owns: torus geometry — size modes, wrapped neighbour tables, edge conductance, the loss map and shortest-image distance.
 // Edit for: map sizes, terrain packs and the conductance law shared by every engine.
 'use strict';
 
@@ -19,6 +19,8 @@ const grid = {
 	n: GRID_SIZES.map[0] * GRID_SIZES.map[1],
 	terrain: null,
 	loss: null,
+	lossRaw: null,
+	lossMax: 1,
 	speed: null,
 	cond: null,
 	neighbor: null,
@@ -72,8 +74,10 @@ function gridBuild(w, h, terrain) {
 	return { w, h, n, speed, cond, neighbor };
 }
 
-// Seeded, seamless value noise on the torus. Normalize once per topology to the full 1×–10× range.
-function gridLoss(w, h, seed = 7) {
+// Seeded, seamless value noise on the torus. Kept as it was (three smooth octaves from period 4,
+// 0..1 after the normalization): every measurement this lab has made of its price fields and its
+// routes was made on this shape, and a reshaped map would make those numbers a different map's.
+function gridLossNoise(w, h, seed = 7) {
 	const values = new Float64Array(w * h);
 	const hash = (x, y, octave) => {
 		let v = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed + octave * 1013, 2147483647)) | 0;
@@ -95,13 +99,34 @@ function gridLoss(w, h, seed = 7) {
 		values[y * w + x] = value;
 		min = Math.min(min, value); max = Math.max(max, value);
 	}
-	for (let i = 0; i < values.length; i++) values[i] = 1 + 9 * Math.pow(Math.max(0, (values[i] - min) / (max - min || 1)), 1.5);
+	for (let i = 0; i < values.length; i++) values[i] = Math.max(0, (values[i] - min) / (max - min || 1));
 	return values;
 }
 
-// Fraction lost per cell of travel; distance, not frame count, controls the charge.
+// The 1.5 power puts more of the map near 1× and the contrast into narrow bad bands, so the map
+// reads as mostly passable ground with a few expensive belts. Raise it for quieter ground, lower it
+// for more of it.
+const LOSS_SHAPE = 1.5;
+const gridLossShape = t => Math.pow(t, LOSS_SHAPE);
+
+// Loss per cell crossed is 1 − exp(−LOSS_RATE × multiplier). At 0.001 a 12-cell haul keeps 94 % of
+// its load at 1×, 87 % at the default 10× and 76 % at 20×: the top of the slider still trades
+// (T.10) while the map stays visible in every solver's field. 1 %/cell starved the pair even at 1×;
+// 0.15 % left the top of the slider (60 % kept on a trip) as slow as the bottom used to look.
 const LOSS_RATE = 0.001;
+const LOSS_MAX = 20;          // the slider's ceiling
+const LOSS_DEFAULT = 10;      // the map a fresh run starts on
 const lossEdge = (a, b) => (grid.loss[a] + grid.loss[b]) * 0.5;
+
+// Rescale the plane to 1×–max× from the raw shape, never from the scaled plane, so the setter is
+// idempotent and the range slider only changes how bad the bad ground is, not where it is.
+function gridLossSet(max = LOSS_MAX) {
+	const ceiling = Math.min(LOSS_MAX, Math.max(2, Math.round(Number(max) || LOSS_MAX)));
+	const raw = grid.lossRaw, loss = grid.loss;
+	for (let i = 0; i < loss.length; i++) loss[i] = 1 + (ceiling - 1) * gridLossShape(raw[i]);
+	grid.lossMax = ceiling;
+	return ceiling;
+}
 
 // Rebuild for a size mode. Planes are owned by `fields` and reset separately, so a topology
 // switch is this one call plus `fieldReset`.
@@ -112,7 +137,9 @@ function gridReset(mode = 'map', terrainKind = GRID_TERRAIN.MEADOW) {
 	grid.h = size[1];
 	grid.n = grid.w * grid.h;
 	grid.terrain = new Uint8Array(grid.n).fill(terrainKind);
-	grid.loss = gridLoss(grid.w, grid.h);
+	grid.lossRaw = gridLossNoise(grid.w, grid.h);
+	grid.loss = new Float64Array(grid.n);
+	gridLossSet(LOSS_DEFAULT);
 	const built = gridBuild(grid.w, grid.h, grid.terrain);
 	grid.speed = built.speed;
 	grid.cond = built.cond;
@@ -128,6 +155,7 @@ function gridName(i) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		GRID_DT, GRID_SIZES, GRID_TERRAIN, TERRAIN_SPEED, TERRAIN_NAME, GRID_STEP_X, GRID_STEP_Y,
-		grid, gridBuild, gridLoss, LOSS_RATE, lossEdge, gridReset, gridCell, gridName, gridDistance, wrapX, wrapY, shortDx, shortDy, gridEdge
+		grid, gridBuild, gridLossNoise, gridLossShape, gridLossSet, LOSS_RATE, LOSS_MAX, LOSS_DEFAULT, lossEdge,
+		gridReset, gridCell, gridName, gridDistance, wrapX, wrapY, shortDx, shortDy, gridEdge
 	};
 }

@@ -59,8 +59,11 @@ const dirSpeed = new Float64Array(4);
 
 // Share law from `map-kernels.js`: weight g·c over the unweighted gradient sum, so slow ground
 // keeps its absolute speed budget. Every send is donor-bounded and receiver-room bounded, so the
-// pass is conservative for any stock, any dt and any potential shape. `loss` is the share a move
-// keeps in transit — the unified placement's waste, booked to fields.lost, never silently dropped.
+// pass is conservative for any stock, any dt and any potential shape. `loss` is the unified
+// placement's own per-crossing waste and `mapLoss` charges the map: every send crosses one edge, so
+// a delivered unit pays one cell of `1 − exp(−LOSS_RATE × m)` per hop it travels, and a finer
+// gradient changes how many ticks a hop takes, never how much it costs. Both shares are booked to
+// fields.lost, never silently dropped.
 function pushAmount(item, potential, rate, dt, loss, downhill, mapLoss = false) {
 	const plane = amountPlane(item);
 	const next = fields.next;
@@ -172,18 +175,21 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 }
 
 // One Jacobi pass plus a decay factor: next = (cur + mix · Σ c·(nbr − cur)) · keep. The torus has
-// no border, so all four edges always exist and the loop never branches on geometry.
-function diffusePlane(plane, mix, keep, loss = null) {
+// no border, so all four edges always exist and the loop never branches on geometry. `decay` is the
+// leak rate; a loss plane turns it into keep^(loss) = exp(decay·ln(keep)·loss), one exp per cell.
+function diffusePlane(plane, mix, keep, decay = 0) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
+	const loss = decay > 0 ? grid.loss : null;
+	const rate = Math.log(keep) * decay;
 	for (let i = 0; i < grid.n; i++) {
 		const at = i * 4;
 		const delta = cond[at] * (plane[neighbor[at]] - plane[i])
 			+ cond[at + 1] * (plane[neighbor[at + 1]] - plane[i])
 			+ cond[at + 2] * (plane[neighbor[at + 2]] - plane[i])
 			+ cond[at + 3] * (plane[neighbor[at + 3]] - plane[i]);
-		next[i] = (plane[i] + mix * delta) * (loss ? Math.pow(keep, loss[i]) : keep);
+		next[i] = (plane[i] + mix * delta) * (loss ? Math.exp(rate * loss[i]) : keep);
 	}
 	plane.set(next);
 }
