@@ -37,12 +37,15 @@ const app = {
 const APP_WORK_INPUT = ['mine-work', 'works-work'];
 const APP_WORK_OUTPUT = ['mine-work-value', 'works-work-value'];
 const APP_FACILITY_POSITION = ['mine-position', 'works-position'];
-const APP_VIEWS = ['auto', 'amount', 'price'];
-const APP_VIEW_LABEL = { auto: 'Both', amount: 'Amount only', price: 'Price only' };
+const APP_VIEWS = ['auto', 'amount', 'price', 'loss'];
+const APP_VIEW_LABEL = { auto: 'Both', amount: 'Amount only', price: 'Price only', loss: 'Loss only' };
 
 function appBoot() {
 	app.amountPlot = new FieldCanvas($('amount-map'), rampLut(RAMP_STOCK), 'amount');
 	app.pricePlot = new FieldCanvas($('price-map'), rampLut(RAMP_PRICE), 'price');
+	app.lossPlot = new FieldCanvas($('loss-map'), rampLut(RAMP_LOSS), 'loss');
+	app.lossPlot.showFlow = false;
+	$('loss-ramp').style.background = rampCss(RAMP_LOSS);
 	$('amount-ramp').style.background = rampCss(RAMP_STOCK);
 	$('price-ramp').style.background = rampCss(RAMP_PRICE);
 	appBuildSelectors();
@@ -134,7 +137,7 @@ function appBindInput() {
 		input.addEventListener('input', () => appSetWorkSpeed(f, input.value));
 	}
 	document.addEventListener('keydown', appKey);
-	for (const canvas of [$('amount-map'), $('price-map')]) {
+	for (const canvas of [$('amount-map'), $('price-map'), $('loss-map')]) {
 		canvas.addEventListener('pointerdown', appDragStart);
 		canvas.addEventListener('pointermove', appPointerMove);
 		canvas.addEventListener('pointerup', appDragEnd);
@@ -161,7 +164,7 @@ function appWorkSpeedControls() {
 }
 
 function appDragStart(event) {
-	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : event.currentTarget === $('loss-map') ? app.lossPlot : app.pricePlot;
 	plot.fit();
 	const cell = appCellAt(event, plot, false);
 	if (cell < 0) return;
@@ -180,7 +183,7 @@ function appDragStart(event) {
 // not leave a trail of half-ticked routes; the run resumes on drop where it left off.
 function appPointerMove(event) {
 	if (app.dragging < 0) return appHover(event);
-	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : event.currentTarget === $('loss-map') ? app.lossPlot : app.pricePlot;
 	plot.fit();
 	const cell = appCellAt(event, plot, true);
 	const other = 1 - app.dragging;
@@ -236,6 +239,7 @@ function appKey(event) {
 	if (event.key === '1') appSetView('auto');
 	if (event.key === '2') appSetView('amount');
 	if (event.key === '3') appSetView('price');
+	if (event.key === '4') appSetView('loss');
 }
 
 function appRequested() {
@@ -247,7 +251,7 @@ function appRequested() {
 }
 
 function appTitle() {
-	$('map-title').textContent = `${ITEM_WORD[app.item]} · amount and price`;
+	$('map-title').textContent = `${ITEM_WORD[app.item]} · amount, price and loss`;
 }
 
 function appPositionReadout() {
@@ -324,6 +328,7 @@ function appPaint() {
 	if (!app.amountPlot) return;
 	app.amountPlot.paint(app.item);
 	app.pricePlot.paint(app.item);
+	app.lossPlot.paint(app.item);
 }
 
 function appReadout() {
@@ -456,7 +461,7 @@ function appCell(tr, text) {
 }
 
 function appHover(event) {
-	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
+	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : event.currentTarget === $('loss-map') ? app.lossPlot : app.pricePlot;
 	plot.fit();
 	const rect = event.currentTarget.getBoundingClientRect();
 	const x = Math.floor((event.clientX - rect.left) / plot.cellW);
@@ -468,7 +473,7 @@ function appHover(event) {
 	if (cell === app.hover) return;
 	app.hover = cell;
 	const amount = app.amountPlot.planeFor(app.item), price = app.pricePlot.planeFor(app.item);
-	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])}`
+	$('inspect').textContent = `${gridName(cell)} · ${ITEM_WORD[app.item]} ${appScaleNumber(amount[cell])} on map · price ${appScaleNumber(price[cell])} · loss ${grid.loss[cell].toFixed(2)}×`
 		+ (owner >= 0 ? ` · ${FACILITY_NAME[owner]} (out ${FACILITY_TAG[owner]})` : '');
 }
 

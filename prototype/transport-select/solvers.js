@@ -25,7 +25,7 @@ const SOLVER_NOTE = {
 	bellman: 'Soft-min over neighbour cost; β slides from diffusion toward shortest path.'
 };
 
-// Haul is priced per *meadow* step, then scaled by the terrain: cost(c) = SOLVER_COST · meadow / c.
+// Haul is priced per *meadow* step, scaled by terrain and the independent loss multiplier.
 // One double division (as earlier drafts had it) doubles the cost and cuts a 16-cell chain's reach
 // to nothing, which reads as a broken solver instead of an honest reach limit.
 const SOLVER_COST = 0.03;
@@ -99,11 +99,11 @@ function solverDiffuse(sim, item, dt) {
 	const cell = sim.cells[inputSite(item)];
 	const bid = solverBid(sim, item);
 	if (bid > price[cell]) price[cell] = bid;
-	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt));
+	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt), grid.loss);
 }
 
 // Gas — pressure as a compressible density: conservative edge flux between clipped potentials, a
-// buyer that injects demand and a uniform leak. The source-plus-leak pair has a linear steady state,
+// buyer that injects demand and a loss-dependent leak. The source-plus-leak pair has a linear steady state,
 // so the ramp prices the haul honestly; κ is large enough that the front arrives like a wave.
 function solverGas(sim, item, dt) {
 	const size = grid.n;
@@ -136,8 +136,8 @@ function solverGas(sim, item, dt) {
 			}
 		}
 	}
-	for (let i = 0; i < size; i++) price[i] = (next[i] < priceEngine.cap ? next[i] : priceEngine.cap) * keep;
-	for (let i = 0; i < size; i++) plane[i] = next[i] * keep;
+	for (let i = 0; i < size; i++) price[i] = (next[i] < priceEngine.cap ? next[i] : priceEngine.cap) * Math.pow(keep, grid.loss[i]);
+	for (let i = 0; i < size; i++) plane[i] = next[i] * Math.pow(keep, grid.loss[i]);
 }
 
 // Telegraph — ∂²u/∂t² + γ·∂u/∂t = c²·∇²u, two buffers, one stencil pass. The front is fast and the
@@ -160,13 +160,13 @@ function solverTelegraph(sim, item, dt) {
 		wave[i] = (wave[i] * damp + priceEngine.wave * lap * dt) * 0.999;
 	}
 	for (let i = 0; i < size; i++) {
-		const next = (price[i] + wave[i] * dt) * keep;
+		const next = (price[i] + wave[i] * dt) * Math.pow(keep, grid.loss[i]);
 		price[i] = next > 0 ? next : 0;
 	}
 	price[cell] += SOLVER_SOURCE * solverBid(sim, item) * dt;
 }
 
-// Dijkstra — the delivered price: the buyer bid discounted by the cheapest haul back to the buyer,
+// Dijkstra — the delivered price: the buyer bid exponentially discounted by the cheapest haul,
 // solved on a max-heap (negated keys on the min-heap) and held while its inputs still hold.
 //
 // Holding it is only safe while nothing it read has moved, and two things move every tick: the bid
@@ -214,7 +214,7 @@ function solverDijkstra(sim, item, dt, clock) {
 			const j = neighbor[i * 4 + k];
 			const c = cond[i * 4 + k];
 			if (c <= 0) continue;
-			const reach = value - solverStepCost(c) * (stock ? 1 + SOLVER_STOCK * stock[j] / CELL_CAP : 1);
+			const reach = value * Math.exp(-solverStepCost(c) * lossEdge(i, j) * (stock ? 1 + SOLVER_STOCK * stock[j] / CELL_CAP : 1));
 			if (reach <= 0 || visit[j] === stamp) continue;
 			if (keyStamp[j] === stamp && keys[j] >= -reach) continue;
 			keyStamp[j] = stamp;
@@ -265,7 +265,7 @@ function solverBellman(sim, item, dt) {
 		const at = i * 4;
 		// Hauling out of a glutted cell costs more, so its cost-to-market — and with it its price —
 		// sits lower than its neighbours'. The same rule Dijkstra charges on the edge it relaxes.
-		const own = stock ? 1 + SOLVER_STOCK * stock[i] / CELL_CAP : 1;
+		const own = grid.loss[i] * (stock ? 1 + SOLVER_STOCK * stock[i] / CELL_CAP : 1);
 		let m = Infinity;
 		for (let k = 0; k < 4; k++) {
 			const c = cond[at + k];

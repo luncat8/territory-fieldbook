@@ -154,7 +154,7 @@ Standalone transfer-engine comparison on a 32×32 torus with a coal ⇄ gold fac
 
 | File | Globals / classes | Current responsibility |
 |---|---|---|
-| `grid.js` | `GRID_SIZES`, `grid`, `gridBuild`, `gridReset`, `gridCell`, `gridDistance`, `shortDx`, `shortDy` | Torus size modes (`map` 32×32, `strip` 3×32), wrapped neighbour table, edge conductance |
+| `grid.js` | `GRID_SIZES`, `grid`, `gridBuild`, `gridLoss`, `LOSS_RATE`, `lossEdge`, `gridReset`, `gridCell`, `gridDistance`, `shortDx`, `shortDy` | Torus geometry, edge conductance, seeded loss multipliers and travel loss rate |
 | `heap.js` | `heap`, `heapReset`, `heapPush`, `heapPop` | One preallocated binary min-heap for the delivered-price solver |
 | `trade.js` | `FIXTURE`, `scenarioReset`, `scenarioProduce`, `scenarioOffer`, `scenarioRoom`, `scenarioAccept`, `scenarioNewLedger`, `scenarioStripStock`, `ITEM_*`, `FACILITY_*` | Coal ⇄ gold cycle, facility positions and work speeds, depots and gate rules, clear's stock pass |
 | `fields.js` | `fields`, `fieldReset`, `amountPlane`, `pricePlane`, `pushAmount`, `pushAll`, `diffusePlane` | Amount/price planes, donor-bounded gradient push, flux read-out |

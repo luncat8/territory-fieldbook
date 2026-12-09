@@ -152,3 +152,11 @@
   validate item 0's staleness.
 - next step suggestion: if the map grows past ~2048 cells, wire `runStep`'s stride to a UI control and
   re-run `rate.js` — the bellman number (0.6 ms at 4096 cells) is where a stride starts to matter.
+
+## 2026-12-09 — transport loss map
+
+- Changed: added deterministic periodic 2D loss noise, a fixed 1×–10× map and inspector, loss-aware price fields, and distance-based waste for cell, unified, parcel and road transport. Instant depot contracts remain exempt; unified has no separate price solver.
+- Validation: lab 72/72; experiment tests 77/77; main smoke, DOM smoke and map views passed. Syntax checks and `git diff --check` passed. A combined test run exceeded the 180 s timeout, so the suites were run separately. `bench.js 180` loss-on mean coal/s: cell 0.362, depot 1.000, unified 0.013, parcels 0.352, road 0.335; all residuals < 6e-13, slowest measured tick 0.365 ms under concurrent load. `rate.js` completed.
+- Decisions: normalized seeded noise wraps with the torus; a 0.1% per-cell base rate is multiplied by the map and charged by distance, not by frame. Price attenuation is a separate tuning signal, not a claim of monetary parity with physical waste. Exponential Dijkstra discount preserves long-range gradients; all five solvers are tested against both uniform extremes and the actual noise map.
+- Pitfalls: heterogeneous routes invalidate the old claim that a sharper Bellman β must increase throughput; the gate now checks that all tested β values remain live.
+- Next: compare player-selected seeds and calibrated price/physical-loss coupling if the prototype graduates to the main game.

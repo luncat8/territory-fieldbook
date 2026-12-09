@@ -88,7 +88,7 @@ test('boot builds the pickers and starts one frame loop', () => {
 	assert.equal(elements.get('placement').children.length, 5, 'five item placements');
 	assert.equal(elements.get('item').children.length, 2);
 	assert.equal(elements.get('solver-rate').children.length, 4, 'four price-field strides');
-	assert.equal(elements.get('view-tabs').children.length, 3);
+	assert.equal(elements.get('view-tabs').children.length, 4);
 	assert.equal(frames.length, 1, 'the frame loop must start exactly once');
 	const state = simRun('app');
 	assert.equal(state.running, true);
@@ -348,4 +348,15 @@ test('the race table renders one row per solver x placement pair', () => {
 	assert.equal(first.children.length, 9, 'nine columns per row');
 	assert.equal(elements.get('race-body').children.filter(row => row.className === 'best').length, 25,
 		'equal totals mark every row as tied-best, never an arbitrary winner');
+});
+
+
+test('loss pane renders the multiplier and can be selected', () => {
+	const { simRun, elements, document } = boot();
+	const result = simRun("[app.lossPlot.min, app.lossPlot.max, app.lossPlot.planeFor(0).length]");
+	assert.deepEqual(Array.from(result), [1, 10, 1024]);
+	const button = Array.from(elements.get('view-tabs').children).find(b => b.dataset.view === 'loss');
+	assert.ok(button);
+	button.listeners.click[0]();
+	assert.equal(document.body.dataset.view, 'loss');
 });

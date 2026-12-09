@@ -7,6 +7,22 @@ and not in the scenario.
 Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.md`,
 `plan-worker-pressure.md`, `units-and-scales.md`, `engine-differences.md`.
 
+## Transport loss map
+
+A deterministic, periodic three-octave value-noise plane is independent of the flat terrain.
+Each topology is normalized to 1×–10× and shown on a fixed linear palette, including on the
+strip. Moving one cell loses `1 − exp(−0.001 × mean endpoint multiplier)` of cargo; partial
+parcel and truck movement uses the corresponding fractional distance. Cell and unified pushes,
+parcels and road fleet book the lost stock as waste. Unified also retains its original 2% loss;
+instant depot contracts have no physical path and are exempt. Prices are an experimental transport
+signal, not a monetary valuation of that exact loss rate: diffusion, gas and telegraph scale local
+leak by the multiplier; Bellman scales step cost and Dijkstra discounts exponentially per edge,
+which keeps a nonzero gradient over long or expensive routes. Unified has no price solver.
+
+The historical flat-loss measurements below predate this map. With loss enabled, the 180 s
+benchmark's last 120 s means are cell 0.362, depot 1.000, unified 0.013, parcels 0.352 and road
+0.335 items/s. A sharper Bellman β does not guarantee higher throughput on heterogeneous ground.
+
 ## T.1 Fixture
 
 - **32 × 32 cells, torus.** Both axes wrap; every neighbour lookup goes through the shared table,

@@ -1,4 +1,4 @@
-// Owns: torus geometry — size modes, wrapped neighbour tables, edge conductance, shortest-image distance.
+// Owns: torus geometry — size modes, wrapped neighbour tables, edge conductance, loss noise and shortest-image distance.
 // Edit for: map sizes, terrain packs and the conductance law shared by every engine.
 'use strict';
 
@@ -18,6 +18,7 @@ const grid = {
 	h: GRID_SIZES.map[1],
 	n: GRID_SIZES.map[0] * GRID_SIZES.map[1],
 	terrain: null,
+	loss: null,
 	speed: null,
 	cond: null,
 	neighbor: null,
@@ -71,6 +72,37 @@ function gridBuild(w, h, terrain) {
 	return { w, h, n, speed, cond, neighbor };
 }
 
+// Seeded, seamless value noise on the torus. Normalize once per topology to the full 1×–10× range.
+function gridLoss(w, h, seed = 7) {
+	const values = new Float64Array(w * h);
+	const hash = (x, y, octave) => {
+		let v = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed + octave * 1013, 2147483647)) | 0;
+		v = Math.imul(v ^ (v >>> 13), 1274126177);
+		return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+	};
+	let min = Infinity, max = -Infinity;
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+		let value = 0;
+		for (let o = 0; o < 3; o++) {
+			const period = 4 << o, fx = (x + 0.5) * period / w, fy = (y + 0.5) * period / h;
+			const ix = Math.floor(fx), iy = Math.floor(fy);
+			let tx = fx - ix, ty = fy - iy;
+			tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+			const a = hash(ix % period, iy % period, o), b = hash((ix + 1) % period, iy % period, o);
+			const c = hash(ix % period, (iy + 1) % period, o), d = hash((ix + 1) % period, (iy + 1) % period, o);
+			value += (a + (b - a) * tx + (c + (d - c) * tx - a - (b - a) * tx) * ty) / (1 << o);
+		}
+		values[y * w + x] = value;
+		min = Math.min(min, value); max = Math.max(max, value);
+	}
+	for (let i = 0; i < values.length; i++) values[i] = 1 + 9 * Math.pow(Math.max(0, (values[i] - min) / (max - min || 1)), 1.5);
+	return values;
+}
+
+// Fraction lost per cell of travel; distance, not frame count, controls the charge.
+const LOSS_RATE = 0.001;
+const lossEdge = (a, b) => (grid.loss[a] + grid.loss[b]) * 0.5;
+
 // Rebuild for a size mode. Planes are owned by `fields` and reset separately, so a topology
 // switch is this one call plus `fieldReset`.
 function gridReset(mode = 'map', terrainKind = GRID_TERRAIN.MEADOW) {
@@ -80,6 +112,7 @@ function gridReset(mode = 'map', terrainKind = GRID_TERRAIN.MEADOW) {
 	grid.h = size[1];
 	grid.n = grid.w * grid.h;
 	grid.terrain = new Uint8Array(grid.n).fill(terrainKind);
+	grid.loss = gridLoss(grid.w, grid.h);
 	const built = gridBuild(grid.w, grid.h, grid.terrain);
 	grid.speed = built.speed;
 	grid.cond = built.cond;
@@ -95,6 +128,6 @@ function gridName(i) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		GRID_DT, GRID_SIZES, GRID_TERRAIN, TERRAIN_SPEED, TERRAIN_NAME, GRID_STEP_X, GRID_STEP_Y,
-		grid, gridBuild, gridReset, gridCell, gridName, gridDistance, wrapX, wrapY, shortDx, shortDy, gridEdge
+		grid, gridBuild, gridLoss, LOSS_RATE, lossEdge, gridReset, gridCell, gridName, gridDistance, wrapX, wrapY, shortDx, shortDy, gridEdge
 	};
 }

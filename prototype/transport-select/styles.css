@@ -58,9 +58,9 @@ input[type=checkbox] { accent-color: var(--accent); }
 .panel-head span { font: 10px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
 
 .maps { display: grid; gap: 10px; }
-body[data-view=auto] .maps { grid-template-columns: 1fr 1fr; }
-body[data-view=amount] .maps, body[data-view=price] .maps { grid-template-columns: 1fr; }
-body[data-view=amount] .pane[data-pane=price], body[data-view=price] .pane[data-pane=amount] { display: none; }
+body[data-view=auto] .maps { grid-template-columns: repeat(3, 1fr); }
+body[data-view=amount] .maps, body[data-view=price] .maps, body[data-view=loss] .maps { grid-template-columns: 1fr; }
+body[data-view=amount] .pane[data-pane=price], body[data-view=price] .pane[data-pane=amount], body[data-view=amount] .pane[data-pane=loss], body[data-view=price] .pane[data-pane=loss], body[data-view=loss] .pane:not([data-pane=loss]) { display: none; }
 @media (max-width: 720px) { body[data-view=auto] .maps { grid-template-columns: 1fr; } }
 .pane { min-width: 0; }
 .pane canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: #0a1114; image-rendering: pixelated; cursor: crosshair; touch-action: none; }

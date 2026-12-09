@@ -156,6 +156,9 @@ function parcelStep(sim, ledger, dt, priceOf) {
 		parcel.x[p] = wrapX(parcel.x[p] + GRID_STEP_X[k] * step);
 		parcel.y[p] = wrapY(parcel.y[p] + GRID_STEP_Y[k] * step);
 		ledger.effort += parcel.amount[p] * step / c;
+		const lost = parcel.amount[p] * (1 - Math.exp(-LOSS_RATE * lossEdge(here, j) * step));
+		parcel.amount[p] -= lost;
+		sim.waste[item] += lost;
 	}
 }
 

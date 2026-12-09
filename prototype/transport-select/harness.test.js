@@ -135,15 +135,12 @@ for (const solverId of SOLVER_IDS) {
 }
 
 test('both directions run, and the pair settles at a shared rate below its own capacity', () => {
-	// The fixture's measured steady state: a cell placement makes ~0.56 items/s of each item, a
-	// little over half of the 1/s each facility could do, because the two directions share one map
-	// and each depot only releases what sits above its safety floor. That is a result, not a
-	// defect: record the rate and require both directions to stay alive.
+	// The loss map and the shared corridor reduce throughput; both directions must stay alive.
 	for (const solverId of SOLVER_IDS) {
 		runReset(solverId, PLACE_CELL);
 		for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
 		const rate = simRun.sim.made[ITEM_COAL] / simRun.sim.seconds;
-		assert.ok(rate > 0.4 && rate < FIXTURE.rate, `${solverId}: steady rate ${rate.toFixed(2)}/s outside the measured band`);
+		assert.ok(rate > 0.3 && rate < FIXTURE.rate, `${solverId}: steady rate ${rate.toFixed(2)}/s outside the measured band`);
 		assert.ok(simRun.sim.stalled < 30, `${solverId}: chain stalled ${simRun.sim.stalled.toFixed(0)} s of 180`);
 	}
 });
@@ -265,9 +262,9 @@ test('the soft-min β sweep slides from diffusion to shortest path', () => {
 		reach.push(scenarioSummary(simRun.sim).coal);
 	}
 	priceEngine.beta = 4;
-	// The delivered-price ratio narrows as β grows: a sharper min reaches further on the same field,
-	// so throughput rises toward the Dijkstra row rather than falling.
-	assert.ok(reach[2] >= reach[0], `β sweep not monotone: ${reach.join(' ')}`);
+	// On heterogeneous ground a sharper route can concentrate flow and reduce throughput;
+	// require every β to keep the cycle alive rather than assuming monotone throughput.
+	assert.ok(reach.every(v => Number.isFinite(v) && v > 1), `β sweep stalled: ${reach.join(' ')}`);
 });
 
 test('a live move keeps every product, re-routes both directions, and conserves on every pair', () => {
@@ -424,4 +421,60 @@ test('clearing products clears hidden solver state', () => {
 	runClear();
 	assert.equal(planeSum(priceEngineState.gas), 0);
 	assert.equal(planeSum(priceEngineState.wave), 0);
+});
+
+
+test('loss noise is deterministic, bounded and spans the legend in both map modes', () => {
+	for (const [w, h] of Object.values(GRID_SIZES)) {
+		const a = gridLoss(w, h), b = gridLoss(w, h);
+		assert.deepEqual(a, b);
+		assert.ok(Math.abs(Math.min(...a) - 1) < 1e-9);
+		assert.ok(Math.abs(Math.max(...a) - 10) < 1e-9);
+		assert.ok(a.every(v => Number.isFinite(v) && v >= 1 && v <= 10));
+	}
+});
+
+test('every price solver responds to loss while retaining a gradient toward the buyer', () => {
+	for (const id of SOLVER_IDS) {
+		const samples = [];
+		for (const multiplier of [1, 10]) {
+			runReset(id, PLACE_CELL);
+			grid.loss.fill(multiplier);
+			for (let n = 0; n < 1800; n++) solverStep(simRun.sim, RUN_DT);
+			const buyer = simRun.sim.cells[inputSite(ITEM_COAL)];
+			const x = buyer % grid.w, y = Math.floor(buyer / grid.w);
+			const price = pricePlane(ITEM_COAL);
+			const near = price[gridCell(x + 2, y)], far = price[gridCell(x + 8, y)];
+			assert.ok(Number.isFinite(near) && near > far && far > 0, `${id} at ${multiplier}×: ${near}, ${far}`);
+			samples.push(far / price[buyer]);
+		}
+		assert.ok(samples[1] < samples[0], `${id} ignores loss: ${samples}`);
+	}
+});
+
+
+test('travel books loss as waste but instant depot contracts do not', () => {
+	for (const place of PLACE_IDS) {
+		runReset(SOLVER_DIFFUSE, place);
+		for (let n = 0; n < 1800; n++) runStep();
+		const waste = simRun.sim.waste[0] + simRun.sim.waste[1];
+		if (place === PLACE_DEPOT) assert.equal(waste, 0);
+		else assert.ok(waste > 0, `${place} did not book travel loss`);
+		for (const residual of runResidual()) assert.ok(Math.abs(residual) < RESIDUAL_MAX);
+	}
+});
+
+
+test('noise map produces a buyer-directed gradient on every price solver', () => {
+	for (const id of SOLVER_IDS) {
+		runReset(id, PLACE_CELL);
+		for (let n = 0; n < 1800; n++) solverStep(simRun.sim, RUN_DT);
+		for (let item = 0; item < ITEM_COUNT; item++) {
+			const buyer = simRun.sim.cells[inputSite(item)];
+			const seller = simRun.sim.cells[1 - inputSite(item)];
+			const price = pricePlane(item);
+			assert.ok(Number.isFinite(price[buyer]) && price[buyer] > price[seller] && price[seller] > 0,
+				`${id}, item ${item}: buyer ${price[buyer]}, seller ${price[seller]}`);
+		}
+	}
 });

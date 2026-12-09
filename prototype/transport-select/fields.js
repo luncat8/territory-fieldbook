@@ -61,7 +61,7 @@ const dirSpeed = new Float64Array(4);
 // keeps its absolute speed budget. Every send is donor-bounded and receiver-room bounded, so the
 // pass is conservative for any stock, any dt and any potential shape. `loss` is the share a move
 // keeps in transit — the unified placement's waste, booked to fields.lost, never silently dropped.
-function pushAmount(item, potential, rate, dt, loss, downhill) {
+function pushAmount(item, potential, rate, dt, loss, downhill, mapLoss = false) {
 	const plane = amountPlane(item);
 	const next = fields.next;
 	const cond = grid.cond;
@@ -93,7 +93,8 @@ function pushAmount(item, potential, rate, dt, loss, downhill) {
 			const to = neighbor[at + k];
 			const want = Math.min(send * (dirWeight[k] / wsum), next[i], CELL_CAP - next[to]);
 			if (want <= 0) continue;
-			const arrives = loss > 0 ? want * (1 - loss) : want;
+			const share = 1 - (1 - loss) * (mapLoss ? Math.exp(-LOSS_RATE * lossEdge(i, to)) : 1);
+			const arrives = want * (1 - share);
 			next[i] -= want;
 			next[to] += arrives;
 			send -= want;
@@ -122,7 +123,7 @@ function pushAll(potentialOf, rate, dt, loss, waste, downhill, active = null) {
 			fields.moved = fields.effort = fields.lost = 0;
 			continue;
 		}
-		moved += pushAmount(item, potentialOf(item), rate, dt, loss, downhill);
+		moved += pushAmount(item, potentialOf(item), rate, dt, loss, downhill, true);
 		effort += fields.effort;
 		if (waste) waste[item] += fields.lost;
 	}
@@ -172,7 +173,7 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 
 // One Jacobi pass plus a decay factor: next = (cur + mix · Σ c·(nbr − cur)) · keep. The torus has
 // no border, so all four edges always exist and the loop never branches on geometry.
-function diffusePlane(plane, mix, keep) {
+function diffusePlane(plane, mix, keep, loss = null) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
@@ -182,7 +183,7 @@ function diffusePlane(plane, mix, keep) {
 			+ cond[at + 1] * (plane[neighbor[at + 1]] - plane[i])
 			+ cond[at + 2] * (plane[neighbor[at + 2]] - plane[i])
 			+ cond[at + 3] * (plane[neighbor[at + 3]] - plane[i]);
-		next[i] = (plane[i] + mix * delta) * keep;
+		next[i] = (plane[i] + mix * delta) * (loss ? Math.pow(keep, loss[i]) : keep);
 	}
 	plane.set(next);
 }

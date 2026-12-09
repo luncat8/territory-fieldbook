@@ -202,7 +202,12 @@ function convoyStep(sim, ledger, dt) {
 			const step = ROAD_SPEED * c * take;
 			convoy.frac[t] += step;
 			time -= take;
-			if (convoy.load[t] > 0) ledger.effort += convoy.load[t] * step / c;
+			if (convoy.load[t] > 0) {
+				ledger.effort += convoy.load[t] * step / c;
+				const lost = convoy.load[t] * (1 - Math.exp(-LOSS_RATE * lossEdge(a, b) * step));
+				convoy.load[t] -= lost;
+				sim.waste[convoy.item[t]] += lost;
+			}
 			if (convoy.frac[t] >= 1 - 1e-9) { convoy.frac[t] = 0; convoy.leg[t] = next; }
 		}
 	}

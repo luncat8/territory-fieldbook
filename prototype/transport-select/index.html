@@ -25,6 +25,7 @@
 	<main class="frame">
 		<section class="intro">
 			<h1>Test the full item cycle: production → price → transport</h1>
+			<p>Transport loss is seeded 2D noise: 1×–10× multiplies the per-cell loss rate (0.1% at 1×). Loss on actual travel is booked as waste; instant depot contracts are exempt. Price solvers account for the map, while unified placement has no separate price solver.</p>
 			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility: the products stay where they are and only the routes change. Tune work speed live, and use <b>Clear products</b> to empty the map without moving anything. This slice isolates items, prices and transport—no workers or money.</p>
 		</section>
 
@@ -48,7 +49,7 @@
 					<h2 id="map-title">Coal · amount and price</h2>
 					<span id="grid-size">32 × 32 · torus</span>
 				</div>
-				<div class="maps" data-panes="2">
+				<div class="maps" data-panes="3">
 					<figure class="pane" data-pane="amount">
 						<canvas id="amount-map" aria-label="Amount map"></canvas>
 						<figcaption><span>Amount</span><i id="amount-ramp" class="ramp"></i><b id="amount-scale">max 0.00 / cell</b></figcaption>
@@ -56,6 +57,10 @@
 					<figure class="pane" data-pane="price">
 						<canvas id="price-map" aria-label="Price map"></canvas>
 						<figcaption><span>Price</span><i id="price-ramp" class="ramp"></i><b id="price-scale">max 0.000</b></figcaption>
+					</figure>
+					<figure class="pane" data-pane="loss">
+						<canvas id="loss-map" aria-label="Transport loss multiplier map"></canvas>
+						<figcaption><span>Loss · 1×</span><i id="loss-ramp" class="ramp"></i><b>10×</b></figcaption>
 					</figure>
 				</div>
 				<div class="map-foot">
@@ -149,13 +154,13 @@
 				<h3>Two orthogonal selectors</h3>
 				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a Dijkstra delivered price, a Bellman soft-min, or a damped wave (last in the list because it is the one that rings). <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>
-				<p>The two-map cell placement settles at about <b>0.56 units/s</b> per item at 60 s and <b>0.55–0.59/s</b> at 180 s — a little over half of the 1/s each facility could run, because both directions share one map and each depot only releases what sits above its safety floor. Parcels reach <b>0.40/s</b> with a 12 s mean flight and a pool of ~14 coalesced loads.</p>
+				<p>Loss and the shared corridor limit throughput below the 1/s each facility could run. The race reports the actual rate for the current fixture.</p>
 				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>
 				<p>The <b>depot</b> placement produces the most at 60 s (60 / 60) because contracts move stock instantly and the price map never has to carry mass. It pays for that with the highest transport margin and no notion of distance cost — the price difference is the only thing that limits it.</p>
-				<p><b>Parcels</b> make 24 units in 60 s across every solver (0.40/s) with a 12 s mean flight. The interesting result is that the pool stays small (≈14 loads) once loads coalesce at the gate; a naive one-load-per-tick launch fills a fixed pool in seconds. The amount pane shows the pool folded onto cells, because a parcel placement keeps no stock on the map and would otherwise paint an empty field.</p>
+				<p>Parcels coalesce at the gate, keeping the pool small. The amount pane shows loads folded onto cells, because parcel placement keeps no stock on the map.</p>
 				<h3>Known limits of this slice</h3>
 				<p>Money, owners, workers and wages are out of scope by plan (§T.6): the pair trades by barter and the price difference a transport company would earn is reported as a number, not as money. The <code>3 × 32</code> strip exists so the short axis can be checked for wrap; only the 32 × 32 map is used by the race.</p>
-				<p>Space pauses, S steps, 1/2/3 switch the panes.</p>
+				<p>Space pauses, S steps, 1/2/3/4 switch the panes.</p>
 			</div>
 		</details>
 

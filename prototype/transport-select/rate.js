@@ -32,9 +32,8 @@ function planeStats(price) {
 }
 
 // ── 1. CPU for the same work ───────────────────────────────────────────────────────────────────
-// Every solver reaches the fixture's production limit (coal/s is the same to within 7%), so the
-// honest comparison is CPU paid for that output. A tick with the solver held is the same tick minus
-// the solve, so the difference gives the solve's own cost without a second harness.
+// Report CPU alongside throughput on the same fixture. A tick with the solver held is the same
+// tick minus the solve, so the difference estimates the solve's cost without a second harness.
 function tickMs(solverId, placeId, every, coarse) {
 	runReset(solverId, placeId);
 	for (let n = 0; n < Math.round(WARM / RUN_DT); n++) runStep();
@@ -164,7 +163,7 @@ const FIELD_PLACE = PLACE_CELL;
 
 console.log(`# rate lab — ${SECONDS} s per live run, ${WARM} s warm, ${FIELD_SECONDS} s field window\n`);
 
-console.log('## CPU for the same work (every solver reaches the production limit)\n');
+console.log('## CPU for the same fixture\n');
 console.log('| solver | placement | coal/s | tick ms | solve µs/call | tick ms, solver held | solve share of tick |');
 console.log('|---|---|---:|---:|---:|---:|---:|');
 for (const p of pairs) {
