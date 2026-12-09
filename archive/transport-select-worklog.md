@@ -65,3 +65,41 @@
 - decisions: dropping a moved facility starts a fresh run so parcels, price fields and road routes share the new geography; strip defaults stay distinct.
 - pitfalls: Dijkstra held/field cache must be per item, otherwise pausing one buyer can freeze the other item's field.
 - next step suggestion: manually drag both markers and exercise 0/1/2 items/s in the browser preview, including strip and road modes.
+
+## 2026-12-09 — live moves and a separate clear control
+- plan: `prototype/transport-select/plan.md` T.1–T.5. The draft's "speed changes and movement
+  apply live; button to clean items (and cells) from map" was implemented as drop → full reset, so a
+  move deleted every product on the map and the clear control did not exist.
+- changed: `app.js` (feature) — a drag is a live move, not a restart; the drop no longer rebuilds the
+  cycle and only the drag itself pauses. New `Clear products` button on the map foot.
+- changed: `placements.js` (feature) — `placementMoveFacility` (one move, tells each owner) and
+  `placementClear`; the depot-parcel-road bid is now the want a seller can fill, not a flat 1.
+- changed: `solvers.js` (fix) — Dijkstra re-stamps `visit[cell] = 0` on every solve. First on-demand
+  solve (a moved buyer) re-used a stale stamp and popped before settling the source: zero field,
+  dead chain. `solverRelocate` drops the held field on a move.
+- changed: `parcels.js`, `convoy.js` (fix/feature) — parcel headings re-aimed after a move (and no
+  longer computed for a load that starts on the buyer's cell); lanes rebuilt on a move, fleet keeps
+  its cargo; `convoyPath` ends on the gate instead of truncating at a 51-cell guard.
+- changed: `trade.js`, `runner.js` (feature) — `runMoveFacility`, `runClear`, `scenarioNewLedger` /
+  `scenarioStripStock`; the residual itself is unchanged (see the correction below).
+- changed: `index.html`, `styles.css`, both tests, `plan.md` (feature/docs).
+- validation: L0 `node --check` on all touched files; L1 `node --test prototype/transport-select/*.test.js`
+  60/60 (2 new harness gates, 1 rewritten + 1 new UI gate). Both new gates verified to fail when the
+  fix they cover is removed (Dijkstra invalidation; clear). `node bench.js 180` unchanged against
+  plan T.3 — cell 0.586, depot 1.000, unified 0.016, parcels 0.470, road 0.477.
+- decisions: a move keeps stock and counters; only `Clear products` and the restart button reset the
+  cycle. Clear does not seed stock back: an empty map starves, the controls report it, and restocking
+  is a separate act (the restart button). A clear starts a new accounting epoch so the rate read-out
+  cannot divide a fresh clock into lifetime totals.
+- pitfalls: a held Dijkstra solve must reset `visit[cell]` — `stamp` starts at 0 on a fresh run so the
+  first solve only worked by luck; `convoyPath`'s guard was shorter than the longest torus detour, so
+  a lane that had to swerve quietly ended cells short of its gate. Full notes in
+  `findings-pitfalls-skills.md`.
+- correction (same slice): the first cut kept a per-item `cleared` counter and subtracted it in the
+  residual. Once a clear empties every container and restarts the counters, that term is always
+  zero — it exists only if stock can be removed *and* the totals kept, which no control in this lab
+  does. Removed; `placementClear` returns its total for the button only. The same pass dropped a
+  "Cleared" metric tile that no handler ever wrote.
+- next step suggestion: give the road fleet a lane that may revisit a cell (currently a torus walk can
+  pass the gate's row before reaching it) and measure the detour cost, then port the move/clear split
+  to the game's scene tools, which still rebuild on placement.

@@ -17,9 +17,19 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 - **Two facilities**, defaulting to 12 cells apart on the same row:
   - **Mine** at (6, 16) — consumes `gold`, makes `coal`.
   - **Gold works** at (18, 16) — consumes `coal`, makes `gold`.
-- Either facility can be dragged to another cell. Dropping it starts a fresh cycle at the new
-  positions so each placement rebuilds its routes and price fields. The race snapshots the current
-  map, positions and work speeds so every solver × placement uses the same scenario.
+- Either facility can be dragged to another cell and keeps its own depot, work speed and the
+  products already made. There is no restart: the cell, depot and flight stock all stay, only the
+  geography changes, and each owner re-routes what now has to reach a different cell — the held
+  Dijkstra field is dropped and re-solved from the new buyer, the parcel headings are re-aimed, the
+  truck lane is rebuilt and the trucks carry their current load onto it. The race snapshots the
+  current map, positions and work speeds so every solver × placement uses the same scenario.
+- **Clear products** empties the map: cells, both depots and every load in flight (landed back at its
+  seller's gate), then restarts the clock. It is a new accounting epoch, not a reset: the products
+  are removed rather than returned, so the lifetime counters restart with the clock and the books
+  stay closed. Facility positions and work speeds stay. With no stock anywhere the pair starves — the
+  works has no coal and the mine none of the gold its fuel needs — until the cycle is seeded again,
+  so the control reports the cleared total and says so. It never grants stock to hide that: an empty
+  map that still made product would be a leak wearing a button.
 - Each facility's live work speed is independently adjustable from 0 to 2 items/s, default 1.
   Zero pauses production and closes its input gate; speed changes keep the current cycle and stocks.
 - 12 and not 16, deliberately. At 16 the pair is exactly antipodal on a 32-ring: both routes round
@@ -38,8 +48,9 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 ## T.2 Selectors
 
 Two orthogonal selectors; the solver and placement are fixed for a run, and switching either
-starts a fresh run. Facility positions also start fresh on drop; work speeds can change live so
-production response can be observed without discarding the cycle.
+starts a fresh run. Facility positions and work speeds change live so production and routing
+response can be observed without discarding the cycle; only **Clear products** and the restart
+button reset it.
 
 ### Price solvers (`solvers.js`)
 
@@ -68,7 +79,9 @@ A solver writes the price plane only. It never reads stock directly: the placeme
 The two map placements move with `map-kernels.js`'s share `g·c / (Σg + ref)`, every send
 donor-bounded and receiver-room bounded, so they are conservative for any stock and any `dt`.
 `depot`, `parcels` and `road` never put stock on a cell: contracts move it instantly, parcels
-carry it, trucks haul it, and all three report a flat bid while the buyer's depot has room.
+carry it, trucks haul it, and all three report the want a seller can still fill — a buyer whose
+seller is at its safety floor reports no bid, so an empty shelf reads as an empty shelf on the
+price map instead of as full demand.
 
 `road` is the draft's "items delivered by roads graph" and the game's own direction
 (`plan-transfer-engines.md` E.0, `priceFlow: 'road'`). Stock and matching are exactly the depot
@@ -142,7 +155,7 @@ carries the 2-line `// Owns:` header. One owner per file, no junk drawers.
 | `convoy.js` | the road fleet: lane, timetable, load, haul and delivery |
 | `runner.js` | run reset, tick order, the conservation residual |
 | `render.js` | the two canvas maps, facility markers, parcel/truck dots, flow arrows |
-| `app.js` | boot, frame clock, pickers, facility drag/work-speed controls, readouts, the race table |
+| `app.js` | boot, frame clock, pickers, facility drag/work-speed controls, the clear control, readouts, the race table |
 | `index.html`, `styles.css` | page shell and layout |
 | `harness.test.js` | headless gates: conservation, liveness, cost, solver stability |
 | `ui.test.js` | stub-DOM boot, pickers, stepping, race table |
@@ -181,9 +194,17 @@ produce     burn input, make output, on the same dt every engine paid for
   the soft-min β sweep monotone in throughput.
 - **Scenario controls**: distinct facility coordinates and work rates conserve stock across all five
   placements; zero work speed closes input acceptance; live speed changes do not reset stored stock.
+- **Move**: two live moves kept running for a further minute on every solver × placement conserve
+  stock, keep their counters, and make and *burn* more than 5 units in both directions. Burnt input
+  is the gate that catches a re-route that silently died (a held field or a lane still aimed at the
+  old gate leaves stock sitting in depots while nothing is consumed).
+- **Clear**: on every placement the returned total equals what was held (cells + depots + flight),
+  everything is zero afterwards, the clock and the lifetime counters restart, the facilities do not
+  move, the ledger still closes, and 10 s of starved running makes nothing and leaks nothing.
 - **UI**: page ids match what `app.js` reads, script order, pickers built, pause/step, engine switch
-  restarts, both map canvases drag facilities without overlap, drop rebuilds the cycle and preserves
-  its previous running state, work-speed sliders update the live sim, and the race table renders
+  restarts, both map canvases drag facilities without overlap, a drop keeps the cycle's products and
+  counters and resumes its running state, the clear control empties cells, depots and flight while
+  the facilities stay put, work-speed sliders update the live sim, and the race table renders
   25 rows × 9 columns.
 
 ## T.6 Non-goals

@@ -70,12 +70,14 @@ function parcelLaunch(sim, f, priceOf, dt) {
 	return amount;
 }
 
-// Direction from a cell to the buyer, as the 4-way step index that shortens the torus distance.
-// The heading is fixed at launch: the price near the seller is not always uphill, and a load that
-// steers only by its immediate rise can orbit the seller's local dip forever.
+// Direction from a cell to the buyer, as a 4-way step that shortens the torus distance; null when
+// the cell is already the buyer's. The heading is fixed at launch: the price near the seller is not
+// always uphill, and a load that steers only by its immediate rise can orbit the seller's local dip
+// forever. It must stay honest about the buyer's cell, though, because a dragged buyer moves it.
 function parcelHeading(from, to) {
 	const dx = shortDx((to % grid.w) - (from % grid.w));
 	const dy = shortDy(Math.floor(to / grid.w) - Math.floor(from / grid.w));
+	if (dx === 0 && dy === 0) return -1;
 	if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 1 : 0;
 	return dy >= 0 ? 3 : 2;
 }
@@ -147,10 +149,9 @@ function parcelStep(sim, ledger, dt, priceOf) {
 		let k = uphillStep(price, here, heading);
 		if (k < 0) {
 			// A dip or a plateau: the launch heading is the only thing that walks a load out of the
-			// seller's local flat, but it is never used to walk away from the buyer.
-			const next = grid.neighbor[here * 4 + heading];
-			if (grid.cond[here * 4 + heading] <= 0) continue;
-			if (gridDistance(next, home) >= gridDistance(here, home)) continue;
+			// seller's local flat, but it is never used to walk away from the buyer. A bare torus
+			// makes that a single comparison: no cell is nearer than the buyer's own.
+			if (heading < 0 || grid.cond[here * 4 + heading] <= 0 || grid.neighbor[here * 4 + heading] === home) continue;
 			k = heading;
 		}
 		const c = grid.cond[here * 4 + k];
@@ -165,6 +166,28 @@ function parcelStep(sim, ledger, dt, priceOf) {
 		parcel.x[p] = wrapX(parcel.x[p] + GRID_STEP_X[k] * step);
 		parcel.y[p] = wrapY(parcel.y[p] + GRID_STEP_Y[k] * step);
 		ledger.effort += parcel.amount[p] * step / c;
+	}
+}
+
+// A dragged facility leaves the ground its loads were cutting across. Each one gets the heading
+// that still points at its buyer from where it actually is; the climb that follows reaches the new
+// gate on its own.
+function parcelRelocate(f, from, to) {
+	for (let p = 0; p < parcel.count; p++) {
+		const buyer = inputSite(parcel.item[p]);
+		if (buyer !== f) continue;
+		const home = gridCell(Math.round(parcel.x[p]), Math.round(parcel.y[p]));
+		parcel.dir[p] = parcelHeading(home, to);
+	}
+}
+
+// Clear: a load in flight lands back where it launched. It is depositable again, so it counts as
+// settled — the caller's own stock pass is what moves it from depot to cleared afterwards.
+function parcelStrip(sim, f) {
+	for (let p = parcel.count - 1; p >= 0; p--) {
+		if (parcel.payee[p] !== f) continue;
+		sim.stock[itemIndex(parcel.item[p], f)] += parcel.amount[p];
+		parcelDrop(p);
 	}
 }
 
@@ -183,6 +206,7 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		PARCEL_CAP, PARCEL_FLOW, PARCEL_STEP_MAX, PARCEL_ARRIVE, PARCEL_LOAD, PARCEL_SLOT,
 		PARCEL_MERGE, PARCEL_KNEE, PARCEL_FLOOR,
-		parcel, parcelReset, parcelHeld, parcelLaunch, parcelStep, parcelHeading, steepest, uphillStep
+		parcel, parcelReset, parcelHeld, parcelLaunch, parcelStep, parcelRelocate, parcelStrip,
+		parcelHeading, steepest, uphillStep
 	};
 }

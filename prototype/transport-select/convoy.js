@@ -34,29 +34,67 @@ function convoyReset(sim) {
 	convoy.age = new Float64Array(n);
 	convoy.gap = new Float64Array(n);
 	convoy.slot = new Float64Array(n);
-	convoy.route = [];
-	for (let item = 0; item < ITEM_COUNT; item++) {
-		const route = convoyPath(sim.cells[outputSite(item)], sim.cells[inputSite(item)]);
-		convoy.route[item] = route;
-		// The timetable: one round trip spread evenly across the fleet. Three trucks that leave
-		// the gate together deliver together — one flood every round trip, and the buyer starves
-		// between them. Departing on a schedule costs nothing and turns the same fleet into a
-		// steady feed. Measured on this fixture: platoon 0.30 items/s with 86 s of stall in 180 s,
-		// timetable twice that.
-		let oneWay = 0;
-		for (let i = 0; i + 1 < route.length; i++) {
-			oneWay += 1 / (ROAD_SPEED * gridEdge(grid.speed[route[i]], grid.speed[route[i + 1]]));
-		}
-		const step = 2 * oneWay / ROAD_FLEET;
-		for (let k = 0; k < ROAD_FLEET; k++) {
-			const t = item * ROAD_FLEET + k;
-			convoy.item[t] = item;
-			convoy.leg[t] = 0;
-			convoy.dir[t] = 1;
-			convoy.slot[t] = k * step;
-		}
+	convoy.route = [convoyPath(0, 0), convoyPath(0, 0)];
+	for (let t = 0; t < n; t++) {
+		convoy.item[t] = Math.floor(t / ROAD_FLEET);
+		convoy.dir[t] = 1;
 	}
+	convoyLanes(sim);
+	convoySlots();
 	return convoy;
+}
+
+function convoySlots() {
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		const step = convoySlot(item);
+		for (let k = 0; k < ROAD_FLEET; k++) convoy.slot[item * ROAD_FLEET + k] = k * step;
+	}
+}
+
+// The timetable: one round trip spread evenly across the fleet. Three trucks that leave the gate
+// together deliver together — one flood every round trip, and the buyer starves between them.
+// Departing on a schedule costs nothing and turns the same fleet into a steady feed. Measured on
+// this fixture: platoon 0.30 items/s with 86 s of stall in 180 s, timetable twice that.
+function convoySlot(item) {
+	const route = convoy.route[item];
+	let oneWay = 0;
+	for (let i = 0; i + 1 < route.length; i++) {
+		oneWay += 1 / (ROAD_SPEED * gridEdge(grid.speed[route[i]], grid.speed[route[i + 1]]));
+	}
+	return 2 * oneWay / ROAD_FLEET;
+}
+
+function convoyLanes(sim) {
+	for (let item = 0; item < ITEM_COUNT; item++) convoy.route[item] = convoyPath(sim.cells[outputSite(item)], sim.cells[inputSite(item)]);
+}
+
+// A dragged gate moves the lane under the fleet. Each truck keeps its load, age and price gap and
+// rejoins at the seller's gate — no leg index survives a rebuilt route, but no cargo is lost with
+// it either. Loaded trucks roll toward the new buyer on the same timetable, so a move never
+// becomes a reset in disguise.
+function convoyRelocate(sim) {
+	convoyLanes(sim);
+	convoySlots();
+	for (let t = 0; t < convoy.count; t++) {
+		convoy.leg[t] = 0;
+		convoy.frac[t] = 0;
+		if (convoy.load[t] > 0) convoy.dir[t] = 1;
+	}
+}
+
+// Clear, the fleet's half: every truck lands its cargo back at the seller's gate and waits there
+// for the timetable. Landed cargo is depositable again, so the caller's stock pass settles it.
+function convoyStrip(sim) {
+	for (let t = 0; t < convoy.count; t++) {
+		if (convoy.load[t] <= 0) continue;
+		sim.stock[itemIndex(convoy.item[t], outputSite(convoy.item[t]))] += convoy.load[t];
+		convoy.load[t] = 0;
+		convoy.age[t] = 0;
+		convoy.gap[t] = 0;
+		convoy.dir[t] = 1;
+		convoy.leg[t] = 0;
+		convoy.frac[t] = 0;
+	}
 }
 
 // Stock in transit: the ledger counts a truck's load the moment it leaves the seller's depot, so
@@ -69,20 +107,23 @@ function convoyHeld() {
 
 // The lane: a greedy shortest-image walk from gate to gate, one cell per step. Roads are known
 // geometry, so unlike a parcel this route never has to be rediscovered — that is the whole point
-// of the design. The guard bounds a walk that cannot find a passable edge.
+// of the design. The budget is the longest torus detour (a gate passed, then run round the short
+// way back), so a lane that must swerve — the preferred step is blocked, or the greedy head has
+// already crossed the target's row — still lands exactly on the buyer's gate. It ends there by
+// construction; the truncation it used to do landed a truck a few cells short of the gate.
 function convoyPath(from, to) {
 	const cells = [from];
 	let cur = from;
-	let guard = grid.w + grid.h + 2;
-	while (cur !== to && guard-- > 0) {
+	let budget = grid.w + grid.h;
+	while (cur !== to && budget-- > 0) {
 		const dx = shortDx((to % grid.w) - (cur % grid.w));
 		const dy = shortDy(Math.floor(to / grid.w) - Math.floor(cur / grid.w));
-		let k = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 0) : (dy >= 0 ? 3 : 2);
-		if (grid.cond[cur * 4 + k] <= 0) k = Math.abs(dx) >= Math.abs(dy) ? (dy >= 0 ? 3 : 2) : (dx >= 0 ? 1 : 0);
-		const next = grid.neighbor[cur * 4 + k];
-		if (grid.cond[cur * 4 + k] <= 0 || next === cur) break;
-		cells.push(next);
-		cur = next;
+		const major = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 0) : (dy >= 0 ? 3 : 2);
+		const minor = Math.abs(dx) >= Math.abs(dy) ? (dy >= 0 ? 3 : 2) : (dx >= 0 ? 1 : 0);
+		const pass = grid.cond[cur * 4 + major] > 0 ? major : grid.cond[cur * 4 + minor] > 0 ? minor : -1;
+		if (pass < 0) break;
+		cur = grid.neighbor[cur * 4 + pass];
+		cells.push(cur);
 	}
 	return Int32Array.from(cells);
 }
@@ -169,6 +210,7 @@ function convoyStep(sim, ledger, dt) {
 
 if (typeof module !== 'undefined') {
 	module.exports = {
-		ROAD_FLEET, ROAD_LOAD, ROAD_SPEED, convoy, convoyReset, convoyHeld, convoyPath, convoyStep
+		ROAD_FLEET, ROAD_LOAD, ROAD_SPEED, convoy, convoyReset, convoyHeld, convoyPath,
+		convoyRelocate, convoyStrip, convoyStep
 	};
 }

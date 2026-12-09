@@ -25,7 +25,7 @@
 	<main class="frame">
 		<section class="intro">
 			<h1>Test the full item cycle: production → price → transport</h1>
-			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility and tune its work speed. This slice isolates items, prices and transport—no workers or money.</p>
+			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility: the products stay where they are and only the routes change. Tune work speed live, and use <b>Clear products</b> to empty the map without moving anything. This slice isolates items, prices and transport—no workers or money.</p>
 		</section>
 
 		<section class="metrics" aria-label="Live measurements">
@@ -61,7 +61,8 @@
 				<div class="map-foot">
 					<div class="view-tabs" id="view-tabs" role="group" aria-label="Map panes"></div>
 					<label class="flow-option"><input id="show-flow" type="checkbox" checked> Flow arrows</label>
-					<p id="inspect" class="inspect">Hover to inspect · drag M/G to move; dropping restarts the cycle.</p>
+					<button id="clear-map" type="button" class="clear-map" title="Remove every product from the map: cells, depots and loads in flight. Facility positions and work speeds stay.">Clear products</button>
+					<p id="inspect" class="inspect">Hover to inspect · drag M/G to move; the cycle keeps its products and re-routes what is in flight.</p>
 				</div>
 			</section>
 
@@ -111,7 +112,7 @@
 							<tr><th>Gold</th><td id="gold-onmap">0.00</td><td id="gold-cells">0</td><td id="gold-depot">0.00</td></tr>
 						</tbody>
 					</table>
-					<p class="note">Placements that keep stock in depots report it in that column; the two cell placements keep it on the map.</p>
+					<p class="note">Placements that keep stock in depots report it in that column; the two cell placements keep it on the map. <b>Clear products</b> empties both columns and starts the clock from an empty map.</p>
 				</section>
 			</aside>
 		</div>
@@ -139,6 +140,8 @@
 			<div class="notes-body">
 				<h3>The fixture</h3>
 				<p>The pair is symmetric: the mine's output is the works' input and the reverse, <b>12</b> cells apart on a 32-cell ring — deliberately not 16, because at 16 the two facilities are antipodal, both routes round the torus measure the same, and the haul splits. Twelve gives the delivery one shortest path. A solver that only pushes one way starves one side and the run says so. Terrain is flat meadow at <code>c = 0.5</code>, so no engine wins on geography.</p>
+				<h3>Moving and clearing</h3>
+				<p>Dragging a marker moves that facility on the running cycle: every product keeps its cell, its depot or its flight, and only the routes change — a held Dijkstra field is re-solved from the new buyer, parcels re-aim at it, and the trucks carry their load onto the rebuilt lane. <b>Clear products</b> is the separate control: it empties the cells, both depots and every load in flight, and restarts the clock. Nothing is seeded back, so a cleared map starves — no stock, no conversion — until <b>Restart this pair</b> seeds the cycle again.</p>
 				<h3>Two orthogonal selectors</h3>
 				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a damped wave, a Dijkstra delivered price, or a Bellman soft-min. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>

@@ -1,5 +1,6 @@
 // Owns: where items live — cell planes, depot books, one unified plane, or parcels — and each one's move.
-// Edit for: the draft's four item placements, their gate rules and their transport. Price solvers never live here.
+// Edit for: the draft's four item placements, their gate rules, their transport and the two map controls
+// (live facility move, clear products). Price solvers never live here.
 'use strict';
 
 const PLACE_CELL = 'cell';       // two maps per resource: amount and price
@@ -40,7 +41,7 @@ function placementSet(id) {
 
 // Stock lives in depot books, never on a cell: the contract, parcel and road designs all move
 // units out of a depot rather than through a cell, so they share the gate only the two map
-// placements run, and they all report a flat bid while the buyer's depot has room.
+// placements run, and their bid is the want a seller can still fill.
 const placementStocksInDepot = () =>
 	itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS || itemLayout.id === PLACE_ROAD;
 
@@ -48,6 +49,40 @@ const placementStocksInDepot = () =>
 // stockers keep everything in depot books; the two map placements put it on the seller's cell.
 function placementSyncCells(sim) {
 	for (let f = 0; f < FACILITY_COUNT; f++) simCells[f] = sim.cells[f];
+}
+
+// A dragged facility is a move on the live cycle, not a new cycle: every product keeps its cell,
+// its depot or its flight, and only the geography changes. Each stateful owner is told where the
+// move is and invalidates what no longer holds — the parcel climb that passed the old gate, the
+// truck lane whose ends moved, the held Dijkstra field that still points at the old buyer.
+function placementMoveFacility(sim, f, cell) {
+	const from = sim.cells[f];
+	if (cell === from) return false;
+	sim.cells[f] = cell;
+	placementSyncCells(sim);
+	solverRelocate(f, from, cell);
+	convoyRelocate(sim);
+	parcelRelocate(f, from, cell);
+	return true;
+}
+
+// Clear: products leave the map and nothing else restarts. Loads in flight land back at their
+// seller's gate, the depots empty, the cells an item may climb through drop to zero, the price
+// fields blank and the clock reads zero — so the same controls then build the cycle again from an
+// empty map. Returns the units removed, for the button's readout; the ledger starts its own epoch
+// and every removed unit is off the books, never lost.
+function placementClear(sim) {
+	let cleared = 0;
+	for (let f = 0; f < FACILITY_COUNT; f++) parcelStrip(sim, f);
+	convoyStrip(sim);
+	cleared += scenarioStripStock(sim);
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		cleared += planeSum(amountPlane(item));
+		amountPlane(item).fill(0);
+		pricePlane(item).fill(0);
+	}
+	scenarioNewLedger(sim);
+	return cleared;
 }
 
 function itemLayoutReset(sim) {
@@ -97,10 +132,21 @@ const placementDownhill = () => itemLayout.id === PLACE_UNIFIED;
 
 // Buyer bid at a facility. Wherever stock can pile up on the map, the bid falls with the pile, so a
 // buyer at its cap stops pulling. Depot, parcel and road stock never piles on the buyer's cell, so
-// the bid is a flat want while the depot has room.
+// the bid is the want a seller can still fill: room at the buyer times what is on offer.
+// The flat 1 it used to report was a bid nothing could fill: a seller still at its safety floor
+// still wrote a full price, so the buyer looked supplied while every delivery was refused, and a
+// move that emptied or refilled a depot changed nothing visible until stock happened to pile up.
+// Sellers are few (one per item), so a direct scan costs nothing per tick.
 function placementBid(sim, f, item) {
 	if (item !== inputItem(f) || scenarioRoom(sim, f, item) <= 0) return 0;
-	if (placementStocksInDepot()) return 1;
+	if (placementStocksInDepot()) {
+		let offered = 0;
+		for (let seller = 0; seller < FACILITY_COUNT; seller++) {
+			if (outputItem(seller) === item) offered += scenarioOffer(sim, seller);
+		}
+		if (offered <= 0) return 0;
+		return Math.min(1, offered / FIXTURE.depotCap);
+	}
 	return Math.max(0, 1 - amountPlane(item)[sim.cells[f]] / CELL_CAP);
 }
 
@@ -226,7 +272,8 @@ function placementContracts(sim, ledger) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS, PLACE_IDS, PLACE_LABEL, PLACE_NOTE,
-		UNIFIED_LOSS, CONTRACT_MIN, itemLayout, placementSet, itemLayoutReset, placementSyncCells, placementPotential,
+		UNIFIED_LOSS, CONTRACT_MIN, itemLayout, placementSet, itemLayoutReset, placementSyncCells,
+		placementPotential, placementMoveFacility, placementClear,
 		placementBid, placementGate, placementMove, placementContracts
 	};
 }

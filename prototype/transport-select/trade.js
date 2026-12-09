@@ -82,6 +82,32 @@ function scenarioSeed(sim) {
 	}
 }
 
+// Clear starts a new accounting epoch, so the lifetime counters restart with the clock. Everything
+// they could describe is gone by now — stock, map, flight and waste are all zero — which is exactly
+// why zeroing them together still lets the conservation ledger close.
+function scenarioNewLedger(sim) {
+	sim.seeded.fill(0);
+	sim.made.fill(0);
+	sim.used.fill(0);
+	sim.waste.fill(0);
+}
+
+// Clear: the depots empty, inputs as well as outputs. Returns the units removed. With no stock
+// anywhere the pair starves — the works has no coal to convert and the mine none of the gold its
+// fuel needs — so a cleared map stays empty until the cycle is seeded again. Nothing leaks: the
+// trade is simply waiting for stock, and the control says so.
+function scenarioStripStock(sim) {
+	let cleared = 0;
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		for (let f = 0; f < FACILITY_COUNT; f++) {
+			const idx = itemIndex(item, f);
+			cleared += sim.stock[idx];
+			sim.stock[idx] = 0;
+		}
+	}
+	return cleared;
+}
+
 // One production slice: burn input, make output 1:1, capped by depot room. Runs after the engine
 // step on the same dt, so every engine pays the same downstream work per unit delivered.
 function scenarioProduce(sim, dt) {
@@ -137,7 +163,7 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		ITEM_COAL, ITEM_GOLD, ITEM_COUNT, ITEM_NAME, ITEM_WORD, ITEM_RGB,
 		FACILITY_MINE, FACILITY_WORKS, FACILITY_COUNT, FACILITY_NAME, FACILITY_TAG, FIXTURE,
-		OUTPUT_ITEM, INPUT_ITEM, scenarioReset, scenarioSeed, scenarioProduce,
+		OUTPUT_ITEM, INPUT_ITEM, scenarioReset, scenarioSeed, scenarioNewLedger, scenarioStripStock, scenarioProduce,
 		scenarioOffer, scenarioRoom, scenarioAccept, scenarioSummary,
 		itemIndex, outputItem, inputItem, inputSite, outputSite
 	};

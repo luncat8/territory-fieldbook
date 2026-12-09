@@ -70,8 +70,8 @@ function solverSet(id) {
 }
 
 // The bid an item's buyer reports. Wherever stock piles up on the map the bid falls with the pile,
-// so a buyer at its cap stops pulling and the gradient turns around by itself. The depot and parcel
-// placements keep stock off the map, so their bid is a flat want while the depot has room.
+// so a buyer at its cap stops pulling and the gradient turns around by itself. The depot, parcel and
+// road placements keep stock off the map, so their bid is what a seller can still offer (placements.js).
 function solverBid(sim, item) {
 	const f = inputSite(item);
 	if (scenarioRoom(sim, f, item) <= 0) return 0;
@@ -168,10 +168,14 @@ function solverDijkstra(sim, item, dt, clock) {
 		return;
 	}
 	if (clock.hasField[item] && !clock.held[item]) return;
+	// A solve re-stamps the field. `visit[cell] = 0` matters: `stamp` is never 0, so the source's own
+	// pop settles it instead of skipping it as already visited — the bug that drained the heap on the
+	// first on-demand solve (a moved buyer) and left an all-zero field behind it.
 	const stamp = ++priceEngineState.stamp;
 	const keys = priceEngineState.keys, keyStamp = priceEngineState.keyStamp, visit = priceEngineState.visit;
 	heap.size = 0;
 	keys[cell] = -bid;
+	keyStamp[cell] = stamp;
 	visit[cell] = 0;
 	heapPush(-bid, cell);
 	while (heap.size > 0) {
@@ -240,6 +244,17 @@ function solverBellman(sim, item, dt) {
 	for (let i = 0; i < size; i++) price[i] = keep / (1 + cost[i]);
 }
 
+// A dragged gate moves the one source every field is built from. Solvers that rebuild from the
+// current cell list (diffusion, gas, telegraph, bellman) heal on the next pass; the held Dijkstra
+// field does not, so it is dropped here and rebuilt from the new buyer on the next tick.
+function solverRelocate(f, from, to) {
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		if (inputSite(item) !== f) continue;
+		priceEngineState.held[item] = 1;
+		priceEngineState.hasField[item] = 0;
+	}
+}
+
 function solverClear(item) {
 	const start = item * grid.n, end = start + grid.n;
 	fields.price.fill(0, start, end);
@@ -268,6 +283,6 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN,
 		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK,
-		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverClear, solverStep
+		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverClear, solverStep
 	};
 }

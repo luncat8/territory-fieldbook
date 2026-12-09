@@ -26,7 +26,6 @@ const app = {
 	rows: [],
 	hover: -1,
 	dragging: -1,
-	dragMoved: false,
 	resumeAfterDrag: false,
 	racing: false
 };
@@ -97,6 +96,7 @@ function appBindInput() {
 	$('run').addEventListener('click', appToggleRun);
 	$('step').addEventListener('click', appStep);
 	$('new-run').addEventListener('click', appNewRun);
+	$('clear-map').addEventListener('click', appClear);
 	$('race').addEventListener('click', appRace);
 	$('solver').addEventListener('change', appNewRun);
 	$('placement').addEventListener('change', appNewRun);
@@ -157,7 +157,6 @@ function appDragStart(event) {
 	const facility = simRun.sim.cells.indexOf(cell);
 	if (facility < 0) return;
 	app.dragging = facility;
-	app.dragMoved = false;
 	app.resumeAfterDrag = app.running;
 	event.currentTarget.style.cursor = 'grabbing';
 	if (app.running) appToggleRun();
@@ -165,6 +164,9 @@ function appDragStart(event) {
 	if (event.preventDefault) event.preventDefault();
 }
 
+// A drag is a live move: the marker follows the pointer, every product keeps its cell, and the
+// owners re-route what is in flight. Only the drag itself pauses the clock, so a pointer sweep does
+// not leave a trail of half-ticked routes; the run resumes on drop where it left off.
 function appPointerMove(event) {
 	if (app.dragging < 0) return appHover(event);
 	const plot = event.currentTarget === $('amount-map') ? app.amountPlot : app.pricePlot;
@@ -172,11 +174,9 @@ function appPointerMove(event) {
 	const cell = appCellAt(event, plot, true);
 	const other = 1 - app.dragging;
 	if (cell === simRun.sim.cells[app.dragging] || cell === simRun.sim.cells[other]) return;
-	simRun.sim.cells[app.dragging] = cell;
+	if (!runMoveFacility(app.dragging, cell)) return;
 	app.positions[app.dragging * 2] = cell % grid.w;
 	app.positions[app.dragging * 2 + 1] = Math.floor(cell / grid.w);
-	app.dragMoved = true;
-	placementSyncCells(simRun.sim);
 	appPositionReadout();
 	appPaint();
 }
@@ -184,13 +184,27 @@ function appPointerMove(event) {
 function appDragEnd(event) {
 	if (event.currentTarget) event.currentTarget.style.cursor = 'crosshair';
 	if (app.dragging < 0) return;
-	const moved = app.dragMoved;
 	const resume = app.resumeAfterDrag;
 	app.dragging = -1;
-	app.dragMoved = false;
 	app.resumeAfterDrag = false;
-	if (moved) appNewRun();
 	if (resume && !app.running) appToggleRun();
+	appReadout();
+}
+
+// Clear is its own control, never a side effect of a move: it empties the maps and the depots,
+// lands everything in flight back where it launched, and restarts the clock. Facilities, their
+// positions and their work speeds stay put, so the pair rebuilds from an empty map — and with no
+// stock left anywhere it starves until the cycle is seeded again, which the notes say outright.
+function appClear() {
+	const removed = runClear();
+	app.acc = 0;
+	app.hover = -1;
+	appUnhover();
+	appPaint();
+	appReadout();
+	$('clear-map').textContent = 'Cleared · starved';
+	$('inspect').textContent = `Cleared ${removed.toFixed(0)} items · nothing left to convert, so the pair waits for stock. `
+		+ 'Restart this pair seeds the cycle again.';
 }
 
 function appCellAt(event, plot, clamp) {
@@ -240,6 +254,7 @@ function appNewRun() {
 	appUnhover();
 	$('solver-note').textContent = SOLVER_NOTE[priceEngine.id] || '';
 	$('placement-note').textContent = PLACE_NOTE[itemLayout.id] || '';
+	$('clear-map').textContent = 'Clear products';
 	$('grid-size').textContent = `${grid.w} × ${grid.h} · ${grid.mode === 'strip' ? '3×32 strip' : '32×32 map'} · torus`;
 	appWorkSpeedControls();
 	appPositionReadout();
@@ -448,11 +463,11 @@ function appHover(event) {
 
 function appUnhover() {
 	app.hover = -1;
-	$('inspect').textContent = 'Hover to inspect · drag M/G to move; dropping restarts the cycle.';
+	$('inspect').textContent = 'Hover to inspect · drag M/G to move; the cycle keeps its products and re-routes what is in flight.';
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { app, appBoot, appRaceTable, APP_SPEEDS };
+	module.exports = { app, appBoot, appClear, appRaceTable, APP_SPEEDS };
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {

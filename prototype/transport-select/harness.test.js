@@ -267,3 +267,68 @@ test('the soft-min β sweep slides from diffusion to shortest path', () => {
 	// so throughput rises toward the Dijkstra row rather than falling.
 	assert.ok(reach[2] >= reach[0], `β sweep not monotone: ${reach.join(' ')}`);
 });
+
+test('a live move keeps every product, re-routes both directions, and conserves on every pair', () => {
+	for (const solverId of SOLVER_IDS) {
+		for (const placeId of PLACE_IDS) {
+			runReset(solverId, placeId);
+			for (let n = 0; n < 3600; n++) runStep();
+			const made = simRun.sim.made[ITEM_COAL];
+			const used = simRun.sim.used[ITEM_COAL];
+			const ticks = simRun.ticks;
+			runMoveFacility(FACILITY_MINE, gridCell(10, 20));
+			for (let n = 0; n < 300; n++) runStep();
+			runMoveFacility(FACILITY_WORKS, gridCell(26, 13));
+			for (let n = 0; n < 3300; n++) runStep();
+			const tag = `${solverId} x ${placeId}`;
+			assert.equal(simRun.sim.cells[0], gridCell(10, 20), `${tag}: the mine did not move`);
+			assert.equal(simRun.sim.cells[1], gridCell(26, 13), `${tag}: the works did not move`);
+			assert.ok(simRun.ticks > ticks + 3000, `${tag}: a move must not restart the cycle`);
+			const residual = runResidual();
+			assert.ok(Math.abs(residual[0]) < RESIDUAL_MAX && Math.abs(residual[1]) < RESIDUAL_MAX, `${tag}: a move leaked stock`);
+			if (placeId === PLACE_UNIFIED) continue;
+			// Both directions must survive the geography change: a truck on a lane that still points
+			// at the old gate, or a held Dijkstra field that still points at the old buyer, stalls
+			// here even though the residual stays clean.
+			assert.ok(simRun.sim.made[ITEM_COAL] - made > 5, `${tag}: the moved pair made no coal`);
+			// Burnt input is the tell: stock can sit in depots for minutes while the haul that feeds
+			// the other facility is dead (a truck lane still aimed at the old gate, a held Dijkstra
+			// field still aimed at the old buyer), and only a used-input check sees it.
+			assert.ok(simRun.sim.used[ITEM_COAL] - used > 5, `${tag}: the moved pair stopped burning fuel`);
+		}
+	}
+});
+
+// Everything an item can sit in, whatever the placement: cells, depot books and flight.
+function runHeld() {
+	const held = [0, 0];
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		held[item] += planeSum(amountPlane(item));
+		for (let f = 0; f < FACILITY_COUNT; f++) held[item] += simRun.sim.stock[itemIndex(item, f)];
+	}
+	if (itemLayout.id === PLACE_PARCELS) for (let item = 0; item < ITEM_COUNT; item++) held[item] += parcelHeld()[item];
+	if (itemLayout.id === PLACE_ROAD) for (let item = 0; item < ITEM_COUNT; item++) held[item] += convoyHeld()[item];
+	return held;
+}
+
+test('clear empties the map, the depots and the flight, and the pair starves instead of leaking', () => {
+	for (const placeId of PLACE_IDS) {
+		runReset(SOLVER_DIFFUSE, placeId);
+		for (let n = 0; n < 1800; n++) runStep();
+		const before = runHeld();
+		assert.ok(before[ITEM_COAL] > 1, `${placeId}: nothing to clear`);
+		const cells = Array.from(simRun.sim.cells);
+		const cleared = runClear();
+		assert.ok(Math.abs(cleared - (before[ITEM_COAL] + before[ITEM_GOLD])) < 1e-6, `${placeId}: cleared ${cleared} != held ${before[ITEM_COAL] + before[ITEM_GOLD]}`);
+		const after = runHeld();
+		assert.ok(after[ITEM_COAL] === 0 && after[ITEM_GOLD] === 0, `${placeId}: clear left stock behind`);
+		assert.equal(simRun.sim.seconds, 0, `${placeId}: clear restarts the clock`);
+		assert.deepEqual(Array.from(simRun.sim.cells), cells, `${placeId}: clear must not move a facility`);
+		const residual = runResidual();
+		assert.ok(Math.abs(residual[0]) < RESIDUAL_MAX && Math.abs(residual[1]) < RESIDUAL_MAX, `${placeId}: clear broke conservation`);
+		for (let n = 0; n < 600; n++) runStep();
+		assert.equal(simRun.sim.made[ITEM_COAL], 0, `${placeId}: no stock can be converted from an empty map`);
+		const starved = runResidual();
+		assert.ok(Math.abs(starved[0]) < RESIDUAL_MAX && Math.abs(starved[1]) < RESIDUAL_MAX, `${placeId}: the starved run leaked`);
+	}
+});

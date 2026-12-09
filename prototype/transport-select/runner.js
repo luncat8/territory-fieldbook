@@ -39,6 +39,27 @@ function runReset(solverId = priceEngine.id, placeId = itemLayout.id, mode = 'ma
 	return simRun;
 }
 
+// The map controls, on the living run. A moved facility keeps every product where it is and only
+// re-routes what is in flight; a clear empties the map and starts the clock from an empty field.
+function runMoveFacility(f, cell) {
+	return placementMoveFacility(simRun.sim, f, cell);
+}
+
+function runClear() {
+	const cleared = placementClear(simRun.sim);
+	simRun.sim.seconds = 0;
+	simRun.sim.ticks = 0;
+	simRun.sim.idle = 0;
+	simRun.sim.stalled = 0;
+	simRun.ledger = runLedger();
+	parcelReset();
+	convoyReset(simRun.sim);
+	simRun.seconds = 0;
+	simRun.ticks = 0;
+	simRun.effort = 0;
+	return cleared;
+}
+
 // Tick order, and why it is this order:
 //   gate     — depots put their output on their cells and take their input off, so transport never
 //              sees stock the depot already reserved and never starves a producer.
@@ -76,6 +97,8 @@ function parcelLaunchAll(sim, dt) {
 
 // Conservation, per item: seeded + made − used − wasted = held in depots + on cells + in flight.
 // One residual for the whole run, so a leaking engine fails loudly instead of drifting quietly.
+// A clear starts a new epoch: it moves every unit off the books and the counters with it, so the
+// equation holds again from zero rather than carrying a cleared term that is always zero.
 function runResidual() {
 	const sim = simRun.sim;
 	const held = fieldHeld();
@@ -94,5 +117,7 @@ function runResidual() {
 }
 
 if (typeof module !== 'undefined') {
-	module.exports = { RUN_DT, simRun, runReset, runStep, runResidual, parcelLaunchAll, runLedger };
+	module.exports = {
+		RUN_DT, simRun, runReset, runMoveFacility, runClear, runStep, runResidual, parcelLaunchAll, runLedger
+	};
 }

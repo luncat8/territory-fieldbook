@@ -834,3 +834,34 @@ Three lessons from comparing five price solvers on one torus fixture (`prototype
   "holding" before its first solve (it left an all-zero plane and every parcel launched into it),
   and a haul cost already scaled by meadow speed must not be divided by conductance again — a
   double division halves reach and reads as a broken solver rather than a short one.
+
+## a live move invalidates held state; a clear is an epoch, not a reset
+
+From making `prototype/transport-select`'s facility drag live (it used to restart the run):
+
+- **"Movement applies live" is a set of invalidations, not a deleted `reset()` call.** Every owner
+  keeps state pinned to geography: a held Dijkstra field (the buyer's cell), fixed parcel headings,
+  a precomputed truck lane. Removing the reset alone leaves the field pointing at the old buyer and
+  the run reads as frozen while the ledger stays perfectly clean — no stock is lost, it just stops
+  moving. Ask per owner "what did this move falsify?" and invalidate that one thing.
+- **A held solve must reset `visit[cell]` for its own source.** `visit` is stamped by a global
+  counter that starts at 0, so the first solve of a run worked only because `0 ≠ stamp`; the first
+  *on-demand* solve (a moved buyer) met a stale stamp on the source, skipped it, drained the heap
+  and produced an all-zero field. Any cache keyed by a monotonic stamp needs its source explicitly
+  re-stamped on every solve, not once at construction.
+- **A clear that keeps stock and a clear that keeps the counters are different promises.** If the
+  clock restarts and the lifetime totals do not, every rate read-out spikes; if the totals restart
+  while any unit remains, conservation goes negative. The honest pair is: remove every unit, then
+  start a new accounting epoch, and close the ledger on the *new* epoch's zeroes.
+- **Clearing stock can legitimately starve a coupled cycle.** With no input anywhere, nothing
+  converts; the map stays empty forever and that is correct, not a bug to paper over by seeding
+  stock back. Say it on the control ("cleared · starved") so the empty map reads as a state, and
+  leave restocking to the restart button. A silent grant would make the map look alive by leaking.
+- **A guard must be longer than the worst legal path.** `convoyPath` walked at most `w + h + 2`
+  steps; a greedy torus head that crosses the target's row before reaching its column needs about
+  twice the axis sum, so the lane silently truncated a few cells short of the gate. Gate tests that
+  only use the fixture's aligned pair never touch the swerve; a move is the first thing that does.
+- **Test a re-route by what it burns, not by what it holds.** Stock sitting in depots hides a dead
+  haul: the conservation residual stays at 1e-13 while the chain is frozen. Assert the *used* input
+  (and made output) over the window after the move; that check fails when the invalidation is
+  dropped, and the held-stock check does not.

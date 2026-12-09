@@ -133,8 +133,15 @@ test('work-speed sliders update each facility live without resetting the cycle',
 	assert.equal(elements.get('works-work-value').textContent, '1.8 items/s');
 });
 
-test('dragging a facility moves the marker and restarts a clean cycle at the new cell', () => {
+test('dragging a facility moves it on the live cycle and keeps every product and counter', () => {
 	const { simRun, elements } = boot();
+	for (let n = 0; n < 1200; n++) simRun('runStep()');
+	const snapshot = simRun(`(function () {
+		let map = 0;
+		for (let i = 0; i < grid.n; i++) map += amountPlane(ITEM_COAL)[i] + amountPlane(ITEM_GOLD)[i];
+		return { made: simRun.sim.made[0], used: simRun.sim.used[0], map, seconds: simRun.sim.seconds, ticks: simRun.ticks };
+	})()`);
+	assert.ok(snapshot.map > 0 && snapshot.made > 0, 'the probe needs a running cycle with stock on the map');
 	const canvas = elements.get('amount-map');
 	const at = (x, y) => ({
 		currentTarget: canvas, clientX: (x + 0.5) * 16, clientY: (y + 0.5) * 16,
@@ -149,10 +156,64 @@ test('dragging a facility moves the marker and restarts a clean cycle at the new
 	assert.equal(simRun('simRun.sim.cells[0]'), 20 * 32 + 10);
 	assert.equal(simRun('app.positions[0]'), 10);
 	assert.equal(simRun('app.positions[1]'), 20);
-	assert.equal(simRun('simRun.ticks'), 0, 'dropping starts from a clean fixture');
-	assert.equal(simRun('amountPlane(ITEM_COAL)[simRun.sim.cells[0]]'), simRun('FIXTURE.startStock'));
+	assert.equal(simRun('simRun.ticks'), snapshot.ticks, 'a move must not restart the cycle');
+	assert.equal(simRun('simRun.sim.made[0]'), snapshot.made, 'production already made stays made');
+	assert.equal(simRun('simRun.sim.used[0]'), snapshot.used);
+	const after = simRun(`(function () {
+		let map = 0;
+		for (let i = 0; i < grid.n; i++) map += amountPlane(ITEM_COAL)[i] + amountPlane(ITEM_GOLD)[i];
+		return { map, residual: Array.from(runResidual()) };
+	})()`);
+	assert.ok(Math.abs(after.map - snapshot.map) < 1e-9, 'products must stay on the map across a move');
+	assert.ok(Math.abs(after.residual[0]) < 1e-6 && Math.abs(after.residual[1]) < 1e-6, 'a move must conserve');
 	assert.equal(elements.get('mine-position').textContent, '10, 20');
 	assert.equal(simRun('app.running'), true, 'a run that was active before dragging resumes');
+	for (let n = 0; n < 1200; n++) simRun('runStep()');
+	assert.ok(simRun('simRun.sim.made[0]') > snapshot.made, 'the moved pair must keep producing');
+});
+
+test('the clear button empties the map, depots and flight while facilities stay put', () => {
+	for (const placeId of ['cell', 'parcels', 'road']) {
+		const { simRun, elements } = boot();
+		elements.get('placement').value = placeId;
+		simRun('appNewRun()');
+		for (let n = 0; n < 1800; n++) simRun('runStep()');
+		const before = simRun(`(function () {
+			let map = 0;
+			for (let i = 0; i < grid.n; i++) map += amountPlane(ITEM_COAL)[i] + amountPlane(ITEM_GOLD)[i];
+			let depot = 0;
+			for (let f = 0; f < FACILITY_COUNT; f++) depot += simRun.sim.stock[itemIndex(ITEM_COAL, f)] + simRun.sim.stock[itemIndex(ITEM_GOLD, f)];
+			return { map, depot, cells: Array.from(simRun.sim.cells), work: Array.from(simRun.sim.workSpeed) };
+		})()`);
+		assert.ok(before.map + before.depot > 1, `${placeId}: nothing to clear`);
+		elements.get('clear-map').listeners.click[0]();
+		const after = simRun(`(function () {
+			let map = 0, depot = 0, flight = 0;
+			for (let i = 0; i < grid.n; i++) map += amountPlane(ITEM_COAL)[i] + amountPlane(ITEM_GOLD)[i];
+			for (let f = 0; f < FACILITY_COUNT; f++) depot += simRun.sim.stock[itemIndex(ITEM_COAL, f)] + simRun.sim.stock[itemIndex(ITEM_GOLD, f)];
+			flight = 0;
+			if (itemLayout.id === PLACE_PARCELS) flight = parcelHeld()[ITEM_COAL] + parcelHeld()[ITEM_GOLD];
+			if (itemLayout.id === PLACE_ROAD) flight = convoyHeld()[ITEM_COAL] + convoyHeld()[ITEM_GOLD];
+			return { map, depot, flight, seconds: simRun.sim.seconds, made: simRun.sim.made[0], wasted: simRun.sim.waste[0], residual: Array.from(runResidual()) };
+		})()`);
+		assert.equal(after.map, 0, `${placeId}: products left on the map`);
+		assert.equal(after.depot, 0, `${placeId}: depots kept products`);
+		assert.equal(after.flight, 0, `${placeId}: loads left in flight`);
+		assert.equal(after.seconds, 0, `${placeId}: the clock restarts`);
+		assert.equal(after.made, 0, `${placeId}: the accounting epoch restarts with the clock`);
+		assert.equal(after.wasted, 0, `${placeId}: a clear starts the waste counter over too`);
+		assert.ok(Math.abs(after.residual[0]) < 1e-6 && Math.abs(after.residual[1]) < 1e-6, `${placeId}: clear must conserve`);
+		assert.deepEqual(Array.from(simRun('simRun.sim.cells')), before.cells, `${placeId}: facilities must not move`);
+		assert.deepEqual(Array.from(simRun('simRun.sim.workSpeed')), before.work, `${placeId}: work speed must not change`);
+		assert.equal(elements.get('clear-map').textContent, 'Cleared · starved', `${placeId}: a cleared map must say the pair is starved`);
+		assert.match(elements.get('inspect').textContent, /Restart this pair seeds the cycle again/);
+		for (let n = 0; n < 1200; n++) simRun('runStep()');
+		assert.equal(simRun('simRun.sim.made[0]'), 0, `${placeId}: no stock anywhere, so nothing can be made`);
+		assert.ok(Math.abs(simRun('runResidual()')[0]) < 1e-6, `${placeId}: a starved pair must still conserve`);
+		elements.get('new-run').listeners.click[0]();
+		assert.ok(simRun('planeSum(amountPlane(ITEM_COAL)) + simRun.sim.stock[0]') > 0, `${placeId}: restart seeds the cycle again`);
+		assert.equal(elements.get('clear-map').textContent, 'Clear products');
+	}
 });
 
 test('switching engines restarts the pair instead of half-warming it', () => {
