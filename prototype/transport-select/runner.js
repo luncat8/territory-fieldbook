@@ -32,6 +32,7 @@ function runReset(solverId = priceEngine.id, placeId = itemLayout.id, mode = 'ma
 	solverSet(solverId);
 	solverReset();
 	parcelReset();
+	convoyReset(sim);
 	simRun.sim = sim;
 	simRun.ledger = runLedger();
 	simRun.seconds = 0;
@@ -43,7 +44,7 @@ function runReset(solverId = priceEngine.id, placeId = itemLayout.id, mode = 'ma
 //   gate     — depots put their output on their cells and take their input off, so transport never
 //              sees stock the depot already reserved and never starves a producer.
 //   solve    — the price plane the placement's transport reads this tick.
-//   transport— the placement moves items (push, advect or contract).
+//   transport— the placement moves items (push, launch, contract or haul).
 //   produce  — burn input, make output, on the same dt every engine paid for transport.
 // Every step is per-tick and allocation free.
 function runStep(dt = RUN_DT) {
@@ -57,6 +58,7 @@ function runStep(dt = RUN_DT) {
 		solverStep(sim, dt);
 		placementMove(sim, ledger, dt);
 		if (itemLayout.id === PLACE_DEPOT) placementContracts(sim, ledger);
+		else if (itemLayout.id === PLACE_ROAD) convoyStep(sim, ledger, dt);
 	}
 	scenarioProduce(sim, dt);
 	sim.seconds += dt;
@@ -80,6 +82,7 @@ function runResidual() {
 	const held = fieldHeld();
 	let flight = null;
 	if (itemLayout.id === PLACE_PARCELS) flight = parcelHeld();
+	else if (itemLayout.id === PLACE_ROAD) flight = convoyHeld();
 	const out = new Float64Array(ITEM_COUNT);
 	for (let item = 0; item < ITEM_COUNT; item++) {
 		let inDepot = 0;

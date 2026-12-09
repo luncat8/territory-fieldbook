@@ -219,7 +219,8 @@ function appReadout() {
 	$('waste').textContent = (sim.waste[ITEM_COAL] + sim.waste[ITEM_GOLD]).toFixed(2);
 	$('margin').textContent = simRun.ledger.margin.toFixed(1);
 	$('stalled').textContent = summary.stalled.toFixed(1);
-	$('parcels').textContent = itemLayout.id === PLACE_PARCELS ? `${parcel.count} loads` : '—';
+	$('parcels').textContent = itemLayout.id === PLACE_PARCELS ? `${parcel.count} loads`
+		: itemLayout.id === PLACE_ROAD ? `${convoy.count} trucks` : '—';
 	const residual = runResidual();
 	$('residual').textContent = `${Math.abs(residual[ITEM_COAL]).toExponential(1)} / ${Math.abs(residual[ITEM_GOLD]).toExponential(1)}`;
 	for (let f = 0; f < FACILITY_COUNT; f++) {

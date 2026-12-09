@@ -99,8 +99,8 @@ function pushAmount(item, potential, rate, dt, loss, downhill) {
 			send -= want;
 			moved += want;
 			lost += want - arrives;
-			fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
-			fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
+			fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) / dt;
+			fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) / dt;
 			if (dirSpeed[k] > 0) effort += want / dirSpeed[k];
 		}
 	}
@@ -155,8 +155,8 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 		next[neighbor[i * 4 + k]] += arrives;
 		moved += want;
 		lost += want - arrives;
-		fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) * dt;
-		fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) * dt;
+		fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) / dt;
+		fields.qy[flowOffset + i] += (k === 2 ? -want : k === 3 ? want : 0) / dt;
 		effort += want / c;
 	}
 	plane.set(next);

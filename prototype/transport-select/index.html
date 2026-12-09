@@ -24,7 +24,7 @@
 
 	<main class="frame">
 		<section class="intro">
-			<h1>Five price solvers, four item placements, one fixture</h1>
+			<h1>Five price solvers, five item placements, one fixture</h1>
 			<p>A mine burns <b>gold</b> to make <b>coal</b>; a gold works burns <b>coal</b> to make <b>gold</b>. They sit 12 cells apart on a torus, and neither can run without the other. Every price solver × item placement pair runs this same fixture, so the table at the bottom compares engine behaviour, not busywork.</p>
 		</section>
 
@@ -38,7 +38,7 @@
 			<div class="metric"><span>Transit waste</span><strong id="waste">0.00</strong><small>items</small></div>
 			<div class="metric"><span>Transport margin</span><strong id="margin">0.0</strong><small>price·item</small></div>
 			<div class="metric"><span>Stalled</span><strong id="stalled">0.0</strong><small>seconds</small></div>
-			<div class="metric"><span>In flight</span><strong id="parcels">—</strong><small>parcels</small></div>
+			<div class="metric"><span>In flight</span><strong id="parcels">—</strong><small>loads / trucks</small></div>
 			<div class="metric wide"><span>Conservation residual</span><strong id="residual">0.0e+0 / 0.0e+0</strong><small>coal / gold</small></div>
 		</section>
 
@@ -113,8 +113,8 @@
 				<h2>Race — every solver × placement</h2>
 				<span id="race-state">not run</span>
 			</div>
-			<p class="note">Runs all 20 pairs on the same fixture, in this page, one after another. Throughput is items/s; flight is the mean time a parcel spends in transit; the last column is the conservation residual, which must stay near machine precision.</p>
-			<button id="race" type="button" class="accent">Run the race (20 pairs × 60 s)</button>
+			<p class="note">Runs all 25 pairs on the same fixture, in this page, one after another. Throughput is items/s; flight is the mean time a load spends in transit; the last column is the conservation residual, which must stay near machine precision.</p>
+			<button id="race" type="button" class="accent">Run the race (25 pairs × 60 s)</button>
 			<div class="table-wrap">
 				<table class="race-table">
 					<thead><tr>
@@ -132,7 +132,7 @@
 				<h3>The fixture</h3>
 				<p>The pair is symmetric: the mine's output is the works' input and the reverse, <b>12</b> cells apart on a 32-cell ring — deliberately not 16, because at 16 the two facilities are antipodal, both routes round the torus measure the same, and the haul splits. Twelve gives the delivery one shortest path. A solver that only pushes one way starves one side and the run says so. Terrain is flat meadow at <code>c = 0.5</code>, so no engine wins on geography.</p>
 				<h3>Two orthogonal selectors</h3>
-				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a damped wave, a Dijkstra delivered price, or a Bellman soft-min. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, or on parcels.</p>
+				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a damped wave, a Dijkstra delivered price, or a Bellman soft-min. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>
 				<p>The two-map cell placement settles at about <b>0.56 units/s</b> per item at 60 s and <b>0.55–0.59/s</b> at 180 s — a little over half of the 1/s each facility could run, because both directions share one map and each depot only releases what sits above its safety floor. Parcels reach <b>0.40/s</b> with a 12 s mean flight and a pool of ~14 coalesced loads.</p>
 				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>
@@ -154,6 +154,7 @@
 	<script src="placements.js"></script>
 	<script src="solvers.js"></script>
 	<script src="parcels.js"></script>
+	<script src="convoy.js"></script>
 	<script src="runner.js"></script>
 	<script src="render.js"></script>
 	<script src="app.js"></script>

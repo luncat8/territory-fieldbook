@@ -75,7 +75,7 @@ function solverSet(id) {
 function solverBid(sim, item) {
 	const f = inputSite(item);
 	if (scenarioRoom(sim, f, item) <= 0) return 0;
-	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return 1;
+	if (placementStocksInDepot()) return 1;
 	return Math.max(0, 1 - amountPlane(item)[sim.cells[f]] / CELL_CAP);
 }
 

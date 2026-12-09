@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SCRIPTS = ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'runner.js'];
+const SCRIPTS = ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'convoy.js', 'runner.js'];
 for (const file of SCRIPTS) vm.runInThisContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
 
 const RUN_SECONDS = 60;
@@ -107,7 +107,7 @@ test('no solver touches the tick without moving something', () => {
 	}
 });
 
-test('parcels are the only placement with items in flight, and they conserve', () => {
+test('parcels keep their stock in flight, off the map plane, and conserve', () => {
 	for (const solverId of SOLVER_IDS) {
 		play(solverId, PLACE_PARCELS);
 		assert.ok(parcel.count > 0, `${solverId} parcels: nothing in flight at 60 s`);
@@ -120,6 +120,23 @@ test('parcels are the only placement with items in flight, and they conserve', (
 	}
 });
 
+test('the road fleet hauls the fixture lane, on a timetable, with a margin to pay for it', () => {
+	for (const solverId of SOLVER_IDS) {
+		const { ledger, summary } = play(solverId, PLACE_ROAD);
+		assert.ok(summary.coal > MADE_FLOOR, `${solverId} x road made only ${summary.coal.toFixed(2)} coal`);
+		assert.ok(summary.gold > MADE_FLOOR, `${solverId} x road made only ${summary.gold.toFixed(2)} gold`);
+		assert.ok(ledger.moved > 0, `${solverId} x road: no truck delivered`);
+		assert.ok(ledger.margin > 0, `${solverId} x road: delivered without a price gap to pay for it`);
+		// The lane is the fixture's haul: seller's gate to buyer's gate, 13 cells for 12 steps.
+		assert.equal(convoy.route[ITEM_COAL].length, FIXTURE.longSide + 1, 'the lane must be the short haul');
+		assert.equal(convoy.count, ITEM_COUNT * ROAD_FLEET, 'one fleet per item');
+		// Latency is the haul itself: 12 cells at ROAD_SPEED x meadow conductance, not a field walk.
+		const flight = ledger.flightTime / ledger.flightUnits;
+		const oneWay = FIXTURE.longSide / (ROAD_SPEED * TERRAIN_SPEED[GRID_TERRAIN.MEADOW]);
+		assert.ok(Math.abs(flight - oneWay) < 0.2, `mean flight ${flight.toFixed(2)} s != one-way haul ${oneWay} s`);
+	}
+});
+
 test('depot contracts never move a unit without a price gap to pay for it', () => {
 	for (const solverId of SOLVER_IDS) {
 		const { ledger } = play(solverId, PLACE_DEPOT);
@@ -128,15 +145,24 @@ test('depot contracts never move a unit without a price gap to pay for it', () =
 	}
 });
 
-test('the unified placement is the slowest one, and it says why: a pure pressure field has no buyer pull', () => {
-	// Measured: 1.6 units in 60 s against 23.7 for the two-map placement. With price = amount there
-	// is no bid to climb; stock spreads off full cells and the buyer can only skim what lands on its
-	// own cell, so most of the field's stock finds no reason to gather at the gate. That is the
-	// draft's predicted failure of the one-map placement, reproduced instead of hidden.
+test('the unified placement is the slowest one, and it says why: a stock plane cannot route', () => {
+	// Measured mechanism (plan.md T.7): with price = amount the push reads its own stock, so every
+	// pile spreads isotropically instead of following a corridor — after 60 s the coal plane is a
+	// flat film over most of the map at ~0.003/cell, and the buyer's pin only shapes one ring of
+	// it. Throughput then tracks the film level, the draft's per-crossing rot taxes ~95 crossings
+	// per delivered unit, and both depots sink to the safety floor. 1.7 units in 60 s against 33.6
+	// for the two-map placement, still falling at 180 s. That is the draft's predicted failure of
+	// the one-map placement, reproduced instead of hidden.
 	runReset(SOLVER_DIFFUSE, PLACE_UNIFIED);
-	for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
+	for (let n = 0; n < Math.round(60 / RUN_DT); n++) runStep();
+	let covered = 0;
+	for (let i = 0; i < grid.n; i++) if (amountPlane(ITEM_COAL)[i] > 1e-4) covered++;
+	assert.ok(covered > grid.n * 0.9,
+		`the unified plane covered ${covered}/${grid.n} cells: stock as its own potential must spread, not route`);
+	assert.ok(simRun.sim.made[ITEM_COAL] < 5, 'measured: 1.7 units in 60 s, an order of magnitude slower');
+	for (let n = 0; n < Math.round(120 / RUN_DT); n++) runStep();
 	assert.ok(simRun.sim.waste[ITEM_COAL] > 0, 'the one-map placement must book its transit loss');
-	assert.ok(simRun.sim.made[ITEM_COAL] < 10, 'measured: the one-map placement is an order of magnitude slower');
+	assert.ok(simRun.sim.made[ITEM_COAL] < 10, 'measured: still under 10 units at 180 s, and still falling');
 });
 
 test('tick cost stays inside the lab budget on every pair', () => {

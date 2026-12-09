@@ -4,7 +4,10 @@
 
 const RAMP_STOCK = [[0, '#141a20'], [0.14, '#1d2a30'], [0.3, '#25434a'], [0.5, '#2f6a6a'], [0.72, '#5c9c88'], [1, '#c8f0d0']];
 const RAMP_PRICE = [[0, '#151220'], [0.16, '#241c38'], [0.34, '#3a2a58'], [0.56, '#5e3f86'], [0.78, '#9268bd'], [1, '#e2c8ff']];
-const FLOW_GAIN = 14;      // arrow length per cell/s of net flux
+// Flux is a per-second rate (fields.js divides the tick's move by dt), so the busiest corridor
+// cell — about 0.6 items/s on this fixture — draws roughly half a cell of arrow. The overlay used
+// to scale by dt instead, which left every cell below the threshold and drew nothing at all.
+const FLOW_GAIN = 1.4;     // arrow length per item/s of net flux
 const FLOW_MIN = 0.004;    // below this a cell draws no arrow, so an idle map stays clean
 
 // A palette builds a 1080-entry LUT once: the amount and price maps each get one, and the ramp
@@ -109,6 +112,7 @@ class FieldCanvas {
 	planeFor(item) {
 		if (this.layer === 'amount') {
 			if (itemLayout.id === PLACE_PARCELS) return this.parcelStock(item);
+			if (itemLayout.id === PLACE_ROAD) return this.convoyStock(item);
 			return amountPlane(item);
 		}
 		return itemLayout.id === PLACE_UNIFIED ? placementPotential(item) : pricePlane(item);
@@ -163,15 +167,54 @@ class FieldCanvas {
 	}
 
 	drawParcels(ctx) {
-		if (itemLayout.id !== PLACE_PARCELS) return;
-		ctx.fillStyle = '#ffd27a';
-		for (let p = 0; p < parcel.count; p++) {
-			const x = parcel.x[p] * this.cellW, y = parcel.y[p] * this.cellH;
-			const r = Math.max(1.5, Math.sqrt(parcel.amount[p]) * 2.2);
-			ctx.beginPath();
-			ctx.arc(x, y, r, 0, 6.2832);
-			ctx.fill();
+		if (itemLayout.id === PLACE_PARCELS) {
+			ctx.fillStyle = '#ffd27a';
+			for (let p = 0; p < parcel.count; p++) {
+				const x = parcel.x[p] * this.cellW, y = parcel.y[p] * this.cellH;
+				const r = Math.max(1.5, Math.sqrt(parcel.amount[p]) * 2.2);
+				ctx.beginPath();
+				ctx.arc(x, y, r, 0, 6.2832);
+				ctx.fill();
+			}
+			return;
 		}
+		if (itemLayout.id !== PLACE_ROAD) return;
+		// A truck is a square: loaded toward the buyer, hollow on the run home.
+		for (let t = 0; t < convoy.count; t++) {
+			const [x, y] = this.truckPos(t);
+			const r = Math.max(2, Math.sqrt(convoy.load[t]) * 2);
+			ctx.fillStyle = convoy.load[t] > 0 ? '#ffd27a' : 'rgba(255, 210, 140, 0.35)';
+			ctx.fillRect(x - r, y - r, r * 2, r * 2);
+		}
+	}
+
+	// Truck position in pixels: its cell plus the progress it has made along the current edge.
+	truckPos(t) {
+		const route = convoy.route[convoy.item[t]];
+		const leg = convoy.leg[t], dir = convoy.dir[t];
+		const a = route[leg];
+		const next = leg + dir;
+		const b = next >= 0 && next < route.length ? route[next] : a;
+		const ax = a % grid.w, ay = Math.floor(a / grid.w);
+		const bx = ax + shortDx(b % grid.w - ax), by = ay + shortDy(Math.floor(b / grid.w) - ay);
+		const k = convoy.frac[t];
+		return [(ax + (bx - ax) * k + 0.5) * this.cellW, (ay + (by - ay) * k + 0.5) * this.cellH];
+	}
+
+	// Cargo aboard the fleet, projected for display only — the simulation keeps it in depot books.
+	convoyStock(item) {
+		if (!this.scratch || this.scratch.length !== grid.n) this.scratch = new Float64Array(grid.n);
+		const scratch = this.scratch;
+		scratch.fill(0);
+		for (let t = 0; t < convoy.count; t++) {
+			if (convoy.item[t] !== item || convoy.load[t] <= 0) continue;
+			const route = convoy.route[item];
+			const leg = convoy.leg[t], dir = convoy.dir[t];
+			const next = leg + dir;
+			const cell = next >= 0 && next < route.length && convoy.frac[t] > 0.5 ? route[next] : route[leg];
+			scratch[cell] += convoy.load[t];
+		}
+		return scratch;
 	}
 
 	drawFacilities(ctx) {

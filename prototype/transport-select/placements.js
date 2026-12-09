@@ -6,18 +6,21 @@ const PLACE_CELL = 'cell';       // two maps per resource: amount and price
 const PLACE_DEPOT = 'depot';     // one price map; stock in depots, items move by contract
 const PLACE_UNIFIED = 'unified'; // one map: price and amount are the same plane, transit loss is waste
 const PLACE_PARCELS = 'parcels'; // stock leaves the depot as moving parcels, paid on admission
-const PLACE_IDS = [PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS];
+const PLACE_ROAD = 'road';       // one price map; stock in depots, items move by truck on a lane
+const PLACE_IDS = [PLACE_CELL, PLACE_DEPOT, PLACE_UNIFIED, PLACE_PARCELS, PLACE_ROAD];
 const PLACE_LABEL = {
 	cell: 'Amount + price maps',
 	depot: 'Price map, depot stock',
 	unified: 'Unified price = amount',
-	parcels: 'Parcels on the map'
+	parcels: 'Parcels on the map',
+	road: 'Price map, road fleet'
 };
 const PLACE_NOTE = {
 	cell: 'Stock sits in cells; a separate price plane gives it a slope.',
 	depot: 'No stock on the map: the price map finds the counterparty, depots swap directly.',
-	unified: 'One plane is the stock and the price; every crossing keeps a share as waste.',
-	parcels: 'Stock leaves the depot as moving loads with a cost basis; the buyer admits them on arrival.'
+	unified: 'One plane is the stock and the price, so the price solver never runs here: every crossing keeps a share as waste.',
+	parcels: 'Stock leaves the depot as moving loads with a cost basis; the buyer admits them on arrival.',
+	road: 'Depot stock and a price map like the contract design, but a fixed fleet hauls it down a known lane.'
 };
 
 // The unified placement books the in-transit difference to "waste + transport company" as one
@@ -34,8 +37,14 @@ function placementSet(id) {
 	return itemLayout.id;
 }
 
-// Reset the planes, then put the pair's starting stock where this placement keeps it. Parcels and
-// depots keep everything in depot books; the two map placements put it on the seller's cell.
+// Stock lives in depot books, never on a cell: the contract, parcel and road designs all move
+// units out of a depot rather than through a cell, so they share the gate only the two map
+// placements run, and they all report a flat bid while the buyer's depot has room.
+const placementStocksInDepot = () =>
+	itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS || itemLayout.id === PLACE_ROAD;
+
+// Reset the planes, then put the pair's starting stock where this placement keeps it. Depot
+// stockers keep everything in depot books; the two map placements put it on the seller's cell.
 function itemLayoutReset(sim) {
 	simCells[0] = sim.cells[0];
 	simCells[1] = sim.cells[1];
@@ -44,7 +53,7 @@ function itemLayoutReset(sim) {
 	sim.seeded.fill(0);
 	sim.waste.fill(0);
 	scenarioSeed(sim);
-	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return;
+	if (placementStocksInDepot()) return;
 	for (let f = 0; f < FACILITY_COUNT; f++) {
 		const item = outputItem(f), cell = sim.cells[f];
 		amountPlane(item)[cell] += FIXTURE.startStock;
@@ -56,8 +65,8 @@ function itemLayoutReset(sim) {
 // rises toward the buyer. The unified placement has one map only, so price and amount are the same
 // number and the flow runs the other way — downhill. The buyer's gate is the drain, and the only
 // way a symmetric pressure field becomes directional is for the buyer's cell to be the bottom of
-// it: it takes everything that arrives, so the field tilts toward it by itself. `unifiedPotential`
-// rewrites the *read* side of that one plane, never the stock.
+// it: it takes everything that arrives, so the field tilts toward it by itself.
+// `placementPotential` rewrites the *read* side of that one plane, never the stock.
 function placementPotential(item) {
 	if (itemLayout.id !== PLACE_UNIFIED) return pricePlane(item);
 	const plane = amountPlane(item);
@@ -83,11 +92,11 @@ function unifiedScratch(item) {
 const placementDownhill = () => itemLayout.id === PLACE_UNIFIED;
 
 // Buyer bid at a facility. Wherever stock can pile up on the map, the bid falls with the pile, so a
-// buyer at its cap stops pulling. Depots and parcels never pile on the buyer's cell, so the bid is
-// a flat want while the depot has room.
+// buyer at its cap stops pulling. Depot, parcel and road stock never piles on the buyer's cell, so
+// the bid is a flat want while the depot has room.
 function placementBid(sim, f, item) {
 	if (item !== inputItem(f) || scenarioRoom(sim, f, item) <= 0) return 0;
-	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return 1;
+	if (placementStocksInDepot()) return 1;
 	return Math.max(0, 1 - amountPlane(item)[sim.cells[f]] / CELL_CAP);
 }
 
@@ -96,11 +105,13 @@ function placementBid(sim, f, item) {
 const placementBids = sim => itemLayout.id !== PLACE_UNIFIED;
 
 // The facility gates, run before transport. Cell placements put the offered output on the seller's
-// cell and take the buyer's input off the buyer's cell; depots and parcels release through their
-// own launch path instead, so they skip this.
+// cell and take the buyer's input off the buyer's cell; depot, parcel and road stock release
+// through their own dispatch path instead, so they skip this. Unified runs its own gate and
+// returns: falling through to the cell gate as well took the buyer's input twice a tick, so
+// whatever the unified gate had just pulled onto the buyer's cell was gone before transport saw it.
 function placementGate(sim) {
-	if (itemLayout.id === PLACE_DEPOT || itemLayout.id === PLACE_PARCELS) return;
-	if (itemLayout.id === PLACE_UNIFIED) placementGateUnified(sim);
+	if (placementStocksInDepot()) return;
+	if (itemLayout.id === PLACE_UNIFIED) { placementGateUnified(sim); return; }
 	for (let f = 0; f < FACILITY_COUNT; f++) {
 		const out = outputItem(f), outCell = sim.cells[f];
 		const offer = Math.min(scenarioOffer(sim, f), cellRoom(out, outCell));
@@ -166,7 +177,11 @@ function unifiedSuction(f, item, plane, want) {
 }
 
 // Cell and unified placement move: the bounded gradient push. The unified placement keeps a share
-// of every crossing as waste, so a long haul visibly costs stock.
+// of every crossing as waste, so a long haul visibly costs stock. Both run the same share law on
+// purpose: it was tried with a Darcy law instead (budget = rate·dt·Σ g·c, the physically correct
+// law for a plane whose potential is its own stock) and unified got *slower*, 3.61 → 2.39 coal in
+// 180 s, because the share law's magnitude-blind release is what keeps a thin film moving at all.
+// The law is not unified's problem; see plan.md T.7 for what is.
 function placementMove(sim, ledger, dt) {
 	const loss = itemLayout.id === PLACE_UNIFIED ? UNIFIED_LOSS : 0;
 	ledger.moved += pushAll(placementPotential, PUSH_RATE, dt, loss, sim.waste, placementDownhill());

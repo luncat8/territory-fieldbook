@@ -36,6 +36,11 @@ const itemIndex = (item, f) => item * FACILITY_COUNT + f;
 const outputItem = f => OUTPUT_ITEM[f];
 const inputItem = f => INPUT_ITEM[f];
 const inputSite = item => (item === ITEM_COAL ? FACILITY_WORKS : FACILITY_MINE);
+// The facility that makes this item, so a placement that ships over a route knows both gates.
+const outputSite = item => {
+	for (let f = 0; f < FACILITY_COUNT; f++) if (outputItem(f) === item) return f;
+	return -1;
+};
 
 function scenarioReset(mode = 'map') {
 	gridReset(mode);
@@ -119,6 +124,6 @@ if (typeof module !== 'undefined') {
 		FACILITY_MINE, FACILITY_WORKS, FACILITY_COUNT, FACILITY_NAME, FACILITY_TAG, FIXTURE,
 		OUTPUT_ITEM, INPUT_ITEM, scenarioReset, scenarioSeed, scenarioProduce,
 		scenarioOffer, scenarioRoom, scenarioAccept, scenarioSummary,
-		itemIndex, outputItem, inputItem, inputSite
+		itemIndex, outputItem, inputItem, inputSite, outputSite
 	};
 }

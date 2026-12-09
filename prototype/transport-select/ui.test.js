@@ -15,7 +15,7 @@ function makeCanvas() {
 	const ctx = {
 		createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
 		putImageData() {}, drawImage() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
-		arc() {}, stroke() {}, fill() {}, closePath() {}, fillText() {},
+		arc() {}, stroke() {}, fill() {}, fillRect() {}, closePath() {}, fillText() {},
 		set imageSmoothingEnabled(v) {}, strokeStyle: '', fillStyle: '', lineWidth: 1, font: '', textAlign: ''
 	};
 	return {
@@ -45,7 +45,7 @@ function makeElement(id, tag) {
 function boot() {
 	const html = fs.readFileSync(PAGE, 'utf8');
 	const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-	assert.deepEqual(scripts, ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'runner.js', 'render.js', 'app.js']);
+	assert.deepEqual(scripts, ['grid.js', 'heap.js', 'trade.js', 'fields.js', 'placements.js', 'solvers.js', 'parcels.js', 'convoy.js', 'runner.js', 'render.js', 'app.js']);
 	const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
 	const elements = new Map();
 	const frames = [];
@@ -82,7 +82,7 @@ test('the page defines every id its app reads', () => {
 test('boot builds the pickers and starts one frame loop', () => {
 	const { simRun, elements, frames } = boot();
 	assert.equal(elements.get('solver').children.length, 5, 'five price solvers');
-	assert.equal(elements.get('placement').children.length, 4, 'four item placements');
+	assert.equal(elements.get('placement').children.length, 5, 'five item placements');
 	assert.equal(elements.get('item').children.length, 2);
 	assert.equal(elements.get('view-tabs').children.length, 3);
 	assert.equal(frames.length, 1, 'the frame loop must start exactly once');
@@ -172,6 +172,32 @@ test('parcel stock is projected for display without writing into the simulation 
 	assert.ok(simRun('planeSum(app.amountPlot.scratch)') > 0, 'the amount pane must show the in-flight item');
 });
 
+test('the race times any pair, including the road fleet', () => {
+	const { simRun } = boot();
+	const row = simRun("appRacePair('dijkstra', 'road')");
+	assert.equal(row.placeId, 'road');
+	assert.ok(row.coalTotal > 20, `road made only ${row.coalTotal} coal in the race window`);
+	// The stub clock always reads 0, so ms can only be checked for being inside the budget.
+	assert.ok(row.ms >= 0 && row.ms < 2, `ms/tick out of budget: ${row.ms}`);
+	assert.ok(row.residual < 1e-6, `residual ${row.residual}`);
+	assert.ok(row.flight > 9 && row.flight < 11, `flight ${row.flight} s is not the one-way haul`);
+});
+
+test('road cargo is projected for display while the simulation keeps it in depot books', () => {
+	const { simRun, elements } = boot();
+	elements.get('placement').value = 'road';
+	simRun('appNewRun()');
+	for (let n = 0; n < 1200; n++) simRun('runStep()');
+	simRun('appPaint()');
+	simRun('appReadout()');
+	assert.equal(simRun('planeSum(amountPlane(ITEM_COAL))'), 0, 'road stock must never sit on a cell');
+	assert.equal(simRun('app.amountPlot.planeFor(ITEM_COAL).buffer !== fields.amount.buffer'), true,
+		'the amount pane must project the fleet, not the empty plane');
+	assert.equal(elements.get('parcels').textContent, `${simRun('convoy.count')} trucks`);
+	assert.ok(simRun('convoy.route[ITEM_COAL].length') > 1, 'the lane must be built');
+	assert.ok(simRun('simRun.ledger.moved') > 0, 'the fleet must have delivered');
+});
+
 test('switching map size rebuilds raster and cell geometry', () => {
 	const { simRun, elements } = boot();
 	elements.get('grid-mode').value = 'strip';
@@ -187,14 +213,14 @@ test('the race table renders one row per solver x placement pair', () => {
 	const { simRun, elements } = boot();
 	const rows = [];
 	for (const solverId of ['diffusion', 'gas', 'telegraph', 'dijkstra', 'bellman']) {
-		for (const placeId of ['cell', 'depot', 'unified', 'parcels']) {
+		for (const placeId of ['cell', 'depot', 'unified', 'parcels', 'road']) {
 			rows.push({ solverId, placeId, coal: 0.4, coalTotal: 24, goldTotal: 24, moved: 800, effort: 1600, ms: 0.03, flight: 4, residual: 1e-14 });
 		}
 	}
 	simRun('appRaceTable')(rows);
-	assert.equal(elements.get('race-body').children.length, 20);
+	assert.equal(elements.get('race-body').children.length, 25);
 	const first = elements.get('race-body').children[0];
 	assert.equal(first.children.length, 9, 'nine columns per row');
-	assert.equal(elements.get('race-body').children.filter(row => row.className === 'best').length, 20,
+	assert.equal(elements.get('race-body').children.filter(row => row.className === 'best').length, 25,
 		'equal totals mark every row as tied-best, never an arbitrary winner');
 });
