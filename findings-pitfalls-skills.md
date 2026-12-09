@@ -874,3 +874,10 @@ interpreting route plots. Multiplicative survival and additive negative-log loss
 never infer a mandatory implementation from a draft's example notation. A flat multiplier of
 1 still charges base loss, and changed field heights or throughput do not prove cheapest-path
 routing. Use competing corridors and check the whole ascending route.
+
+For `∂t u = D∇²u − λu`, the steady-state attenuation length scales as `√(D/λ)`. If a local
+price leak is proportional to map multiplier `m`, the spatial penalty only grows as `√m`; use
+`λ ∝ m²` when the intended per-distance penalty should scale with `m`. Then verify the actual
+mover's first step at a competing-route fork. Also split each cell's transfer budget from the
+original total, not the shrinking remainder, or neighbor iteration order biases which gradient
+receives stock.

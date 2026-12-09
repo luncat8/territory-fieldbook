@@ -150,21 +150,22 @@ Standalone 48×28 Eulerian cell-field money lab (`node --test` runs `*.test.js` 
 ## 5. Transport select lab (`prototype/transport-select/`, load order)
 
 Standalone transfer-engine comparison on a 32×32 torus with a coal ⇄ gold facility pair.
-`node --test` runs `harness.test.js` (fixture + conservation gates) and `ui.test.js` (stub DOM).
+`node --test` runs `harness.test.js` (fixture + conservation gates), `routing.test.js` (loss-aware gradient checks) and `ui.test.js` (stub DOM).
 
 | File | Globals / classes | Current responsibility |
 |---|---|---|
 | `grid.js` | `GRID_SIZES`, `grid`, `gridBuild`, `gridLossNoise`, `gridLossSet`, `LOSS_RATE`, `LOSS_MAX`, `LOSS_DEFAULT`, `lossEdge`, `gridReset`, `gridCell`, `gridDistance`, `shortDx`, `shortDy` | Torus geometry, edge conductance, the loss map (raw shape kept beside the range-scaled plane) and travel loss rate |
 | `heap.js` | `heap`, `heapReset`, `heapPush`, `heapPop` | One preallocated binary min-heap for the delivered-price solver |
 | `trade.js` | `FIXTURE`, `scenarioReset`, `scenarioProduce`, `scenarioOffer`, `scenarioRoom`, `scenarioAccept`, `scenarioNewLedger`, `scenarioStripStock`, `ITEM_*`, `FACILITY_*` | Coal ⇄ gold cycle, facility positions and work speeds, depots and gate rules, clear's stock pass |
-| `fields.js` | `fields`, `fieldReset`, `amountPlane`, `pricePlane`, `pushAmount`, `pushAll`, `diffusePlane` | Amount/price planes, donor-bounded gradient push, flux read-out |
+| `fields.js` | `fields`, `fieldReset`, `amountPlane`, `pricePlane`, `pushAmount`, `pushAll`, `diffusePlane` | Amount/price planes, proportionally split gradient push, flux read-out |
 | `placements.js` | `PLACE_*`, `itemLayout`, `placementBid`, `placementGate`, `placementMove`, `placementContracts`, `placementSyncCells`, `placementMoveFacility`, `placementClear` | Five item placements: cell, depot, unified, parcels and road; the live facility move and the clear control's invalidation order |
-| `solvers.js` | `SOLVER_*`, `priceEngine`, `priceEngineState`, `solverStockField`, `solverStep`, `solverClear`, `solverRelocate`, `solverInvalidate` | Five price solvers: diffusion, gas pressure, Dijkstra delivered, Bellman soft-min, telegraph wave (last: it rings); one stock field with two sink laws, and a held Dijkstra field re-solved whenever its bid or its stock moves |
+| `solvers.js` | `SOLVER_*`, `priceEngine`, `priceEngineState`, `solverStockField`, `solverStep`, `solverClear`, `solverRelocate`, `solverInvalidate` | Five selected price fields with map-loss propagation; all physical placements read the selected field, and held Dijkstra prices re-solve when their bid or stock moves |
 | `parcels.js` | `parcel`, `parcelReset`, `parcelLaunch`, `parcelStep`, `parcelRelocate`, `parcelStrip`, `PARCEL_*` | SoA parcel pool: coalescing launch, gradient climb, doorstep admission, re-aim on a move and landing on clear |
-| `convoy.js` | `convoy`, `convoyReset`, `convoyPath`, `convoyRelocate`, `convoyStrip`, `convoyStep`, `ROAD_*` | Scheduled road fleet: lanes built from the live facility positions, cargo carried across a move, cargo landed on clear |
+| `convoy.js` | `convoy`, `convoyReset`, `convoyPath`, `convoyUpdateLanes`, `convoyRelocate`, `convoyStrip`, `convoyStep`, `ROAD_*` | Scheduled road fleet: lanes traced from the selected price gradient, cargo carried across a move, cargo landed on clear |
 | `runner.js` | `RUN_DT`, `simRun`, `runReset`, `runMoveFacility`, `runSetLoss`, `runClear`, `runStep`, `runResidual` | Run reset, the live map controls (facility move, loss range, clear), tick order (gate → solve → transport → produce) with an optional solver stride, conservation ledger |
 | `render.js` | `FieldCanvas`, `RAMP_STOCK`, `RAMP_PRICE`, `RAMP_LOSS`, `rampLut`, `rampCss` | The amount, price and loss canvas maps (the loss one scaled to the live ceiling), draggable facility markers, parcel/truck dots, flow arrows |
 | `app.js` | `app`, `appBoot`, `appDragStart`, `appClear`, `appSetWorkSpeed`, `appSetLossRange`, `appRace`, `appRaceTable`, `APP_SPEEDS`, `APP_SOLVER_RATES` | Boot, frame clock, selectors, price-field stride, loss-range slider, live facility drag, clear control, work-speed controls, readouts, 25-pair race |
+| `routing.test.js` | — | Controlled cargo-loss and cell/parcel/road gradient acceptance across all selected price solvers |
 
 ## 6. Node experiments & probes (`experiments/`, never loaded by pages)
 

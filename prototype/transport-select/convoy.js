@@ -1,4 +1,4 @@
-// Owns: the road placement — a fixed fleet of trucks shuttling a known route, load and haul.
+// Owns: the road placement — a fixed fleet of trucks following the selected price-gradient lane.
 // Edit for: fleet size, truck capacity, speed law and the dispatch gate. Price comes from solvers.js.
 'use strict';
 
@@ -20,7 +20,10 @@ const convoy = {
 	age: null,      // seconds since the load was taken, for the mean-latency read-out
 	gap: null,      // price gap captured at load; booked as margin on delivery
 	slot: null,     // seconds after which this truck may first load: the fleet's timetable
-	route: null     // per item: Int32Array of cells, seller's gate first
+	route: null,    // per item: Int32Array of cells, seller's gate first
+	routeReady: null, // first complete trace held until a map or facility edit
+	pathScratch: null, // reusable gradient-trace buffers
+	pathSeen: null
 };
 
 function convoyReset(sim) {
@@ -34,7 +37,14 @@ function convoyReset(sim) {
 	convoy.age = new Float64Array(n);
 	convoy.gap = new Float64Array(n);
 	convoy.slot = new Float64Array(n);
-	convoy.route = [convoyPath(0, 0), convoyPath(0, 0)];
+	convoy.route = new Array(ITEM_COUNT);
+	convoy.routeReady = new Uint8Array(ITEM_COUNT);
+	convoy.pathScratch = new Array(ITEM_COUNT);
+	convoy.pathSeen = new Uint8Array(grid.n);
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		convoy.route[item] = Int32Array.of(sim.cells[outputSite(item)]);
+		convoy.pathScratch[item] = new Int32Array(grid.n);
+	}
 	for (let t = 0; t < n; t++) {
 		convoy.item[t] = Math.floor(t / ROAD_FLEET);
 		convoy.dir[t] = 1;
@@ -65,21 +75,37 @@ function convoySlot(item) {
 }
 
 function convoyLanes(sim) {
-	for (let item = 0; item < ITEM_COUNT; item++) convoy.route[item] = convoyPath(sim.cells[outputSite(item)], sim.cells[inputSite(item)]);
+	convoy.routeReady.fill(0);
+	for (let item = 0; item < ITEM_COUNT; item++) convoy.route[item] = Int32Array.of(sim.cells[outputSite(item)]);
 }
 
-// A dragged gate moves the lane under the fleet. Each truck keeps its load, age and price gap and
-// rejoins at the seller's gate — no leg index survives a rebuilt route, but no cargo is lost with
-// it either. Loaded trucks roll toward the new buyer on the same timetable, so a move never
-// becomes a reset in disguise.
+function convoyUpdateLanes(sim) {
+	let changed = false;
+	for (let item = 0; item < ITEM_COUNT; item++) {
+		if (convoy.routeReady[item]) continue;
+		const from = sim.cells[outputSite(item)], to = sim.cells[inputSite(item)];
+		const scratch = convoy.pathScratch[item];
+		const length = convoyTrace(from, to, pricePlane(item), scratch, convoy.pathSeen);
+		if (!length) continue;
+		convoy.route[item] = scratch.slice(0, length);
+		convoy.routeReady[item] = 1;
+		for (let k = 0; k < ROAD_FLEET; k++) convoyResetTruck(item * ROAD_FLEET + k);
+		changed = true;
+	}
+	if (changed) convoySlots();
+}
+
+function convoyResetTruck(t) {
+	convoy.leg[t] = 0;
+	convoy.frac[t] = 0;
+	if (convoy.load[t] > 0) convoy.dir[t] = 1;
+}
+
+// A dragged gate changes the gradient target; loaded trucks keep their cargo and rejoin at home.
 function convoyRelocate(sim) {
 	convoyLanes(sim);
 	convoySlots();
-	for (let t = 0; t < convoy.count; t++) {
-		convoy.leg[t] = 0;
-		convoy.frac[t] = 0;
-		if (convoy.load[t] > 0) convoy.dir[t] = 1;
-	}
+	for (let t = 0; t < convoy.count; t++) convoyResetTruck(t);
 }
 
 // Clear, the fleet's half: every truck lands its cargo back at the seller's gate and waits there
@@ -105,27 +131,50 @@ function convoyHeld() {
 	return held;
 }
 
-// The lane: a greedy shortest-image walk from gate to gate, one cell per step. Roads are known
-// geometry, so unlike a parcel this route never has to be rediscovered — that is the whole point
-// of the design. The budget is the longest torus detour (a gate passed, then run round the short
-// way back), so a lane that must swerve — the preferred step is blocked, or the greedy head has
-// already crossed the target's row — still lands exactly on the buyer's gate. It ends there by
-// construction; the truncation it used to do landed a truck a few cells short of the gate.
-function convoyPath(from, to) {
-	const cells = [from];
-	let cur = from;
-	let budget = grid.w + grid.h;
-	while (cur !== to && budget-- > 0) {
-		const dx = shortDx((to % grid.w) - (cur % grid.w));
-		const dy = shortDy(Math.floor(to / grid.w) - Math.floor(cur / grid.w));
-		const major = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 0) : (dy >= 0 ? 3 : 2);
-		const minor = Math.abs(dx) >= Math.abs(dy) ? (dy >= 0 ? 3 : 2) : (dx >= 0 ? 1 : 0);
-		const pass = grid.cond[cur * 4 + major] > 0 ? major : grid.cond[cur * 4 + minor] > 0 ? minor : -1;
-		if (pass < 0) break;
-		cur = grid.neighbor[cur * 4 + pass];
-		cells.push(cur);
+// A road lane traces the same uphill price gradient that guides cells and parcels.
+function convoyTrace(from, to, price, route, seen) {
+	seen.fill(0);
+	let cell = from, count = 1;
+	route[0] = cell;
+	seen[cell] = 1;
+	while (cell !== to && count < grid.n) {
+		const base = price[cell], at = cell * 4;
+		let next = -1, rise = 1e-12, distance = Infinity;
+		for (let k = 0; k < 4; k++) {
+			if (grid.cond[at + k] <= 0) continue;
+			const candidate = grid.neighbor[at + k];
+			if (seen[candidate]) continue;
+			const gain = price[candidate] - base;
+			const steps = gridDistance(candidate, to);
+			if (gain > rise + 1e-12 || (Math.abs(gain - rise) <= 1e-12 && steps < distance)) {
+				next = candidate;
+				rise = gain;
+				distance = steps;
+			}
+		}
+		if (next < 0) {
+			// The price slope can peak one edge before the buyer; that last open edge is the delivery gate.
+			if (count > 1) {
+				for (let k = 0; k < 4; k++) {
+					if (grid.neighbor[at + k] === to && grid.cond[at + k] > 0) {
+						route[count++] = to;
+						return count;
+					}
+				}
+			}
+			return 0;
+		}
+		cell = next;
+		route[count++] = cell;
+		seen[cell] = 1;
 	}
-	return Int32Array.from(cells);
+	return cell === to ? count : 0;
+}
+
+function convoyPath(from, to, price = pricePlane(ITEM_COAL)) {
+	const route = new Int32Array(grid.n);
+	const length = convoyTrace(from, to, price, route, new Uint8Array(grid.n));
+	return length ? route.slice(0, length) : Int32Array.of(from);
 }
 
 // Load at the seller's gate: the same market test the depot placement runs — a buyer with room,
@@ -171,8 +220,10 @@ function convoyUnload(sim, ledger, t) {
 // One tick for the fleet: settle the gates, then roll. Speed follows the edge conductance the
 // map gives the cell pair, so a road through slower ground costs travel time like every engine.
 function convoyStep(sim, ledger, dt) {
+	convoyUpdateLanes(sim);
 	for (let t = 0; t < convoy.count; t++) {
 		const route = convoy.route[convoy.item[t]];
+		if (route.length < 2) continue;
 		const last = route.length - 1;
 		if (convoy.dir[t] > 0 && convoy.leg[t] === last) {
 			if (convoy.load[t] > 0) convoyUnload(sim, ledger, t);
@@ -204,7 +255,7 @@ function convoyStep(sim, ledger, dt) {
 			time -= take;
 			if (convoy.load[t] > 0) {
 				ledger.effort += convoy.load[t] * step / c;
-				const lost = convoy.load[t] * (1 - Math.exp(-LOSS_RATE * lossEdge(a, b) * step));
+				const lost = convoy.load[t] * LOSS_RATE * lossEdge(a, b) * step;
 				convoy.load[t] -= lost;
 				sim.waste[convoy.item[t]] += lost;
 			}

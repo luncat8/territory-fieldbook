@@ -1,4 +1,5 @@
-// Owns: the loss-range measurement — what the slider costs every solver x placement.
+// Owns: the loss-range throughput probe across selected price fields and item placements.
+// Cell, parcel and road movers follow the selected solver's loss-aware price gradient.
 // Edit for: the ranges and seconds probed. Simulation law lives in prototype/transport-select.
 // Usage: node transport-loss-range.js [seconds]   (default 120; the rate is read over the last 60 s)
 'use strict';
@@ -18,8 +19,7 @@ const TICKS = Math.round(SECONDS / RUN_DT);
 
 function run(solver, place, max) {
 	runReset(solver, place);
-	if (max !== 1) gridLossSet(max);
-	else grid.loss.fill(1);
+	runSetLoss(max);
 	for (let n = 0; n < WARM_TICKS; n++) runStep();
 	const madeAtWarm = simRun.sim.made[ITEM_COAL];
 	const start = process.hrtime.bigint();

@@ -25,7 +25,7 @@
 	<main class="frame">
 		<section class="intro">
 			<h1>Test the full item cycle: production → price → transport</h1>
-			<p>Transport loss is seeded 2D noise: the map scales a 0.1% per-cell loss rate, so a 12-cell haul keeps 94% of its load at 1×, 87% at the default 10× and 76% at 20×. The slider sets the map's ceiling (1×–20×). Loss on actual travel is booked as waste; instant depot contracts are exempt. Every price solver pays it through its own field (the unified placement has no separate price solver); at this map's smoothness that changes the field's height and its local heading, not the road between the two gates — plan T.10 measures both.</p>
+			<p>Transport loss is seeded 2D noise. A full edge removes 0.1% × the mean endpoint multiplier from cargo (10× ground costs ten times the 1× loss), booked as waste. The live slider spans 1×–20×, default 10×; 20× is a stress ceiling, not a recommended default. The selected solver builds the price field for cell, depot, parcel and road placements; cells and parcels move up its gradient, and the road lane traces it. In the controlled corridor, every selected solver directs cell and parcel cargo around a 10× crossing; the road lane follows that same detour. Instant depot contracts are exempt; see plan T.10 for the route and loss checks.
 			<p>The mine consumes <b>gold</b> to make <b>coal</b>; the gold works consumes <b>coal</b> to make <b>gold</b>. Drag either marker to move a facility: the products stay where they are and only the routes change. Tune work speed live, and use <b>Clear products</b> to empty the map without moving anything. This slice isolates items, prices and transport—no workers or money.</p>
 		</section>
 
@@ -76,8 +76,9 @@
 					<div class="panel-head"><h2>Engine</h2><span>one pair per run</span></div>
 					<label class="field">Price solver<select id="solver" aria-label="Price solver"></select></label>
 					<p id="solver-note" class="note"></p>
+					<p class="note">The selected price field guides cells and parcels, builds the road lane and sets depot-contract quotes. Unified has no separate price field.</p>
 					<label class="flow-option"><input id="stock-feedback" type="checkbox"> Experimental: stock lowers local price</label>
-					<p class="note">Local cell, depot and parcel stock depresses the price there. Not used by unified amount = price. A decaying field pays it as a leak per tick; a delivered-price field (Dijkstra, Bellman) pays it as extra haul cost, and re-solves when the stock moves.</p>
+					<p class="note">Stock feedback lowers the selected price field: diffusion, gas and telegraph use a local sink; Dijkstra and Bellman include stock in route cost. Cells and parcels follow the resulting gradient; the road lane is traced from it. Unified has no separate price field.</p>
 					<label class="field">Price field rate<select id="solver-rate" aria-label="Price field rate"></select></label>
 					<p class="note">Stride for the price solve only; transport still runs every tick. Holding a field is exact in shape and N× slower to arrive (plan.md T.9).</p>
 					<label class="field">Item placement<select id="placement" aria-label="Item placement"></select></label>
@@ -86,7 +87,7 @@
 						<span>Loss map range</span><output id="loss-range-value" for="loss-range">1×–10×</output>
 						<input id="loss-range" type="range" min="1" max="20" step="1" value="10" aria-label="Loss map ceiling">
 					</label>
-					<p class="note">The map's worst ground. The shape stays fixed, so every step only makes the bad belts worse; a delivered unit pays the loss of each cell it crosses.</p>
+					<p class="note">The map's worst ground. The shape stays fixed; a full edge loses 0.1% × its mean endpoint multiplier, so 10× ground costs ten times the 1× loss. Range is 1×–20× (default 10×).</p>
 					<label class="field">Map size<select id="grid-mode" aria-label="Map size">
 						<option value="map" selected>32 × 32 · torus</option>
 						<option value="strip">3 × 32 · strip</option>
@@ -136,7 +137,7 @@
 				<h2>Race — every solver × placement</h2>
 				<span id="race-state">not run</span>
 			</div>
-			<p class="note">Runs all 25 pairs with the current map, facility positions and work speeds, one after another. Throughput is items/s; flight is mean transit time; the last column is the conservation residual.</p>
+			<p class="note">Runs all 25 selector pairs with the current map and work speeds. Each selected price field drives cell, depot, parcel and road placements; unified has no separate price field. Throughput is items/s; flight is mean transit time; the last column is the conservation residual.</p>
 			<button id="race" type="button" class="accent">Run the race (25 pairs × 60 s)</button>
 			<div class="table-wrap">
 				<table class="race-table">
@@ -155,12 +156,12 @@
 				<h3>The fixture</h3>
 				<p>The pair is symmetric: the mine's output is the works' input and the reverse, <b>12</b> cells apart on a 32-cell ring — deliberately not 16, because at 16 the two facilities are antipodal, both routes round the torus measure the same, and the haul splits. Twelve gives the delivery one shortest path. A solver that only pushes one way starves one side and the run says so. Terrain is flat meadow at <code>c = 0.5</code>, so no engine wins on geography.</p>
 				<h3>Moving and clearing</h3>
-				<p>Dragging a marker moves that facility on the running cycle: every product keeps its cell, its depot or its flight, and only the routes change — a held Dijkstra field is re-solved from the new buyer, parcels re-aim at it, and the trucks carry their load onto the rebuilt lane. <b>Clear products</b> is the separate control: it empties the cells, both depots and every load in flight, and restarts the clock. Nothing is seeded back, so a cleared map starves — no stock, no conversion — until <b>Restart this pair</b> seeds the cycle again.</p>
+				<p>Dragging a marker moves that facility on the running cycle: every product keeps its cell, its depot or its flight, and only the routes change — the selected price field rebuilds from the new buyer, parcels re-aim at it, and the trucks carry their load onto the rebuilt lane. <b>Clear products</b> is the separate control: it empties the cells, both depots and every load in flight, and restarts the clock. Nothing is seeded back, so a cleared map starves — no stock, no conversion — until <b>Restart this pair</b> seeds the cycle again.</p>
 				<h3>Two orthogonal selectors</h3>
-				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a Dijkstra delivered price, a Bellman soft-min, or a damped wave (last in the list because it is the one that rings). <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
+				<p><b>Price solver</b> selects the field that guides physical transport and sets depot-contract quotes. Cells and parcels move up its local price gradient; the road lane traces the same field. Unified keeps its single stock/price plane and has no separate quote solver. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>
-				<p>Loss and the shared corridor limit throughput below the 1/s each facility could run. The race reports the actual rate for the current fixture.</p>
-				<p>The <b>loss map</b> charges cargo per cell crossed: a multiplier <code>m</code> keeps <code>exp(−0.001 × m)</code> of the load. The range slider sets the ceiling from 1× (flat) to 20×, default 10×, without restarting the cycle. Travel losses become waste; instant depot contracts are exempt. Price solvers use different approximations to transport cost. A change in field height alone does not establish that a solver routes around expensive ground.</p>
+				<p>Loss and the fixture corridor limit throughput below the 1/s each facility could run. The race reports the actual rate for the current fixture.</p>
+				<p>The <b>loss map</b> charges cargo per full edge: <code>0.001 × mean(endpoint multipliers)</code> of the load is lost (a uniform 10× edge loses ten times a uniform 1× edge); fractional parcel and truck travel scales this linearly by distance. The range slider sets the ceiling from 1× (flat) to 20×, default 10×, without restarting the cycle. Travel losses become waste; instant depot contracts are exempt. Every selected price field also responds to the loss map: diffusion, gas and telegraph apply loss-scaled local decay, while Dijkstra and Bellman include it in path cost. The controlled corridor tests cell and parcel movement for every solver and verifies that road lanes follow the selected field around a 10× cell.
 				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>
 				<p>The <b>depot</b> placement produces the most at 60 s (60 / 60) because contracts move stock instantly and the price map never has to carry mass. It pays for that with the highest transport margin and no notion of distance cost — the price difference is the only thing that limits it.</p>
 				<p>Parcels coalesce at the gate, keeping the pool small. The amount pane shows loads folded onto cells, because parcel placement keeps no stock on the map.</p>

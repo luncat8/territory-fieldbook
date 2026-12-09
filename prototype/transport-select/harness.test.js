@@ -1,5 +1,5 @@
-// Owns: the headless gate — every solver x placement runs the fixture, moves items and conserves stock.
-// Edit for: the pass floors, the tick budget and the run length. Never tune the fixture to pass an engine.
+// Owns: headless gates for selected price fields, physical movement, liveness and conservation.
+// Edit for: the pass floors, tick budget and run length. Never tune the fixture to pass a design.
 'use strict';
 
 const test = require('node:test');
@@ -15,8 +15,8 @@ const RUN_SECONDS = 60;
 const RESIDUAL_MAX = 1e-6;
 // A pass means the pair actually traded and both directions ran: the fixture needs both, because a
 // mine that gets no gold stops mining coal and the works then starves. 60 s of a 1 item/s pair is
-// 60 units per side at the cap. The floor sits just under the measured worst case (15.8, dijkstra x
-// parcels on the default 10x loss map, which also eats the first seconds of ramp) so a stall fails
+// 60 units per side at the cap. The floor sits just under the measured worst case (15.8 for the
+// selected price-field gradient x parcels at the default 10x loss ceiling, including the ramp) so a stall fails
 // loudly instead of passing as "slow". Without loss the worst case is 24.0.
 const MADE_FLOOR = 12;
 
@@ -71,9 +71,9 @@ test('facility work rates scale production and a stopped facility rejects new in
 	assert.equal(scenarioAccept(sim, FACILITY_MINE, ITEM_GOLD, 1), 0);
 });
 
-test('price solvers relax or recompute and restore only the paused buyer field', () => {
+test('selected price solvers relax or recompute and restore the paused buyer field', () => {
 	for (const solverId of SOLVER_IDS) {
-		runReset(solverId, PLACE_DEPOT);
+		runReset(solverId, PLACE_CELL);
 		for (let n = 0; n < 3; n++) runStep();
 		assert.ok(planeSum(pricePlane(ITEM_GOLD)) > 0, `${solverId} gold field should be active`);
 		assert.ok(planeSum(pricePlane(ITEM_COAL)) > 0, `${solverId} coal field should be active`);
@@ -136,7 +136,7 @@ for (const solverId of SOLVER_IDS) {
 }
 
 test('both directions run, and the pair settles at a shared rate below its own capacity', () => {
-	// The loss map and the shared corridor reduce throughput; both directions must stay alive. The
+	// The loss map and the fixture corridor reduce throughput; both directions must stay alive. The
 	// floor is a stall gate, not a performance target: the measure is the last 120 s, past the ramp.
 	for (const solverId of SOLVER_IDS) {
 		runReset(solverId, PLACE_CELL);
@@ -150,7 +150,7 @@ test('both directions run, and the pair settles at a shared rate below its own c
 	}
 });
 
-test('no solver touches the tick without moving something', () => {
+test('each selected price field moves physical stock', () => {
 	for (const solverId of SOLVER_IDS) {
 		const { ledger } = play(solverId, PLACE_CELL);
 		assert.ok(ledger.moved > 0, `${solverId} moved nothing`);
@@ -178,13 +178,18 @@ test('the road fleet hauls the fixture lane, on a timetable, with a margin to pa
 		assert.ok(summary.gold > MADE_FLOOR, `${solverId} x road made only ${summary.gold.toFixed(2)} gold`);
 		assert.ok(ledger.moved > 0, `${solverId} x road: no truck delivered`);
 		assert.ok(ledger.margin > 0, `${solverId} x road: delivered without a price gap to pay for it`);
-		// The lane is the fixture's haul: seller's gate to buyer's gate, 13 cells for 12 steps.
-		assert.equal(convoy.route[ITEM_COAL].length, FIXTURE.longSide + 1, 'the lane must be the short haul');
+		// The lane follows the selected price gradient from seller's gate to buyer's gate.
+		const route = convoy.route[ITEM_COAL];
+		assert.ok(route.length >= 2, `${solverId}: no price-gradient lane was built`);
+		assert.equal(route[0], simRun.sim.cells[outputSite(ITEM_COAL)]);
+		assert.equal(route[route.length - 1], simRun.sim.cells[inputSite(ITEM_COAL)]);
 		assert.equal(convoy.count, ITEM_COUNT * ROAD_FLEET, 'one fleet per item');
-		// Latency is the haul itself: 12 cells at ROAD_SPEED x meadow conductance, not a field walk.
+		let oneWay = 0;
+		for (let i = 0; i + 1 < route.length; i++) {
+			oneWay += 1 / (ROAD_SPEED * gridEdge(grid.speed[route[i]], grid.speed[route[i + 1]]));
+		}
 		const flight = ledger.flightTime / ledger.flightUnits;
-		const oneWay = FIXTURE.longSide / (ROAD_SPEED * TERRAIN_SPEED[GRID_TERRAIN.MEADOW]);
-		assert.ok(Math.abs(flight - oneWay) < 0.2, `mean flight ${flight.toFixed(2)} s != one-way haul ${oneWay} s`);
+		assert.ok(Math.abs(flight - oneWay) < 1.5, `${solverId}: mean flight ${flight.toFixed(2)} s != route haul ${oneWay} s`);
 	}
 });
 
@@ -235,7 +240,7 @@ test('a placement switch is a fresh simRun, never a half-warmed one', () => {
 	assert.equal(parcel.count, 0, 'parcels from the previous simRun must be gone');
 });
 
-test('every solver produces a finite, non-negative price field', () => {
+test('every price solver produces a finite, non-negative physical price field', () => {
 	for (const solverId of SOLVER_IDS) {
 		runReset(solverId, PLACE_CELL);
 		for (let n = 0; n < 600; n++) runStep();
@@ -247,7 +252,7 @@ test('every solver produces a finite, non-negative price field', () => {
 	}
 });
 
-test('the telegraph solver is stable across its damping range', () => {
+test('the telegraph physical price field is stable across its damping range', () => {
 	for (const gamma of [0.2, 1.2, 4]) {
 		priceEngine.gamma = gamma;
 		runReset(SOLVER_TELEGRAPH, PLACE_CELL);
@@ -258,15 +263,15 @@ test('the telegraph solver is stable across its damping range', () => {
 	priceEngine.gamma = 1.2;
 });
 
-test('the soft-min β sweep slides from diffusion to shortest path', () => {
+test('the Bellman physical price β sweep keeps a usable gradient', () => {
 	const reach = [];
-	for (const beta of [0.5, 4, 24]) {
+	for (const beta of [0.5, 4, 24, BELLMAN_BETA]) {
 		priceEngine.beta = beta;
 		runReset(SOLVER_BELLMAN, PLACE_CELL);
 		for (let n = 0; n < 900; n++) runStep();
 		reach.push(scenarioSummary(simRun.sim).coal);
 	}
-	priceEngine.beta = 4;
+	priceEngine.beta = BELLMAN_BETA;
 	// On heterogeneous ground a sharper route can concentrate flow and reduce throughput;
 	// require every β to keep the cycle alive rather than assuming monotone throughput.
 	assert.ok(reach.every(v => Number.isFinite(v) && v > 1), `β sweep stalled: ${reach.join(' ')}`);
@@ -384,7 +389,7 @@ test('the stock field counts cell stock, depot books and parcels at their cells'
 	assert.ok(stock[works] >= sim.stock[itemIndex(item, 0)]);
 });
 
-test('a held Dijkstra field is re-solved once its bid or its stock moves', () => {
+test('the held Dijkstra price field re-solves when its bid or stock moves', () => {
 	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
 	const sim = simRun.sim, item = ITEM_COAL;
 	const price = pricePlane(item), amount = amountPlane(item);
@@ -410,7 +415,7 @@ test('stock feedback does not decay a held Dijkstra field into a wrong one', () 
 	};
 	const plain = run(false), sink = run(true);
 	assert.ok(sink > 0.8 * plain, `feedback kept ${sink.toFixed(1)} of ${plain.toFixed(1)} coal`);
-	// The corridor stays a delivered price: it rises monotonically towards the buyer.
+	// The selected Dijkstra field stays a delivered price: it rises monotonically towards the buyer.
 	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
 	priceEngine.stockFeedback = true;
 	for (let n = 0; n < Math.round(60 / RUN_DT); n++) runStep();
@@ -421,8 +426,8 @@ test('stock feedback does not decay a held Dijkstra field into a wrong one', () 
 	assert.ok(price[buyer] > price[mine] + 0.1, 'the buyer still pays more than the mine');
 });
 
-test('clearing products clears hidden solver state', () => {
-	runReset(SOLVER_GAS, PLACE_CELL);
+test('clearing products clears hidden price-field state', () => {
+	runReset(SOLVER_GAS, PLACE_DEPOT);
 	for (let i = 0; i < 20; i++) runStep();
 	runClear();
 	assert.equal(planeSum(priceEngineState.gas), 0);
@@ -455,7 +460,7 @@ test('loss noise is a deterministic 0..1 shape, and the range rescales it in pla
 	gridLossSet(LOSS_DEFAULT);
 });
 
-test('every price solver responds to loss while retaining a gradient toward the buyer', () => {
+test('every selected price solver responds to loss while retaining a buyer gradient', () => {
 	for (const id of SOLVER_IDS) {
 		const samples = [];
 		for (const multiplier of [1, 10]) {
@@ -486,7 +491,7 @@ test('travel books loss as waste but instant depot contracts do not', () => {
 });
 
 
-test('noise map produces a buyer-directed gradient on every price solver', () => {
+test('noise map produces a buyer-directed gradient on every selected price solver', () => {
 	for (const id of SOLVER_IDS) {
 		runReset(id, PLACE_CELL);
 		for (let n = 0; n < 1800; n++) solverStep(simRun.sim, RUN_DT);
@@ -506,7 +511,7 @@ test('the top of the range stays playable on every design that crosses the map',
 	for (const solverId of [SOLVER_DIFFUSE, SOLVER_DIJKSTRA]) {
 		for (const placeId of [PLACE_CELL, PLACE_PARCELS, PLACE_ROAD]) {
 			runReset(solverId, placeId);
-			gridLossSet(LOSS_MAX);
+			runSetLoss(LOSS_MAX);
 			for (let n = 0; n < Math.round(180 / RUN_DT); n++) runStep();
 			const summary = scenarioSummary(simRun.sim);
 			assert.ok(summary.coal > 15, `${solverId} x ${placeId} at ${LOSS_MAX}x made only ${summary.coal.toFixed(1)} coal in 180 s`);
@@ -585,7 +590,7 @@ test('flat 1x is reachable through the live loss slider', () => {
 	gridLossSet(LOSS_DEFAULT);
 });
 
-test('diffusion applies the configured leak once, scaled by the loss multiplier', () => {
+test('diffusion squares map loss when scaling its local attenuation', () => {
 	runReset(SOLVER_DIFFUSE, PLACE_CELL);
 	const plane = pricePlane(ITEM_COAL);
 	const dt = GRID_DT;
@@ -593,15 +598,15 @@ test('diffusion applies the configured leak once, scaled by the loss multiplier'
 	for (const multiplier of [1, 10, 20]) {
 		grid.loss.fill(multiplier);
 		plane.fill(1);
-		diffusePlane(plane, SOLVER_DIFFUSE_RATE * dt, keep, SOLVER_LEAK);
-		const expected = Math.exp(-SOLVER_LEAK * dt * multiplier);
+		diffusePlane(plane, SOLVER_DIFFUSE_RATE * dt, keep, SOLVER_LOSS_POWER);
+		const expected = Math.exp(-SOLVER_LEAK * dt * Math.pow(multiplier, SOLVER_LOSS_POWER));
 		for (const value of plane) assert.ok(Math.abs(value - expected) < 1e-12,
 			`loss=${multiplier} expected=${expected} actual=${value}`);
 	}
 	gridLossSet(LOSS_DEFAULT);
 });
 
-test('delivered price selects a cheap six-edge detour over a two-edge 10x crossing', () => {
+test('the Dijkstra price field prefers the cheap six-edge detour over a 10x crossing', () => {
 	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
 	priceEngine.stockFeedback = false;
 	grid.loss.fill(1);

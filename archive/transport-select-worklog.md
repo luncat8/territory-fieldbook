@@ -212,3 +212,13 @@
 - validation: full lab run 80/81; sole failure was the obsolete 2× minimum assertion; corrected UI suite passes 20/20.
 - decisions: retain physical loss rate and solver identities; field-height changes do not prove detour routing.
 - next: common two-corridor acceptance fixture across all five solvers, then physical-cost calibration.
+
+## 2026-12-09 — selected-field loss-aware routing
+- plan: `prototype/transport-select/plan.md` T.2, T.4 and T.10; follow the selected-price-gradient model, not a shared route field.
+- changed: `solvers.js`, `fields.js` (fix) — quadratic local loss attenuation for diffusion/gas/telegraph; Bellman default β=300; cell movement now splits the original budget proportionally across uphill edges.
+- changed: `routing.test.js`, `harness.test.js`, `convoy.js` — controlled 10× detour gate across all solvers, plus road lanes traced from the selected field.
+- changed: `plan.md`, `index.html`, `rate.js`, `code-index.md`, `findings-pitfalls-skills.md` — describe selected-field routing and the solver-specific loss law.
+- validation: L1 `node --test` on harness, routing and UI suites: 85/85; `git diff --check` clean.
+- decisions: cargo loss stays linear per distance; price attenuation is solver-specific and is not claimed to equal cargo survival.
+- pitfalls: linear local leak gives second-order fields only a square-root response to map loss; test actual movement at competing routes.
+- next: use the live preview to inspect the loss response across the five fields and compare future price/cargo calibration.

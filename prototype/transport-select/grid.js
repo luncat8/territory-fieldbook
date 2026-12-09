@@ -109,8 +109,8 @@ function gridLossNoise(w, h, seed = 7) {
 const LOSS_SHAPE = 1.5;
 const gridLossShape = t => Math.pow(t, LOSS_SHAPE);
 
-// Survival multiplies along a route: exp(−LOSS_RATE × summed edge multipliers).
-// The range changes relative ground costs, not the base physical loss rate.
+// Cargo loses LOSS_RATE × mean endpoint multiplier on each full edge; route survival multiplies
+// those per-edge keeps, so a 10× cell has exactly ten times the 1× per-cell loss.
 const LOSS_RATE = 0.001;
 const LOSS_MAX = 20;          // the slider's ceiling
 const LOSS_DEFAULT = 10;      // the map a fresh run starts on

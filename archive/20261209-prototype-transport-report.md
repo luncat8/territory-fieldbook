@@ -1,8 +1,12 @@
 # Transport-loss audit correction — 2026-12-09
 
-This replaces the previous report. Its numerical comparisons were not reproducible from a
-checked-in probe, and its claim that the draft mandated placing loss in `w` rather than `c`
-was unjustified. The “proposed cell solver” section is a mathematical example, not a project rule.
+> **Disputed / superseded.** This archived report contains claims the user identified as wrong or
+> hallucinatory. Do not use its conclusions, equations or measurements as project requirements or
+> current evidence. The current prototype behavior and reproducible route/range checks are documented
+> in `prototype/transport-select/plan.md` T.10 and `routing.test.js`.
+
+This document is retained for provenance only. The “proposed cell solver” section is an illustrative
+mathematical example, not a project rule.
 
 ## Required behavior and the relevant math
 

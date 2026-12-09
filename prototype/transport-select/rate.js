@@ -1,7 +1,6 @@
-// Owns: the rate lab — what each price solver costs per tick, how far its field lags when it is stepped
-// every Nth tick instead of every tick, and how that lag reads on the map (rise time, ringing, recovery).
+// Owns: the rate lab — selected price-field cost, stride lag, rise time, ringing and recovery.
 // Edit for: the strides probed and the tolerances. Simulation law lives in its owner file.
-// Usage: node rate.js [seconds] [placement]     (default 60 s, the two price-driven placements)
+// Usage: node rate.js [seconds] [placement]     (default 60 s, cell and parcels)
 'use strict';
 
 const fs = require('node:fs');
@@ -14,8 +13,8 @@ for (const file of SCRIPTS) vm.runInThisContext(fs.readFileSync(path.join(__dirn
 const SECONDS = Number(process.argv[2] || 60);
 const ONLY = process.argv[3] || null;
 const WARM = 20;
-// The placements whose transport rides the price field. Depot contracts are instant and the road fleet
-// runs a timetable, so a price stride cannot move them and they are not part of this comparison.
+// Cell and parcel motion responds continuously to selected-field shape; the probe focuses on those
+// gradient movers instead of depot quotes or the road fleet's discrete lane and timetable.
 const PLACES = ONLY ? [ONLY] : [PLACE_CELL, PLACE_PARCELS];
 const STRIDES = [1, 2, 4, 8, 16, 30];
 const FIELD_SECONDS = 8;      // window a field is given to build from zero

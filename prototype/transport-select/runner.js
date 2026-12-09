@@ -45,12 +45,13 @@ function runMoveFacility(f, cell) {
 	return placementMoveFacility(simRun.sim, f, cell);
 }
 
-// The loss range is a live map edit, not a new run: stock, depots and the clock stay, and only what
-// read the ground is rebuilt — the held price fields, then whatever the next solves and moves make
-// of it. A restarted cycle would hide the very thing the slider is for.
+// The loss range is a live map edit, not a new run: stock, depots and the clock stay. The selected
+// price field is invalidated and road lanes are rebuilt from it; cargo follows on the next solve.
+// Restarting the cycle would hide the response the slider is meant to expose.
 function runSetLoss(max) {
 	const ceiling = gridLossSet(max);
 	solverInvalidate();
+	if (itemLayout.id === PLACE_ROAD) convoyRelocate(simRun.sim);
 	return ceiling;
 }
 

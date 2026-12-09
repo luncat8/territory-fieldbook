@@ -58,12 +58,9 @@ const dirWeight = new Float64Array(4);
 const dirSpeed = new Float64Array(4);
 
 // Share law from `map-kernels.js`: weight g·c over the unweighted gradient sum, so slow ground
-// keeps its absolute speed budget. Every send is donor-bounded and receiver-room bounded, so the
-// pass is conservative for any stock, any dt and any potential shape. `loss` is the unified
-// placement's own per-crossing waste and `mapLoss` charges the map: every send crosses one edge, so
-// a delivered unit pays one cell of `1 − exp(−LOSS_RATE × m)` per hop it travels, and a finer
-// gradient changes how many ticks a hop takes, never how much it costs. Both shares are booked to
-// fields.lost, never silently dropped.
+// keeps its absolute speed budget. Every send is donor-bounded and receiver-room bounded. The
+// unified placement adds its own crossing loss; the transport map removes LOSS_RATE × mean endpoint
+// multiplier per full edge. Both shares are booked to fields.lost.
 function pushAmount(item, potential, rate, dt, loss, downhill, mapLoss = false) {
 	const plane = amountPlane(item);
 	const next = fields.next;
@@ -90,17 +87,16 @@ function pushAmount(item, potential, rate, dt, loss, downhill, mapLoss = false) 
 		if (wsum <= 0) continue;
 		const frac = Math.min(PUSH_MIX, rate * dt * wsum / (sum + PRICE_REF));
 		const budget = held * frac;
-		let send = budget;
-		for (let k = 0; k < 4 && send > 0; k++) {
+		for (let k = 0; k < 4; k++) {
 			if (dirWeight[k] <= 0) continue;
 			const to = neighbor[at + k];
-			const want = Math.min(send * (dirWeight[k] / wsum), next[i], CELL_CAP - next[to]);
+			const want = Math.min(budget * (dirWeight[k] / wsum), next[i], CELL_CAP - next[to]);
 			if (want <= 0) continue;
-			const share = 1 - (1 - loss) * (mapLoss ? Math.exp(-LOSS_RATE * lossEdge(i, to)) : 1);
+			const mapKeep = mapLoss ? 1 - LOSS_RATE * lossEdge(i, to) : 1;
+			const share = 1 - (1 - loss) * mapKeep;
 			const arrives = want * (1 - share);
 			next[i] -= want;
 			next[to] += arrives;
-			send -= want;
 			moved += want;
 			lost += want - arrives;
 			fields.qx[flowOffset + i] += (k === 0 ? -want : k === 1 ? want : 0) / dt;
@@ -115,8 +111,8 @@ function pushAmount(item, potential, rate, dt, loss, downhill, mapLoss = false) 
 	return moved;
 }
 
-// One pass over every item. `potentialOf(item)` returns the plane an item climbs, so a solver
-// hands back its own field and the placement decides whether that field also holds stock.
+// Every physical item layout follows the selected solver's price gradient; unified uses its own
+// stock/price plane because it has no separate field.
 function pushAll(potentialOf, rate, dt, loss, waste, downhill, active = null) {
 	fields.qx.fill(0);
 	fields.qy.fill(0);
@@ -174,14 +170,13 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 	return moved;
 }
 
-// One Jacobi pass plus a decay factor: next = (cur + mix · Σ c·(nbr − cur)) · keep. The torus has
-// no border, so all four edges always exist and the loop never branches on geometry. `decay` is the
-// presence flag; a loss plane turns it into keep^loss, one exp per cell.
-function diffusePlane(plane, mix, keep, decay = 0) {
+// One Jacobi pass plus decay: next = (cur + mix · Σ c·(nbr − cur)) · keep. The price solver's
+// second-order spread uses lossPower=2 so attenuation per distance scales with the map multiplier.
+function diffusePlane(plane, mix, keep, lossPower = 0) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
-	const loss = decay > 0 ? grid.loss : null;
+	const loss = lossPower > 0 ? grid.loss : null;
 	const rate = Math.log(keep);
 	for (let i = 0; i < grid.n; i++) {
 		const at = i * 4;
@@ -189,7 +184,8 @@ function diffusePlane(plane, mix, keep, decay = 0) {
 			+ cond[at + 1] * (plane[neighbor[at + 1]] - plane[i])
 			+ cond[at + 2] * (plane[neighbor[at + 2]] - plane[i])
 			+ cond[at + 3] * (plane[neighbor[at + 3]] - plane[i]);
-		next[i] = (plane[i] + mix * delta) * (loss ? Math.exp(rate * loss[i]) : keep);
+		const scale = loss ? Math.pow(loss[i], lossPower) : 1;
+		next[i] = (plane[i] + mix * delta) * (loss ? Math.exp(rate * scale) : keep);
 	}
 	plane.set(next);
 }

@@ -5,8 +5,8 @@
 const $ = id => document.getElementById(id);
 
 const APP_SPEEDS = [0.5, 1, 2, 4, 16];
-// Solver strides the picker offers: 1 is every tick. Measured in plan.md T.9 — no solver needs one at
-// this map size, so this is a knob for seeing the lag, not a default to ship.
+// Price-field stride; the selected solver field guides physical placements and depot contracts.
+// Every-tick updates keep live edits responsive.
 const APP_SOLVER_RATES = [1, 2, 4, 8];
 const APP_FRAME_MAX = 0.2;   // a long tab sleep must not fast-forward the simRun
 const APP_READOUT = 0.25;    // text refreshes at 4 fps, never per frame (AGENTS.md)
@@ -110,7 +110,12 @@ function appBindInput() {
 	$('clear-map').addEventListener('click', appClear);
 	$('race').addEventListener('click', appRace);
 	$('solver').addEventListener('change', appNewRun);
-	$('stock-feedback').addEventListener('change', () => { priceEngine.stockFeedback = $('stock-feedback').checked; });
+	$('stock-feedback').addEventListener('change', () => {
+		priceEngine.stockFeedback = $('stock-feedback').checked;
+		if (!simRun.sim) return;
+		solverInvalidate();
+		if (itemLayout.id === PLACE_ROAD) convoyRelocate(simRun.sim);
+	});
 	$('placement').addEventListener('change', appNewRun);
 	$('speed').addEventListener('change', () => { app.speed = Number($('speed').value); });
 	$('solver-rate').addEventListener('change', () => {

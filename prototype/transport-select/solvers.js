@@ -1,5 +1,5 @@
-// Owns: the five price solvers — diffusion, gas pressure, telegraph wave, Dijkstra delivered, Bellman soft-min.
-// Edit for: one solver's law at a time. Item transport, gates and the ledger belong to other files.
+// Owns: the five price fields and their stock feedback; every placement reads the selected field.
+// Edit for: the field laws. Item movement, gates and the ledger belong elsewhere.
 'use strict';
 
 const SOLVER_DIFFUSE = 'diffusion';
@@ -18,11 +18,11 @@ const SOLVER_LABEL = {
 	bellman: 'Bellman soft-min'
 };
 const SOLVER_NOTE = {
-	diffusion: 'One Jacobi pass per tick; the bid fades with distance.',
-	gas: 'Conservative density flux: a wave front, then a linear pressure ramp to the buyer.',
-	telegraph: 'Damped wave: a fast front that settles into the same steady state as diffusion.',
-	dijkstra: 'Multi-source max-heap delivered price, held until its bid or its stock moves.',
-	bellman: 'Soft-min over neighbour cost; β slides from diffusion toward shortest path.'
+	diffusion: 'Price spreads across open edges and loses strength with distance and local transport loss.',
+	gas: 'Pressure carries the buyer bid across the map; its loss-dependent leak lowers price on costly ground.',
+	telegraph: 'A damped wave spreads price quickly; loss lowers its strength as it crosses costly ground.',
+	dijkstra: 'Delivered price falls with cumulative haul cost; the held field re-solves when its bid or stock moves.',
+	bellman: 'Soft-min prices each route; β slides from a broad gradient toward the lowest-cost path.'
 };
 
 // Haul is priced per *meadow* step, scaled by terrain and the independent loss multiplier.
@@ -31,8 +31,10 @@ const SOLVER_NOTE = {
 const SOLVER_COST = 0.03;
 const SOLVER_STEP = SOLVER_COST * TERRAIN_SPEED[GRID_TERRAIN.MEADOW];
 const solverStepCost = c => SOLVER_STEP / c;
+const solverEdgeCost = (a, b, c) => solverStepCost(c) * lossEdge(a, b);
 const SOLVER_DIFFUSE_RATE = 9;   // cells^2/s at c = 1
-const SOLVER_LEAK = 0.03;        // 1/s — every price field leaks, which is what bounds its reach
+const SOLVER_LEAK = 0.03;        // 1/s at 1x map loss
+const SOLVER_LOSS_POWER = 2;     // second-order spread needs loss² for price fall per distance to scale with loss
 const GAS_KAPPA = 26;            // pressure diffusivity (deliberately large: the front must be fast)
 const GAS_DONOR = 0.25;          // share of a cell's density one edge may take
 const GAS_CAP = 3;               // density clip: above it the field is incompressible
@@ -40,17 +42,16 @@ const WAVE_C2 = 48;              // c² for the telegraph operator: c ≈ 6.9 ce
 const GAMMA = 0.9;               // damping: the front dies in roughly 1/γ seconds, not before it arrives
 const SOLVER_SINK = 40;          // price/s a stopped buyer destroys: the field's far end is a near-zero floor
 const SOLVER_SOURCE = 4;         // price/s a fully open buyer injects while it stays unmet
-// Stock feedback, two laws for one experiment. A cell holding a full CELL_CAP of an item is a glut:
-// a *persistent* field (diffusion, gas, telegraph) pays for it with a decay rate (below), and a
-// *path* field (Dijkstra, Bellman) pays for it in its step cost — hauling out of a glutted cell is
-// as expensive as crossing SOLVER_STOCK slow cells. Both say "stock lowers the local price"; neither
-// is re-applied to a field that was already solved, so no solve can go stale behind it.
+// Stock feedback, two laws for one experiment. Persistent fields (diffusion, gas, telegraph) pay
+// for a glut with local decay; path fields (Dijkstra, Bellman) include it in cumulative route cost.
+// The field is not multiplied again after solving.
 const SOLVER_STOCK = 1;          // extra step-cost multiples at a full cell
 const SOLVER_BID_EPS = 1e-3;     // a held field is re-solved once its bid has drifted this far
 const SOLVER_STOCK_EPS = 2e-3;   // ...or once any cell's stock has drifted this far
+const BELLMAN_BETA = 300;
 const BELLMAN_FLOOR = 1e-12;
 
-const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, gas: GAS_KAPPA, cap: GAS_CAP, stockFeedback: false };
+const priceEngine = { id: SOLVER_DIFFUSE, beta: BELLMAN_BETA, wave: WAVE_C2, gamma: GAMMA, gas: GAS_KAPPA, cap: GAS_CAP, stockFeedback: false };
 
 // Per-run solver state, sized to the widest map mode and sliced per item so a switch never allocates.
 const priceEngineState = {
@@ -110,13 +111,13 @@ function solverDiffuse(sim, item, dt) {
 	const cell = sim.cells[inputSite(item)];
 	const bid = solverBid(sim, item);
 	if (bid > price[cell]) price[cell] = bid;
-	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt), SOLVER_LEAK);
+	diffusePlane(price, SOLVER_DIFFUSE_RATE * dt, Math.exp(-SOLVER_LEAK * dt), SOLVER_LOSS_POWER);
 	solverSink(sim, item, price);
 }
 
 // Gas — pressure as a compressible density: conservative edge flux between clipped potentials, a
-// buyer that injects demand and a loss-dependent leak. The source-plus-leak pair has a linear steady state,
-// so the ramp prices the haul honestly; κ is large enough that the front arrives like a wave.
+// buyer that injects demand and a loss-dependent leak. The quadratic leak makes spatial attenuation
+// scale with map loss under this second-order spread; κ keeps the front fast.
 function solverGas(sim, item, dt) {
 	const size = grid.n;
 	const plane = priceEngineState.gas.subarray(item * size, (item + 1) * size);
@@ -125,7 +126,6 @@ function solverGas(sim, item, dt) {
 	const cond = grid.cond, neighbor = grid.neighbor;
 	const cell = sim.cells[inputSite(item)];
 	plane[cell] += solverBid(sim, item) * dt;
-	const keep = Math.exp(-SOLVER_LEAK * dt);
 	next.set(plane);
 	for (let i = 0; i < size; i++) {
 		const u = plane[i] < priceEngine.cap ? plane[i] : priceEngine.cap;
@@ -148,13 +148,16 @@ function solverGas(sim, item, dt) {
 			}
 		}
 	}
-	for (let i = 0; i < size; i++) price[i] = (next[i] < priceEngine.cap ? next[i] : priceEngine.cap) * Math.pow(keep, grid.loss[i]);
-	for (let i = 0; i < size; i++) plane[i] = next[i] * Math.pow(keep, grid.loss[i]);
+	for (let i = 0; i < size; i++) {
+		const loss = grid.loss[i];
+		const localKeep = Math.exp(-SOLVER_LEAK * dt * loss * loss);
+		price[i] = (next[i] < priceEngine.cap ? next[i] : priceEngine.cap) * localKeep;
+		plane[i] = next[i] * localKeep;
+	}
 }
 
-// Telegraph — ∂²u/∂t² + γ·∂u/∂t = c²·∇²u, two buffers, one stencil pass. The front is fast and the
-// damped steady state is the same Laplace-with-leak solution diffusion reaches. `wave` is the
-// velocity buffer; parcels still follow the spatial price gradient.
+// Telegraph — ∂²u/∂t² + γ·∂u/∂t = c²·∇²u, two buffers, one stencil pass. Its quadratic local
+// loss decay keeps the spatial penalty proportional to map loss; movers read the resulting gradient.
 function solverTelegraph(sim, item, dt) {
 	const size = grid.n;
 	const price = pricePlane(item);
@@ -162,7 +165,6 @@ function solverTelegraph(sim, item, dt) {
 	const cond = grid.cond, neighbor = grid.neighbor;
 	const cell = sim.cells[inputSite(item)];
 	const damp = Math.exp(-priceEngine.gamma * dt);
-	const keep = Math.exp(-SOLVER_LEAK * dt);
 	for (let i = 0; i < size; i++) {
 		const at = i * 4;
 		const lap = cond[at] * (price[neighbor[at]] - price[i])
@@ -172,7 +174,9 @@ function solverTelegraph(sim, item, dt) {
 		wave[i] = (wave[i] * damp + priceEngine.wave * lap * dt) * 0.999;
 	}
 	for (let i = 0; i < size; i++) {
-		const next = (price[i] + wave[i] * dt) * Math.pow(keep, grid.loss[i]);
+		const loss = grid.loss[i];
+		const localKeep = Math.exp(-SOLVER_LEAK * dt * loss * loss);
+		const next = (price[i] + wave[i] * dt) * localKeep;
 		price[i] = next > 0 ? next : 0;
 	}
 	price[cell] += SOLVER_SOURCE * solverBid(sim, item) * dt;
@@ -226,7 +230,7 @@ function solverDijkstra(sim, item, dt, clock) {
 			const j = neighbor[i * 4 + k];
 			const c = cond[i * 4 + k];
 			if (c <= 0) continue;
-			const reach = value * Math.exp(-solverStepCost(c) * lossEdge(i, j) * (stock ? 1 + SOLVER_STOCK * stock[j] / CELL_CAP : 1));
+			const reach = value * Math.exp(-solverEdgeCost(i, j, c) * (stock ? 1 + SOLVER_STOCK * stock[j] / CELL_CAP : 1));
 			if (reach <= 0 || visit[j] === stamp) continue;
 			if (keyStamp[j] === stamp && keys[j] >= -reach) continue;
 			keyStamp[j] = stamp;
@@ -275,26 +279,26 @@ function solverBellman(sim, item, dt) {
 	for (let i = 0; i < size; i++) {
 		if (i === cell) continue;
 		const at = i * 4;
-		// Hauling out of a glutted cell costs more, so its cost-to-market — and with it its price —
-		// sits lower than its neighbours'. The same rule Dijkstra charges on the edge it relaxes.
-		const own = grid.loss[i] * (stock ? 1 + SOLVER_STOCK * stock[i] / CELL_CAP : 1);
-		let m = Infinity;
+		const stockCost = stock ? 1 + SOLVER_STOCK * stock[i] / CELL_CAP : 1;
+		let m = Infinity, weight = 0;
 		for (let k = 0; k < 4; k++) {
 			const c = cond[at + k];
 			if (c <= 0) continue;
-			const v = cost[neighbor[at + k]] + solverStepCost(c) * own;
+			const j = neighbor[at + k];
+			const v = cost[j] + solverEdgeCost(i, j, c) * stockCost;
 			if (v < m) m = v;
+			weight += c;
 		}
-		if (!Number.isFinite(m)) { cost[i] = 0; continue; }
+		if (!Number.isFinite(m) || weight <= 0) { cost[i] = 0; continue; }
 		let sum = 0;
 		for (let k = 0; k < 4; k++) {
 			const c = cond[at + k];
 			if (c <= 0) continue;
-			sum += Math.exp(-beta * (cost[neighbor[at + k]] + solverStepCost(c) * own - m));
+			const j = neighbor[at + k];
+			const v = cost[j] + solverEdgeCost(i, j, c) * stockCost;
+			sum += c * Math.exp(-beta * (v - m));
 		}
-		// Σw must be 1 for the soft-min to be a min: Σ ¼·exp(−β·(v − m)) → 1 as β → 0, which is
-		// exactly the average that degenerates to the Laplacian.
-		cost[i] = m - (sum > BELLMAN_FLOOR ? Math.log(sum / 4) / beta : 0);
+		cost[i] = m - (sum > BELLMAN_FLOOR ? Math.log(sum / weight) / beta : 0);
 	}
 	// Exposure: price = 1/(1 + cost), i.e. 1 at the market and fading outward. The push climbs it,
 	// so items move toward the buyer exactly as they do under every other solver's price.
@@ -347,8 +351,7 @@ function solverStockField(sim, item) {
 	return stock;
 }
 
-// Path fields (Dijkstra, Bellman) charge the glut in their step cost instead — see SOLVER_STOCK —
-// so this decay is for the fields that persist between ticks and relax towards their answer.
+// Dijkstra and Bellman already include stock in their path cost; the other fields need local decay.
 const solverPricesStockInPath = () => priceEngine.id === SOLVER_DIJKSTRA || priceEngine.id === SOLVER_BELLMAN;
 
 function solverStockFeedback(sim, item, dt) {
@@ -381,8 +384,8 @@ function solverStep(sim, dt) {
 if (typeof module !== 'undefined') {
 	module.exports = {
 		SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN,
-		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK,
+		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK, SOLVER_LOSS_POWER, BELLMAN_BETA,
 		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverInvalidate, solverClear, solverStep,
-		solverStockField, SOLVER_STOCK
+		solverEdgeCost, solverStockField, SOLVER_STOCK
 	};
 }
