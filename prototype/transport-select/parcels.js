@@ -70,10 +70,7 @@ function parcelLaunch(sim, f, priceOf, dt) {
 	return amount;
 }
 
-// Direction from a cell to the buyer, as a 4-way step that shortens the torus distance; null when
-// the cell is already the buyer's. The heading is fixed at launch: the price near the seller is not
-// always uphill, and a load that steers only by its immediate rise can orbit the seller's local dip
-// forever. It must stay honest about the buyer's cell, though, because a dragged buyer moves it.
+// Heading only breaks ties between equally uphill edges; it never moves a parcel without a rise.
 function parcelHeading(from, to) {
 	const dx = shortDx((to % grid.w) - (from % grid.w));
 	const dy = shortDy(Math.floor(to / grid.w) - Math.floor(from / grid.w));
@@ -146,21 +143,14 @@ function parcelStep(sim, ledger, dt, priceOf) {
 		}
 		const price = priceOf(item);
 		const heading = parcel.dir[p];
-		let k = uphillStep(price, here, heading);
-		if (k < 0) {
-			// A dip or a plateau: the launch heading is the only thing that walks a load out of the
-			// seller's local flat, but it is never used to walk away from the buyer. A bare torus
-			// makes that a single comparison: no cell is nearer than the buyer's own.
-			if (heading < 0 || grid.cond[here * 4 + heading] <= 0 || grid.neighbor[here * 4 + heading] === home) continue;
-			k = heading;
-		}
+		const k = uphillStep(price, here, heading);
+		if (k < 0) continue;
 		const c = grid.cond[here * 4 + k];
 		const j = grid.neighbor[here * 4 + k];
 		const rise = price[j] - price[here];
+		if (rise <= PARCEL_FLOOR) continue;
 		const knee = Math.max(steepest(price, here) * PARCEL_KNEE, PARCEL_FLOOR);
-		const speed = k === heading && rise <= PARCEL_FLOOR
-			? PARCEL_FLOW * c * 0.5
-			: PARCEL_FLOW * c * rise / (rise + knee);
+		const speed = PARCEL_FLOW * c * rise / (rise + knee);
 		const step = Math.min(PARCEL_STEP_MAX, speed * dt);
 		if (step <= 0) continue;
 		parcel.x[p] = wrapX(parcel.x[p] + GRID_STEP_X[k] * step);

@@ -70,7 +70,7 @@ test('facility work rates scale production and a stopped facility rejects new in
 	assert.equal(scenarioAccept(sim, FACILITY_MINE, ITEM_GOLD, 1), 0);
 });
 
-test('price solvers clear and restore only the paused buyer field', () => {
+test('price solvers relax or recompute and restore only the paused buyer field', () => {
 	for (const solverId of SOLVER_IDS) {
 		runReset(solverId, PLACE_DEPOT);
 		for (let n = 0; n < 3; n++) runStep();
@@ -78,7 +78,9 @@ test('price solvers clear and restore only the paused buyer field', () => {
 		assert.ok(planeSum(pricePlane(ITEM_COAL)) > 0, `${solverId} coal field should be active`);
 		simRun.sim.workSpeed[FACILITY_MINE] = 0;
 		runStep();
-		assert.equal(planeSum(pricePlane(ITEM_GOLD)), 0, `${solverId} should clear the paused buyer field`);
+		const paused = planeSum(pricePlane(ITEM_GOLD));
+		if (solverId === SOLVER_DIJKSTRA) assert.equal(paused, 0, 'Dijkstra is an instantaneous recomputation');
+		else assert.ok(paused > 0, `${solverId} should retain its field when the buyer pauses`);
 		assert.ok(planeSum(pricePlane(ITEM_COAL)) > 0, `${solverId} should keep the other facility active`);
 		simRun.sim.workSpeed[FACILITY_MINE] = FIXTURE.rate;
 		runStep();
@@ -331,4 +333,44 @@ test('clear empties the map, the depots and the flight, and the pair starves ins
 		const starved = runResidual();
 		assert.ok(Math.abs(starved[0]) < RESIDUAL_MAX && Math.abs(starved[1]) < RESIDUAL_MAX, `${placeId}: the starved run leaked`);
 	}
+});
+
+
+test('parcels stop on flat and downhill fields, then move uphill', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_PARCELS);
+	const sim = simRun.sim, price = pricePlane(ITEM_COAL);
+	const cell = sim.cells[outputSite(ITEM_COAL)];
+	parcel.count = 1;
+	parcel.x[0] = cell % grid.w; parcel.y[0] = Math.floor(cell / grid.w);
+	parcel.item[0] = ITEM_COAL; parcel.amount[0] = 1; parcel.dir[0] = 1;
+	price.fill(0);
+	const x = parcel.x[0], y = parcel.y[0];
+	parcelStep(sim, simRun.ledger, RUN_DT, pricePlane);
+	assert.equal(parcel.x[0], x); assert.equal(parcel.y[0], y);
+	price[cell] = 1;
+	parcelStep(sim, simRun.ledger, RUN_DT, pricePlane);
+	assert.equal(parcel.x[0], x); assert.equal(parcel.y[0], y);
+	price[grid.neighbor[cell * 4 + 1]] = 2;
+	parcelStep(sim, simRun.ledger, RUN_DT, pricePlane);
+	assert.notEqual(parcel.x[0], x);
+});
+
+test('optional stock feedback depresses local price, and leaves stock unchanged', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_CELL);
+	const sim = simRun.sim, item = ITEM_COAL, cell = gridCell(0, 0);
+	const price = pricePlane(item), amount = amountPlane(item);
+	price.fill(1); amount.fill(0); amount[cell] = CELL_CAP;
+	priceEngine.stockFeedback = false;
+	solverStockFeedback(sim, item, 1);
+	assert.ok(price[cell] < price[gridCell(1, 0)]);
+	assert.equal(amount[cell], CELL_CAP);
+	priceEngine.stockFeedback = false;
+});
+
+test('clearing products clears hidden solver state', () => {
+	runReset(SOLVER_GAS, PLACE_CELL);
+	for (let i = 0; i < 20; i++) runStep();
+	runClear();
+	assert.equal(planeSum(priceEngineState.gas), 0);
+	assert.equal(planeSum(priceEngineState.wave), 0);
 });

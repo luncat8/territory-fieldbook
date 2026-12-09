@@ -79,7 +79,7 @@ function placementClear(sim) {
 	for (let item = 0; item < ITEM_COUNT; item++) {
 		cleared += planeSum(amountPlane(item));
 		amountPlane(item).fill(0);
-		pricePlane(item).fill(0);
+		solverClear(item);
 	}
 	scenarioNewLedger(sim);
 	return cleared;

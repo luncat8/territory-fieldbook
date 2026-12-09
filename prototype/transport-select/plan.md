@@ -62,9 +62,9 @@ button reset it.
 | `dijkstra` | delivered price: buyer bid discounted by haul cost, multi-source max-heap, held |
 | `bellman` | soft-min `F ← m − log(Σw·e^(−β(F+c−m)))/β` with **normalized** weights (`Σw = 1`) |
 
-A solver writes the price plane only. It never reads stock directly: the placement reports the bid.
-`dijkstra` holds its field between solves and solves on demand; the others run one pass per tick.
-`bellman` exposes `1/(1 + cost)` so its field rises toward the buyer like every other price.
+By default, a solver reads stock only through the buyer bid. The optional live stock-feedback checkbox applies a local exponential price sink based on cell stock, depot inventory and parcels in flight (one capacity of stock gives a 1/s sink). It is experimental, does not change stock, and does not apply to unified placement or cargo on road trucks.
+`dijkstra` holds its field between solves and recomputes instantly when demand vanishes; the time-stepping solvers retain and relax their fields. Bellman fades its exposed field when its source disappears. Parcels stop without an uphill edge; their heading only resolves ties.
+`bellman` exposes `bid/(1 + cost)` so its field rises toward the buyer like every other price.
 
 ### Item placements (`placements.js`, `convoy.js`, `parcels.js`)
 
@@ -80,8 +80,7 @@ The two map placements move with `map-kernels.js`'s share `g·c / (Σg + ref)`, 
 donor-bounded and receiver-room bounded, so they are conservative for any stock and any `dt`.
 `depot`, `parcels` and `road` never put stock on a cell: contracts move it instantly, parcels
 carry it, trucks haul it, and all three report the want a seller can still fill — a buyer whose
-seller is at its safety floor reports no bid, so an empty shelf reads as an empty shelf on the
-price map instead of as full demand.
+buyer with no room or a stopped work rate reports no bid.
 
 `road` is the draft's "items delivered by roads graph" and the game's own direction
 (`plan-transfer-engines.md` E.0, `priceFlow: 'road'`). Stock and matching are exactly the depot

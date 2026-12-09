@@ -39,7 +39,7 @@ const GAMMA = 0.9;               // damping: the front dies in roughly 1/γ seco
 const SOLVER_SOURCE = 4;         // price/s a fully open buyer injects while it stays unmet
 const BELLMAN_FLOOR = 1e-12;
 
-const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, gas: GAS_KAPPA, cap: GAS_CAP };
+const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, gas: GAS_KAPPA, cap: GAS_CAP, stockFeedback: false };
 
 // Per-run solver state, sized to the widest map mode and sliced per item so a switch never allocates.
 const priceEngineState = {
@@ -69,9 +69,8 @@ function solverSet(id) {
 	return priceEngine.id;
 }
 
-// The bid an item's buyer reports. Wherever stock piles up on the map the bid falls with the pile,
-// so a buyer at its cap stops pulling and the gradient turns around by itself. The depot, parcel and
-// road placements keep stock off the map, so their bid is what a seller can still offer (placements.js).
+// The buyer stops bidding when its input depot is full or stopped; cell stock at its gate
+// additionally reduces its bid. Other stock only affects prices when the experiment is enabled.
 function solverBid(sim, item) {
 	const f = inputSite(item);
 	if (scenarioRoom(sim, f, item) <= 0) return 0;
@@ -123,12 +122,12 @@ function solverGas(sim, item, dt) {
 		}
 	}
 	for (let i = 0; i < size; i++) price[i] = (next[i] < priceEngine.cap ? next[i] : priceEngine.cap) * keep;
-	plane.set(next);
+	for (let i = 0; i < size; i++) plane[i] = next[i] * keep;
 }
 
 // Telegraph — ∂²u/∂t² + γ·∂u/∂t = c²·∇²u, two buffers, one stencil pass. The front is fast and the
 // damped steady state is the same Laplace-with-leak solution diffusion reaches. `wave` is the
-// velocity buffer: a ready-made flow field, so the parcel move can ride it while the front is hot.
+// velocity buffer; parcels still follow the spatial price gradient.
 function solverTelegraph(sim, item, dt) {
 	const size = grid.n;
 	const price = pricePlane(item);
@@ -149,7 +148,7 @@ function solverTelegraph(sim, item, dt) {
 		const next = (price[i] + wave[i] * dt) * keep;
 		price[i] = next > 0 ? next : 0;
 	}
-	if (solverBid(sim, item) > 0) price[cell] += SOLVER_SOURCE * dt;
+	price[cell] += SOLVER_SOURCE * solverBid(sim, item) * dt;
 }
 
 // Dijkstra — the delivered price: the buyer bid discounted by the cheapest haul back to the buyer,
@@ -171,6 +170,7 @@ function solverDijkstra(sim, item, dt, clock) {
 	// A solve re-stamps the field. `visit[cell] = 0` matters: `stamp` is never 0, so the source's own
 	// pop settles it instead of skipping it as already visited — the bug that drained the heap on the
 	// first on-demand solve (a moved buyer) and left an all-zero field behind it.
+	price.fill(0);
 	const stamp = ++priceEngineState.stamp;
 	const keys = priceEngineState.keys, keyStamp = priceEngineState.keyStamp, visit = priceEngineState.visit;
 	heap.size = 0;
@@ -214,7 +214,12 @@ function solverBellman(sim, item, dt) {
 	const cond = grid.cond, neighbor = grid.neighbor;
 	const cell = sim.cells[inputSite(item)];
 	const beta = priceEngine.beta;
+	const bid = solverBid(sim, item);
 	const keep = Math.exp(-SOLVER_LEAK * dt);
+	if (bid <= 0) {
+		for (let i = 0; i < size; i++) price[i] *= keep;
+		return;
+	}
 	// The buyer is the only zero-cost node and is re-stamped every tick, so the soft-min never
 	// forgets where the market is. Every other cell relaxes towards its neighbours' cost.
 	cost[cell] = 0;
@@ -241,7 +246,7 @@ function solverBellman(sim, item, dt) {
 	}
 	// Exposure: price = 1/(1 + cost), i.e. 1 at the market and fading outward. The push climbs it,
 	// so items move toward the buyer exactly as they do under every other solver's price.
-	for (let i = 0; i < size; i++) price[i] = keep / (1 + cost[i]);
+	for (let i = 0; i < size; i++) price[i] = bid * keep / (1 + cost[i]);
 }
 
 // A dragged gate moves the one source every field is built from. Solvers that rebuild from the
@@ -267,15 +272,42 @@ function solverClear(item) {
 }
 
 // The one dispatch every placement and the run loop call. Solvers only ever write price.
+// Experimental local stock sink: stock depresses the price at its physical cell, not demand
+// at the buyer. Depot inventory and in-flight parcels count at their current positions.
+function solverStockFeedback(sim, item, dt) {
+	const price = pricePlane(item), amount = amountPlane(item);
+	const gas = priceEngineState.gas;
+	const offset = item * grid.n;
+	for (let i = 0; i < grid.n; i++) {
+		const factor = Math.exp(-dt * amount[i] / CELL_CAP);
+		price[i] *= factor;
+		if (priceEngine.id === SOLVER_GAS) gas[offset + i] *= factor;
+	}
+	for (let f = 0; f < FACILITY_COUNT; f++) {
+		const cell = sim.cells[f];
+		const factor = Math.exp(-dt * sim.stock[itemIndex(item, f)] / CELL_CAP);
+		price[cell] *= factor;
+		if (priceEngine.id === SOLVER_GAS) gas[offset + cell] *= factor;
+	}
+	if (itemLayout.id !== PLACE_PARCELS) return;
+	for (let p = 0; p < parcel.count; p++) {
+		if (parcel.item[p] !== item) continue;
+		const cell = gridCell(Math.round(parcel.x[p]), Math.round(parcel.y[p]));
+		const factor = Math.exp(-dt * parcel.amount[p] / CELL_CAP);
+		price[cell] *= factor;
+		if (priceEngine.id === SOLVER_GAS) gas[offset + cell] *= factor;
+	}
+}
+
 function solverStep(sim, dt) {
-	if (!placementBids(simRun.sim)) return;
+	if (!placementBids(sim)) return;
 	for (let item = 0; item < ITEM_COUNT; item++) {
-		if (solverBid(sim, item) <= 0) { solverClear(item); continue; }
 		if (priceEngine.id === SOLVER_DIFFUSE) solverDiffuse(sim, item, dt);
 		else if (priceEngine.id === SOLVER_GAS) solverGas(sim, item, dt);
 		else if (priceEngine.id === SOLVER_TELEGRAPH) solverTelegraph(sim, item, dt);
 		else if (priceEngine.id === SOLVER_DIJKSTRA) solverDijkstra(sim, item, dt, priceEngineState);
 		else solverBellman(sim, item, dt);
+		if (priceEngine.stockFeedback) solverStockFeedback(sim, item, dt);
 	}
 }
 

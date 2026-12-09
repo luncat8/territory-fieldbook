@@ -99,6 +99,7 @@ function appBindInput() {
 	$('clear-map').addEventListener('click', appClear);
 	$('race').addEventListener('click', appRace);
 	$('solver').addEventListener('change', appNewRun);
+	$('stock-feedback').addEventListener('change', () => { priceEngine.stockFeedback = $('stock-feedback').checked; });
 	$('placement').addEventListener('change', appNewRun);
 	$('speed').addEventListener('change', () => { app.speed = Number($('speed').value); });
 	$('item').addEventListener('change', () => {
