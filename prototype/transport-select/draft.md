@@ -4,7 +4,20 @@ lets return to prototyping, because need to clarify approaches
 implement minimal prototype example to select type and transfer engine (all proposed types). 3x32 cells map, wrap xy,
 coal, gold, and two facilities: gold works consumes coal to make gold; a mine consumes gold to make coal.
 
-Keep the live test to the item/price/transport cycle, without workers, wages or money. Let the user drag either facility to a map cell and set its work speed independently from 0 to 2 items/s. Speed changes apply live; dropping a moved facility starts a clean cycle with the new positions.
+Keep the live test to the item/price/transport cycle. Let the user drag either facility to a map cell and set its work speed independently from 0 to 2 items/s. Speed changes and movement apply live; button to clean items (and cells) from map.
+
+## experiment 1
+
+without workers, wages, money
+
+## experiment 2
+
+without workers, wages,
+use gold money (as main game do). think difference from experiment 1 where we exchange gold-coal. write short conclusions.
+
+## experiment 3
+
+with workers transport selection. gold money, without banks and owners to simplify experiment.
 
 # proposed architecture
 
