@@ -865,3 +865,12 @@ From making `prototype/transport-select`'s facility drag live (it used to restar
   haul: the conservation residual stays at 1e-13 while the chain is frozen. Assert the *used* input
   (and made output) over the window after the move; that check fails when the invalidation is
   dropped, and the held-stock check does not.
+
+### Transport-lab loss calibration
+
+A supplied `keep = exp(-rate*dt)` already contains the rate: scaling its exponent by the rate
+again silently weakens decay. Test a uniform plane against the exact one-step value before
+interpreting route plots. Multiplicative survival and additive negative-log loss are equivalent;
+never infer a mandatory implementation from a draft's example notation. A flat multiplier of
+1 still charges base loss, and changed field heights or throughput do not prove cheapest-path
+routing. Use competing corridors and check the whole ascending route.

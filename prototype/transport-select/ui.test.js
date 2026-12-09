@@ -393,7 +393,8 @@ test('the loss range slider rescales the map live and repaints its legend', () =
 	assert.equal(simRun('app.lossPlot.max'), 4, 'the loss canvas rescales with the plane');
 	// The picker clamps at the map's ceiling, so a stray value cannot build a 100x wall.
 	assert.equal(simRun('runSetLoss(99)'), 20);
-	assert.equal(simRun('runSetLoss(1)'), 2, 'the slider floor is a 1x-2x map, never a flat plane');
+	assert.equal(simRun('runSetLoss(1)'), 1, 'the slider floor gives a flat baseline');
+	assert.equal(simRun('Math.max(...grid.loss)'), 1);
 	elements.get('loss-range').value = '10';
 	elements.get('loss-range').listeners.input[0]();
 });

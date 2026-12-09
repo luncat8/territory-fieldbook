@@ -204,3 +204,11 @@
 - next: if routes are the goal, the follow-up is a *cost-weighted* field (price net of the loss the
   delivery would pay), not a stronger multiplier; and a line-shaped map (barrier belts), which is
   the one shape a push can walk around. Both are separate plans.
+
+## 2026-12-09 — T.10 audit correction
+- changed: `fields.js` — fix double-applied diffusion leak; `grid.js` — allow flat 1× slider setting.
+- changed: `harness.test.js`, `ui.test.js` — exact leak, flat baseline and controlled Dijkstra detour gates.
+- changed: report, plan and help — withdraw formula-as-mandate claim and unsupported routing assurances.
+- validation: full lab run 80/81; sole failure was the obsolete 2× minimum assertion; corrected UI suite passes 20/20.
+- decisions: retain physical loss rate and solver identities; field-height changes do not prove detour routing.
+- next: common two-corridor acceptance fixture across all five solvers, then physical-cost calibration.

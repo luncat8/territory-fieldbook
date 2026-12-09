@@ -12,57 +12,22 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 A deterministic, periodic three-octave value-noise plane is independent of the flat terrain.
 Each topology builds the same shape and normalizes it to 0..1 once; `gridLossSet(max)` then
 rescales that shape (never rescaled in place, so it is idempotent) to 1×–max×, holding the raw
-plane beside the scaled one. The slider sets `max` from 2 to 20 and defaults to 10; every change
+plane beside the scaled one. The slider sets `max` from 1 to 20 and defaults to 10; every change
 is a live map edit (`runSetLoss`): stock, depots and the clock keep going and the held price fields
 are dropped so the next solve reads the new ground. The map is drawn on the live ceiling.
 
-Moving one cell loses `1 − exp(−LOSS_RATE × mean endpoint multiplier)` of cargo, with
-`LOSS_RATE = 0.001`: **on the default 8× map a 12-cell haul keeps 94 % of its load at 1×, 82 % at
-8× and 52 % at 20×** (mean multiplier on the fixture row: 2.2 / 4.0 / 6.2). Partial parcel and
-truck movement uses the corresponding fractional distance, so a fine gradient costs the same per
-cell as a coarse one — a delivered unit pays the loss of each cell it crosses, however many ticks a
-cell takes. The charge is per edge crossed, which is why the slider has to be strong to matter:
-at 0.1 %/cell (the seeded first version) a 12-cell trip cost 3 % at 10×, and the map barely moved
-the price field, the route or the throughput. At `LOSS_RATE = 0.01` a 20× map halved the haul and
-stalled the pair; 0.001 is the setting where the top of the slider still trades (T.10).
+Moving one cell keeps `exp(−LOSS_RATE × mean endpoint multiplier)` of cargo, with
+`LOSS_RATE = 0.001`. A route's survival is the product of its edge survivals, equivalently
+`exp(−LOSS_RATE × sum of edge multipliers)`. Fractional travel uses fractional distance.
+Cell and unified pushes, parcels and the road fleet book lost stock as waste. Unified also
+retains its original 2 % loss. Instant depot contracts are exempt.
 
-Cell and unified pushes, parcels and the road fleet book the lost stock as waste. Unified also
-retains its original 2 % loss. Instant depot contracts have no physical path and are exempt.
-
-Prices are an experimental transport signal, not a monetary valuation of that exact loss rate:
-diffusion, gas and telegraph scale local leak by the multiplier; Bellman scales step cost and
-Dijkstra discounts exponentially per edge, which keeps a nonzero gradient over long or expensive
-routes. Unified has no price solver. Two things about that signal, measured in T.10:
-
-- **The field's height reacts strongly** — mean absolute change against a flat map at 10× is
-  +72 % (diffusion), +75 % (gas), +75 % (telegraph), +57 % (dijkstra), +34 % (bellman); at 20×
-  it is 80 % or more for four of the five.
-- **The field's route reacts almost not at all on this map.** The steepest-ascent direction from
-  the mine changes on 17–19 % of cells (diffusion, gas, telegraph), 52–53 % (dijkstra, largest of
-  all) and 29–34 % (bellman) — and yet every ascent still walks the straight row. T.10 has the
-  mechanism: on this shape the straight road is also the cheapest road, at every setting.
-
-The benchmark on the default 10× map (`node bench.js 180`, rate over the last 120 s):
-
-| placement | coal/s | ms/tick | solver spread | waste |
-|---|---:|---:|---:|---:|
-| `depot` | **1.000** | 0.153 | 0.000 | 0.00 |
-| `cell` | 0.362 | 0.154 | 0.031 | 5.6–6.0 |
-| `parcels` | 0.352 | 0.145 | 0.015 | 4.3–4.4 |
-| `road` | 0.335 | 0.152 | 0.000 | 5.0 |
-| `unified` | 0.013 | 0.156 | 0.000 | 8.7 |
-
-On `cell` at 10×: `diffusion` 0.376 ≥ `telegraph` 0.371 > `gas` 0.361 ≈ `bellman` 0.356 >
-`dijkstra` 0.346. The slider, `cell` under `diffusion` (180 s means, the same runs as the 2×/5×/10×
-columns of `node bench.js`): 0.497 at 2×, 0.448 at 5×, 0.376 at 10×, 0.268 at 20×. Five-minute
-windows show the staircase and the floor: 0.53 / 0.50 / 0.45 / 0.40 at 2×, 0.49 / 0.39 / 0.29 / 0.22
-at 10×, 0.43 / 0.28 / 0.17 / 0.10 at 20× — and a flat 1× map still reads 0.52 / 0.43 / 0.35 / 0.28,
-because a closed two-depot cycle queues stock above its safety floor over any distance (T.10). The
-all-range table (every solver × placement, 1× / 5× / 10× / 20×) is
-`node experiments/transport-loss-range.js`: `cell` 0.534 / 0.480 / 0.420 / 0.322 under diffusion
-and 0.534 / 0.473 / 0.381 / 0.290 under dijkstra, `parcels` 0.463 / 0.434 / 0.400 / 0.338,
-`road` 0.444 / 0.412 / 0.376 / 0.311, `depot` 1.000 throughout, `unified` 0.017 / 0.016 / 0.015 /
-0.014.
+Price fields must provide climbable routes around expensive ground when the detour's total
+transport cost is lower. Verify that behavior with controlled alternative corridors, not field
+height or production totals alone. The draft's proposed operators are examples, not mandatory
+formulas. Current solvers use different cost approximations: persistent fields scale local leak;
+Dijkstra and Bellman scale path costs. Matching these to physical cargo loss remains an open
+calibration problem; their names alone do not establish least-loss routing.
 
 ## T.1 Fixture
 
@@ -482,7 +447,13 @@ third of the frame) or when several fields run at once. The one case where CPU f
 on `cell` and to 0.056 on `parcels` (3 766 solves in 60 s), still far below `bellman`, and it is the
 price of a field that is not lying. Holding it longer than its inputs hold is how the T.2 bug happened.
 
-## T.10 What the loss map actually does (measured)
+## T.10 Historical loss-map measurements — not a routing acceptance gate
+
+The measurements below predate correction of diffusion's double-applied leak coefficient.
+They are retained as historical evidence only, not current calibration or proof of correct
+routing. A flat 1× map still has base transport loss; it is not a loss-free control. Claims below
+about the cheapest route require an independent path-cost comparison. The current slider
+allows a flat 1× baseline (the old 2× lower bound described below is obsolete).
 
 The question this answers: the loss map is visible on its own pane, yet the price fields, the
 routes and the throughput barely moved when it was first added (0.1 %/cell base, 1×–10×). Three

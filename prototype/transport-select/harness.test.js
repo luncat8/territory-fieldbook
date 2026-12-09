@@ -576,3 +576,56 @@ function planeMean(plane) {
 	for (let i = 0; i < grid.n; i++) sum += plane[i];
 	return sum / grid.n;
 }
+
+
+test('flat 1x is reachable through the live loss slider', () => {
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	assert.equal(runSetLoss(1), 1);
+	assert.ok(grid.loss.every(value => value === 1));
+	gridLossSet(LOSS_DEFAULT);
+});
+
+test('diffusion applies the configured leak once, scaled by the loss multiplier', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_CELL);
+	const plane = pricePlane(ITEM_COAL);
+	const dt = GRID_DT;
+	const keep = Math.exp(-SOLVER_LEAK * dt);
+	for (const multiplier of [1, 10, 20]) {
+		grid.loss.fill(multiplier);
+		plane.fill(1);
+		diffusePlane(plane, SOLVER_DIFFUSE_RATE * dt, keep, SOLVER_LEAK);
+		const expected = Math.exp(-SOLVER_LEAK * dt * multiplier);
+		for (const value of plane) assert.ok(Math.abs(value - expected) < 1e-12,
+			`loss=${multiplier} expected=${expected} actual=${value}`);
+	}
+	gridLossSet(LOSS_DEFAULT);
+});
+
+test('delivered price selects a cheap six-edge detour over a two-edge 10x crossing', () => {
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	priceEngine.stockFeedback = false;
+	grid.loss.fill(1);
+	grid.cond.fill(0);
+	const source = gridCell(6, 16), expensive = gridCell(7, 16), buyer = gridCell(8, 16);
+	const detour = [source, gridCell(6, 15), gridCell(6, 14), gridCell(7, 14), gridCell(8, 14), gridCell(8, 15), buyer];
+	function connect(a, b) {
+		for (const [from, to] of [[a, b], [b, a]]) {
+			for (let k = 0; k < 4; k++) {
+				if (grid.neighbor[from * 4 + k] === to) grid.cond[from * 4 + k] = 0.5;
+			}
+		}
+	}
+	connect(source, expensive);
+	connect(expensive, buyer);
+	for (let i = 1; i < detour.length; i++) connect(detour[i - 1], detour[i]);
+	grid.loss[expensive] = 10;
+	simRun.sim.cells[inputSite(ITEM_COAL)] = buyer;
+	amountPlane(ITEM_COAL).fill(0);
+	solverDijkstra(simRun.sim, ITEM_COAL, GRID_DT, priceEngineState);
+	const price = pricePlane(ITEM_COAL);
+	assert.ok(price[detour[1]] > price[expensive], 'the first cheap step must outbid the direct crossing');
+	for (let i = 1; i < detour.length; i++) assert.ok(price[detour[i]] > price[detour[i - 1]],
+		'the entire detour must be climbable without a downhill step');
+	assert.ok(Math.abs(price[source] - solverBid(simRun.sim, ITEM_COAL) * Math.exp(-6 * SOLVER_COST)) < 1e-12);
+	runReset(SOLVER_DIFFUSE, PLACE_CELL);
+});

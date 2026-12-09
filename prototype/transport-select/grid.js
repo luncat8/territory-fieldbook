@@ -109,10 +109,8 @@ function gridLossNoise(w, h, seed = 7) {
 const LOSS_SHAPE = 1.5;
 const gridLossShape = t => Math.pow(t, LOSS_SHAPE);
 
-// Loss per cell crossed is 1 − exp(−LOSS_RATE × multiplier). At 0.001 a 12-cell haul keeps 94 % of
-// its load at 1×, 87 % at the default 10× and 76 % at 20×: the top of the slider still trades
-// (T.10) while the map stays visible in every solver's field. 1 %/cell starved the pair even at 1×;
-// 0.15 % left the top of the slider (60 % kept on a trip) as slow as the bottom used to look.
+// Survival multiplies along a route: exp(−LOSS_RATE × summed edge multipliers).
+// The range changes relative ground costs, not the base physical loss rate.
 const LOSS_RATE = 0.001;
 const LOSS_MAX = 20;          // the slider's ceiling
 const LOSS_DEFAULT = 10;      // the map a fresh run starts on
@@ -121,7 +119,7 @@ const lossEdge = (a, b) => (grid.loss[a] + grid.loss[b]) * 0.5;
 // Rescale the plane to 1×–max× from the raw shape, never from the scaled plane, so the setter is
 // idempotent and the range slider only changes how bad the bad ground is, not where it is.
 function gridLossSet(max = LOSS_MAX) {
-	const ceiling = Math.min(LOSS_MAX, Math.max(2, Math.round(Number(max) || LOSS_MAX)));
+	const ceiling = Math.min(LOSS_MAX, Math.max(1, Math.round(Number(max) || LOSS_MAX)));
 	const raw = grid.lossRaw, loss = grid.loss;
 	for (let i = 0; i < loss.length; i++) loss[i] = 1 + (ceiling - 1) * gridLossShape(raw[i]);
 	grid.lossMax = ceiling;

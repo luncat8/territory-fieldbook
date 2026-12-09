@@ -176,13 +176,13 @@ function advectAmount(item, vx, vy, rate, dt, loss) {
 
 // One Jacobi pass plus a decay factor: next = (cur + mix · Σ c·(nbr − cur)) · keep. The torus has
 // no border, so all four edges always exist and the loop never branches on geometry. `decay` is the
-// leak rate; a loss plane turns it into keep^(loss) = exp(decay·ln(keep)·loss), one exp per cell.
+// presence flag; a loss plane turns it into keep^loss, one exp per cell.
 function diffusePlane(plane, mix, keep, decay = 0) {
 	const next = fields.next;
 	const cond = grid.cond;
 	const neighbor = grid.neighbor;
 	const loss = decay > 0 ? grid.loss : null;
-	const rate = Math.log(keep) * decay;
+	const rate = Math.log(keep);
 	for (let i = 0; i < grid.n; i++) {
 		const at = i * 4;
 		const delta = cond[at] * (plane[neighbor[at]] - plane[i])

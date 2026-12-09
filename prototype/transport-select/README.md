@@ -22,8 +22,8 @@ the pair trades by barter so a pricing bug cannot masquerade as an engine result
 
 Transport loss is a seeded 2D noise map, rescaled live by a **Loss map range** slider (1×–20×,
 default 10×). Every cell crossed costs `1 − exp(−0.001 × loss there)` of the load, booked as waste;
-instant depot contracts are exempt. Plan T.10 has what the map does and does not change — the
-fields' heights, not their routes, on this shape — and why the charge is 0.1 %/cell and not 1 %.
+instant depot contracts are exempt. The range includes a flat 1× baseline. Field height changes alone do not establish correct
+detour routing; the audit in `../../archive/20261209-prototype-transport-report.md` records the limits.
 
 Telegraph is last in the picker on purpose: it is the only field that rings, and T.9 measures the
 ringing against the four that settle. `dijkstra` holds its field and re-solves when its bid or its
