@@ -10,6 +10,10 @@ Keep the live test to the item/price/transport cycle. Let the user drag either f
 
 without workers, wages, money
 
+## next
+
+add transport loss map, similar as main game or better, in prototype we need simple 2d noise with 1x...10x loss, i expect all Price solvers can work with it and produce useful price gradient
+
 ## experiment 2
 
 without workers, wages,
