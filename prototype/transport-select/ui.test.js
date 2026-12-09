@@ -9,7 +9,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PAGE = path.join(__dirname, 'index.html');
-const DEFAULTS = { solver: 'diffusion', placement: 'cell', 'grid-mode': 'map', item: '0', speed: '2' };
+const DEFAULTS = { solver: 'diffusion', placement: 'cell', 'grid-mode': 'map', item: '0', speed: '2', 'solver-rate': '1' };
 
 function makeCanvas() {
 	const ctx = {
@@ -77,7 +77,7 @@ function boot() {
 
 test('the page defines every id its app reads', () => {
 	const { ids } = boot();
-	for (const id of ['solver', 'placement', 'grid-mode', 'item', 'speed', 'amount-map', 'price-map', 'view-tabs', 'race-body', 'inspect', 'residual', 'mine-work', 'works-work', 'mine-work-value', 'works-work-value', 'mine-position', 'works-position']) {
+	for (const id of ['solver', 'placement', 'grid-mode', 'item', 'speed', 'solver-rate', 'amount-map', 'price-map', 'view-tabs', 'race-body', 'inspect', 'residual', 'mine-work', 'works-work', 'mine-work-value', 'works-work-value', 'mine-position', 'works-position']) {
 		assert.ok(ids.includes(id), `index.html is missing #${id}`);
 	}
 });
@@ -87,6 +87,7 @@ test('boot builds the pickers and starts one frame loop', () => {
 	assert.equal(elements.get('solver').children.length, 5, 'five price solvers');
 	assert.equal(elements.get('placement').children.length, 5, 'five item placements');
 	assert.equal(elements.get('item').children.length, 2);
+	assert.equal(elements.get('solver-rate').children.length, 4, 'four price-field strides');
 	assert.equal(elements.get('view-tabs').children.length, 3);
 	assert.equal(frames.length, 1, 'the frame loop must start exactly once');
 	const state = simRun('app');
@@ -318,6 +319,19 @@ test('switching map size rebuilds raster and cell geometry', () => {
 	assert.equal(simRun('app.pricePlot.pixels.length'), 96);
 	assert.equal(simRun('app.amountPlot.cellH'), 512 / 32);
 	assert.equal(simRun('app.amountPlot.cellW'), 512 / 3);
+});
+
+test('the price-field rate strides the solver and leaves the clock alone', () => {
+	const { simRun, elements } = boot();
+	const select = elements.get('solver-rate');
+	select.value = '4';
+	for (const fn of select.listeners.change) fn();
+	assert.equal(simRun('app.solverRate'), 4);
+	const ticks = simRun('simRun.ticks');
+	for (let k = 0; k < 8; k++) simRun('runStep(RUN_DT, app.solverRate)');
+	assert.equal(simRun('simRun.ticks') - ticks, 8, 'transport still runs every tick');
+	select.value = '';
+	assert.equal(Math.max(1, Number(select.value) || 1), 1, 'an empty control falls back to every tick');
 });
 
 test('the race table renders one row per solver x placement pair', () => {

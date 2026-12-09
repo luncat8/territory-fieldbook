@@ -67,15 +67,21 @@ function runClear() {
 //   transport— the placement moves items (push, launch, contract or haul).
 //   produce  — burn input, make output, on the same dt every engine paid for transport.
 // Every step is per-tick and allocation free.
-function runStep(dt = RUN_DT) {
+//
+// `solverEvery` and `solverDt` are the multi-rate hook the rate lab uses: transport keeps the frame's
+// dt while the price field is refreshed on every Nth tick, held between them. `solverDt` is what the
+// solver is handed when it does run — `dt` for a held field (mode B), `dt × N` for a solver stepped at
+// the coarse rate (mode A). Leaving both at their defaults is the every-frame run.
+function runStep(dt = RUN_DT, solverEvery = 1, solverDt = dt) {
 	const sim = simRun.sim, ledger = simRun.ledger;
 	placementGate(sim);
+	const solve = solverEvery <= 1 || sim.ticks % solverEvery === 0;
 	if (itemLayout.id === PLACE_PARCELS) {
-		solverStep(sim, dt);
+		if (solve) solverStep(sim, solverDt);
 		ledger.moved += parcelLaunchAll(sim, dt);
 		parcelStep(sim, ledger, dt, pricePlane);
 	} else {
-		solverStep(sim, dt);
+		if (solve) solverStep(sim, solverDt);
 		placementMove(sim, ledger, dt);
 		if (itemLayout.id === PLACE_DEPOT) placementContracts(sim, ledger);
 		else if (itemLayout.id === PLACE_ROAD) convoyStep(sim, ledger, dt);

@@ -5,6 +5,9 @@
 const $ = id => document.getElementById(id);
 
 const APP_SPEEDS = [0.5, 1, 2, 4, 16];
+// Solver strides the picker offers: 1 is every tick. Measured in plan.md T.9 — no solver needs one at
+// this map size, so this is a knob for seeing the lag, not a default to ship.
+const APP_SOLVER_RATES = [1, 2, 4, 8];
 const APP_FRAME_MAX = 0.2;   // a long tab sleep must not fast-forward the simRun
 const APP_READOUT = 0.25;    // text refreshes at 4 fps, never per frame (AGENTS.md)
 const APP_RACE_SECONDS = 60;
@@ -12,6 +15,7 @@ const APP_RACE_SECONDS = 60;
 const app = {
 	running: true,
 	speed: 2,
+	solverRate: 1,
 	acc: 0,
 	last: 0,
 	lastReadout: 0,
@@ -59,6 +63,9 @@ function appBuildSelectors() {
 	const speedBox = $('speed');
 	for (const s of APP_SPEEDS) speedBox.appendChild(appOption(String(s), `${s}×`));
 	speedBox.value = String(app.speed);
+	const rateBox = $('solver-rate');
+	for (const n of APP_SOLVER_RATES) rateBox.appendChild(appOption(String(n), n === 1 ? 'every tick' : `every ${n}th tick`));
+	rateBox.value = String(app.solverRate);
 }
 
 function appOption(value, text) {
@@ -102,6 +109,9 @@ function appBindInput() {
 	$('stock-feedback').addEventListener('change', () => { priceEngine.stockFeedback = $('stock-feedback').checked; });
 	$('placement').addEventListener('change', appNewRun);
 	$('speed').addEventListener('change', () => { app.speed = Number($('speed').value); });
+	$('solver-rate').addEventListener('change', () => {
+		app.solverRate = Math.max(1, Number($('solver-rate').value) || 1);
+	});
 	$('item').addEventListener('change', () => {
 		app.item = Number($('item').value);
 		appTitle();
@@ -274,7 +284,7 @@ function appToggleRun() {
 
 function appStep() {
 	if (app.running) appToggleRun();
-	runStep();
+	runStep(RUN_DT, app.solverRate);
 	appPaint();
 	appReadout();
 }
@@ -288,7 +298,7 @@ function appFrame(now) {
 		app.acc += dt * app.speed;
 		let guard = 0;
 		while (app.acc >= RUN_DT && guard++ < 240) {
-			runStep();
+			runStep(RUN_DT, app.solverRate);
 			app.acc -= RUN_DT;
 		}
 	} else {

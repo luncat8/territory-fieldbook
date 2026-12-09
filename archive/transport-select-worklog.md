@@ -103,3 +103,52 @@
 - next step suggestion: give the road fleet a lane that may revisit a cell (currently a torus walk can
   pass the gate's row before reaching it) and measure the detour cost, then port the move/clear split
   to the game's scene tools, which still rebuild on placement.
+
+## 2026-12-09 — the stock sink on a held field, telegraph last, and a rate lab
+- plan: `prototype/transport-select/plan.md` T.2 (sink laws), T.3 (fresh numbers), T.9 (new).
+  Reported: `dijkstra` + stock feedback gives a wrong result; telegraph makes waves and should be
+  last; and a comparison of which solver can be stepped every Nth frame.
+- bug: `dijkstra` held its field and the sink multiplied that field in place every tick, so nothing
+  ever re-solved it — the corridor's prices decayed away from the buyer's bid (0.589 → 0.148 items/s
+  over 180 s) while the far side, which holds no stock, kept its price. Not a slow field: a field
+  drifting away from its own answer.
+- changed: `solvers.js` (fix) — one stock field (`solverStockField`) built per item from cells, depot
+  books and parcels, and two laws that read it. Persistent fields (`diffusion`, `gas`, `telegraph`)
+  keep the decay *rate*. Path fields (`dijkstra`, `bellman`) charge the glut in their **step cost**
+  (`SOLVER_STOCK`), which is what lowers a delivered price at and beyond a pile, and is dt-free.
+  `dijkstra` now re-solves when its inputs move (`solverStale`: bid moved 1e-3, any stock 2e-3) instead
+  of holding across them; the bid check also fixes a bid change from the buyer's own cell fill that
+  the held field never saw.
+- changed: `solvers.js` (feature) — `SOLVER_IDS` puts `telegraph` last (wave last, after four settling
+  laws); `runner.js` grew `runStep(dt, solverEvery, solverDt)`, the multi-rate hook (defaults = every
+  frame, so no behaviour change); new `rate.js` (the lab below).
+- changed: `app.js`, `index.html`, `ui.test.js` (feature) — a **Price field rate** picker (every 1st /
+  2nd / 4th / 8th tick) that strides `runStep`'s solver only, so the lag T.9 measures can be watched
+  on the map; it defaults to every tick, which is the recommendation.
+- changed: `harness.test.js` (gates) — 3 new: the stock field's three sources, held-field
+  invalidation, and dijkstra+feedback keeping >80 % of its throughput with the buyer still worth more
+  than the mine (the regression gate for this bug); the sink test now builds the stock field first.
+  `plan.md` T.2/T.3/T.4/T.5/T.8 and `README.md` updated.
+- validation: L1 `node --test prototype/transport-select/*.test.js` 66/66. `node bench.js 180`
+  unchanged against T.3 except the reordered rows (cell 0.586, depot 1.000, unified 0.016, parcels
+  0.470, road 0.477); dijkstra+feedback now 0.599 vs 0.599 without (was 0.148). `node rate.js 60`
+  fills T.9; worst residual 9.8e-15.
+- numbers (T.9, 60 s, per solve of both items on 1024 cells): dijkstra 0.1–0.4 µs held / 54 µs to
+  solve, diffusion 9.6 µs, telegraph 12.1, gas 28.1, bellman 141.7. Tick 0.006 / 0.015 / 0.018 /
+  0.034 / 0.147 ms. Held between solves at every stride N ≤ 30 the field is the same field (rms
+  0.00 % against the every-frame field at the same solver time) and only arrives N× later — 4 s after
+  a drag, 100 % for the two path solvers, 71 / 62 / 61 % for diffusion / telegraph / gas. Stepped at
+  dt × N instead: diffusion and telegraph break at N = 4 (D·dt = 0.60 against a 0.25 wall), gas is
+  22 % wrong already at N = 2, dijkstra and bellman survive to N = 8 untouched.
+- decisions: no solver gets a stride in the app — the frame is 0.006–0.147 ms against a 2 ms budget, so
+  the stride question only bites on a bigger map or with several fields running; `rate.js` exists to
+  answer it with numbers when that happens, and `runStep`'s hook is the one call site it would use.
+  Telegraph last is cosmetic for the picker but honest for the table: 18 up-down reversals in 12 s
+  after a drag against 0 for dijkstra, so it is the one field that is wrong at any given instant while
+  being right on average.
+- pitfalls: `solverSet` runs before `solverReset` on a fresh run, so per-run arrays added to
+  `priceEngineState` must be null-guarded there (`bid.fill(-1)`). A held field must snapshot its
+  inputs per item (`solvedStock` is `n × ITEM_COUNT`) — one shared snapshot makes item 1's solve
+  validate item 0's staleness.
+- next step suggestion: if the map grows past ~2048 cells, wire `runStep`'s stride to a UI control and
+  re-run `rate.js` — the bellman number (0.6 ms at 4096 cells) is where a stride starts to matter.

@@ -7,7 +7,9 @@ const SOLVER_GAS = 'gas';
 const SOLVER_TELEGRAPH = 'telegraph';
 const SOLVER_DIJKSTRA = 'dijkstra';
 const SOLVER_BELLMAN = 'bellman';
-const SOLVER_IDS = [SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN];
+// Telegraph last: it is the one solver whose field rings, so it belongs at the end of the list a
+// reader walks (and of the race table), after the four that settle.
+const SOLVER_IDS = [SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_DIJKSTRA, SOLVER_BELLMAN, SOLVER_TELEGRAPH];
 const SOLVER_LABEL = {
 	diffusion: 'Diffusion',
 	gas: 'Gas pressure',
@@ -19,7 +21,7 @@ const SOLVER_NOTE = {
 	diffusion: 'One Jacobi pass per tick; the bid fades with distance.',
 	gas: 'Conservative density flux: a wave front, then a linear pressure ramp to the buyer.',
 	telegraph: 'Damped wave: a fast front that settles into the same steady state as diffusion.',
-	dijkstra: 'Multi-source max-heap delivered price, solved on demand and held between solves.',
+	dijkstra: 'Multi-source max-heap delivered price, held until its bid or its stock moves.',
 	bellman: 'Soft-min over neighbour cost; β slides from diffusion toward shortest path.'
 };
 
@@ -37,6 +39,14 @@ const GAS_CAP = 3;               // density clip: above it the field is incompre
 const WAVE_C2 = 48;              // c² for the telegraph operator: c ≈ 6.9 cells/s at c = 1
 const GAMMA = 0.9;               // damping: the front dies in roughly 1/γ seconds, not before it arrives
 const SOLVER_SOURCE = 4;         // price/s a fully open buyer injects while it stays unmet
+// Stock feedback, two laws for one experiment. A cell holding a full CELL_CAP of an item is a glut:
+// a *persistent* field (diffusion, gas, telegraph) pays for it with a decay rate (below), and a
+// *path* field (Dijkstra, Bellman) pays for it in its step cost — hauling out of a glutted cell is
+// as expensive as crossing SOLVER_STOCK slow cells. Both say "stock lowers the local price"; neither
+// is re-applied to a field that was already solved, so no solve can go stale behind it.
+const SOLVER_STOCK = 1;          // extra step-cost multiples at a full cell
+const SOLVER_BID_EPS = 1e-3;     // a held field is re-solved once its bid has drifted this far
+const SOLVER_STOCK_EPS = 2e-3;   // ...or once any cell's stock has drifted this far
 const BELLMAN_FLOOR = 1e-12;
 
 const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, gas: GAS_KAPPA, cap: GAS_CAP, stockFeedback: false };
@@ -44,7 +54,8 @@ const priceEngine = { id: SOLVER_DIFFUSE, beta: 6, wave: WAVE_C2, gamma: GAMMA, 
 // Per-run solver state, sized to the widest map mode and sliced per item so a switch never allocates.
 const priceEngineState = {
 	prev: null, wave: null, gas: null, gasNext: null, visit: null, keys: null, keyStamp: null,
-	stamp: 0, solvedAt: -1, solves: 0, heldFrames: 0, held: null, hasField: null
+	stamp: 0, solvedAt: -1, solves: 0, heldFrames: 0, held: null, hasField: null,
+	stockAt: null, solvedStock: null, bid: null
 };
 
 function solverReset(n = grid.n * 4) {
@@ -61,11 +72,15 @@ function solverReset(n = grid.n * 4) {
 	priceEngineState.heldFrames = 0;
 	priceEngineState.held = new Uint8Array(ITEM_COUNT);
 	priceEngineState.hasField = new Uint8Array(ITEM_COUNT);
+	priceEngineState.stockAt = new Float64Array(n);
+	priceEngineState.solvedStock = new Float64Array(n * ITEM_COUNT);
+	priceEngineState.bid = new Float64Array(ITEM_COUNT).fill(-1);
 }
 
 function solverSet(id) {
 	priceEngine.id = SOLVER_IDS.includes(id) ? id : SOLVER_DIFFUSE;
 	priceEngineState.solvedAt = -1;
+	if (priceEngineState.bid) priceEngineState.bid.fill(-1);
 	return priceEngine.id;
 }
 
@@ -152,8 +167,14 @@ function solverTelegraph(sim, item, dt) {
 }
 
 // Dijkstra — the delivered price: the buyer bid discounted by the cheapest haul back to the buyer,
-// solved on a max-heap (negated keys on the min-heap) and held until the bid or terrain changes.
-// A held frame costs nothing, so the comparison can report solve cost separately from tick cost.
+// solved on a max-heap (negated keys on the min-heap) and held while its inputs still hold.
+//
+// Holding it is only safe while nothing it read has moved, and two things move every tick: the bid
+// (the buyer's own cell fills and empties) and, under stock feedback, the per-cell glut. A field
+// held across a moving input does not decay towards a new answer, it decays *away* from the old one
+// — the first version held it under stock feedback too, so the sink multiplied an already-solved
+// field every tick and halved the corridor's throughput. Both drifts are now cheap to detect, and
+// the solve is skipped until one of them crosses its epsilon.
 function solverDijkstra(sim, item, dt, clock) {
 	const size = grid.n;
 	const price = pricePlane(item);
@@ -166,7 +187,10 @@ function solverDijkstra(sim, item, dt, clock) {
 		clock.hasField[item] = 0;
 		return;
 	}
-	if (clock.hasField[item] && !clock.held[item]) return;
+	if (clock.hasField[item] && !clock.held[item] && !solverStale(clock, item, bid)) return;
+	// Stock feedback is priced per cell as extra haul cost, not multiplied into the solved field:
+	// a glut three cells from the buyer then costs every cell behind it, which is a delivered price.
+	const stock = priceEngine.stockFeedback ? clock.stockAt : null;
 	// A solve re-stamps the field. `visit[cell] = 0` matters: `stamp` is never 0, so the source's own
 	// pop settles it instead of skipping it as already visited — the bug that drained the heap on the
 	// first on-demand solve (a moved buyer) and left an all-zero field behind it.
@@ -190,7 +214,7 @@ function solverDijkstra(sim, item, dt, clock) {
 			const j = neighbor[i * 4 + k];
 			const c = cond[i * 4 + k];
 			if (c <= 0) continue;
-			const reach = value - solverStepCost(c);
+			const reach = value - solverStepCost(c) * (stock ? 1 + SOLVER_STOCK * stock[j] / CELL_CAP : 1);
 			if (reach <= 0 || visit[j] === stamp) continue;
 			if (keyStamp[j] === stamp && keys[j] >= -reach) continue;
 			keyStamp[j] = stamp;
@@ -200,7 +224,19 @@ function solverDijkstra(sim, item, dt, clock) {
 	}
 	clock.held[item] = 0;
 	clock.hasField[item] = 1;
+	clock.bid[item] = bid;
+	if (stock) clock.solvedStock.set(stock, item * size);
 	clock.solves++;
+}
+
+// Has anything the held field was solved from moved? The bid moves when the buyer's depot fills, the
+// stock when goods do. Cheap enough to run per tick, so the solve runs only when it would change.
+function solverStale(clock, item, bid) {
+	if (Math.abs(bid - clock.bid[item]) > SOLVER_BID_EPS) return true;
+	if (!priceEngine.stockFeedback) return false;
+	const stock = clock.stockAt, snap = clock.solvedStock, at = item * grid.n;
+	for (let i = 0; i < grid.n; i++) if (Math.abs(stock[i] - snap[at + i]) > SOLVER_STOCK_EPS) return true;
+	return false;
 }
 
 // Bellman soft-min — F ← m − log(Σ w·exp(−β(F_j + c_j − m))) / β. β → 0 gives the ordinary
@@ -216,6 +252,7 @@ function solverBellman(sim, item, dt) {
 	const beta = priceEngine.beta;
 	const bid = solverBid(sim, item);
 	const keep = Math.exp(-SOLVER_LEAK * dt);
+	const stock = priceEngine.stockFeedback ? priceEngineState.stockAt : null;
 	if (bid <= 0) {
 		for (let i = 0; i < size; i++) price[i] *= keep;
 		return;
@@ -226,11 +263,14 @@ function solverBellman(sim, item, dt) {
 	for (let i = 0; i < size; i++) {
 		if (i === cell) continue;
 		const at = i * 4;
+		// Hauling out of a glutted cell costs more, so its cost-to-market — and with it its price —
+		// sits lower than its neighbours'. The same rule Dijkstra charges on the edge it relaxes.
+		const own = stock ? 1 + SOLVER_STOCK * stock[i] / CELL_CAP : 1;
 		let m = Infinity;
 		for (let k = 0; k < 4; k++) {
 			const c = cond[at + k];
 			if (c <= 0) continue;
-			const v = cost[neighbor[at + k]] + solverStepCost(c);
+			const v = cost[neighbor[at + k]] + solverStepCost(c) * own;
 			if (v < m) m = v;
 		}
 		if (!Number.isFinite(m)) { cost[i] = 0; continue; }
@@ -238,7 +278,7 @@ function solverBellman(sim, item, dt) {
 		for (let k = 0; k < 4; k++) {
 			const c = cond[at + k];
 			if (c <= 0) continue;
-			sum += Math.exp(-beta * (cost[neighbor[at + k]] + solverStepCost(c) - m));
+			sum += Math.exp(-beta * (cost[neighbor[at + k]] + solverStepCost(c) * own - m));
 		}
 		// Σw must be 1 for the soft-min to be a min: Σ ¼·exp(−β·(v − m)) → 1 as β → 0, which is
 		// exactly the average that degenerates to the Laplacian.
@@ -271,43 +311,50 @@ function solverClear(item) {
 	priceEngineState.hasField[item] = 0;
 }
 
-// The one dispatch every placement and the run loop call. Solvers only ever write price.
-// Experimental local stock sink: stock depresses the price at its physical cell, not demand
-// at the buyer. Depot inventory and in-flight parcels count at their current positions.
+// Experimental local stock sink: stock depresses the price at its physical cell, not demand at the
+// buyer. Depot inventory and in-flight parcels count at their current positions, so the one field
+// below is what both stock laws read.
+function solverStockField(sim, item) {
+	const stock = priceEngineState.stockAt;
+	stock.set(amountPlane(item));
+	for (let f = 0; f < FACILITY_COUNT; f++) stock[sim.cells[f]] += sim.stock[itemIndex(item, f)];
+	if (itemLayout.id === PLACE_PARCELS) {
+		for (let p = 0; p < parcel.count; p++) {
+			if (parcel.item[p] !== item) continue;
+			stock[gridCell(Math.round(parcel.x[p]), Math.round(parcel.y[p]))] += parcel.amount[p];
+		}
+	}
+	return stock;
+}
+
+// Path fields (Dijkstra, Bellman) charge the glut in their step cost instead — see SOLVER_STOCK —
+// so this decay is for the fields that persist between ticks and relax towards their answer.
+const solverPricesStockInPath = () => priceEngine.id === SOLVER_DIJKSTRA || priceEngine.id === SOLVER_BELLMAN;
+
 function solverStockFeedback(sim, item, dt) {
-	const price = pricePlane(item), amount = amountPlane(item);
-	const gas = priceEngineState.gas;
+	const price = pricePlane(item);
+	const stock = priceEngineState.stockAt;
+	const gas = priceEngine.id === SOLVER_GAS ? priceEngineState.gas : null;
 	const offset = item * grid.n;
 	for (let i = 0; i < grid.n; i++) {
-		const factor = Math.exp(-dt * amount[i] / CELL_CAP);
+		const held = stock[i];
+		if (held <= 0) continue;
+		const factor = Math.exp(-dt * held / CELL_CAP);
 		price[i] *= factor;
-		if (priceEngine.id === SOLVER_GAS) gas[offset + i] *= factor;
-	}
-	for (let f = 0; f < FACILITY_COUNT; f++) {
-		const cell = sim.cells[f];
-		const factor = Math.exp(-dt * sim.stock[itemIndex(item, f)] / CELL_CAP);
-		price[cell] *= factor;
-		if (priceEngine.id === SOLVER_GAS) gas[offset + cell] *= factor;
-	}
-	if (itemLayout.id !== PLACE_PARCELS) return;
-	for (let p = 0; p < parcel.count; p++) {
-		if (parcel.item[p] !== item) continue;
-		const cell = gridCell(Math.round(parcel.x[p]), Math.round(parcel.y[p]));
-		const factor = Math.exp(-dt * parcel.amount[p] / CELL_CAP);
-		price[cell] *= factor;
-		if (priceEngine.id === SOLVER_GAS) gas[offset + cell] *= factor;
+		if (gas) gas[offset + i] *= factor;
 	}
 }
 
 function solverStep(sim, dt) {
 	if (!placementBids(sim)) return;
 	for (let item = 0; item < ITEM_COUNT; item++) {
+		if (priceEngine.stockFeedback) solverStockField(sim, item);
 		if (priceEngine.id === SOLVER_DIFFUSE) solverDiffuse(sim, item, dt);
 		else if (priceEngine.id === SOLVER_GAS) solverGas(sim, item, dt);
 		else if (priceEngine.id === SOLVER_TELEGRAPH) solverTelegraph(sim, item, dt);
 		else if (priceEngine.id === SOLVER_DIJKSTRA) solverDijkstra(sim, item, dt, priceEngineState);
 		else solverBellman(sim, item, dt);
-		if (priceEngine.stockFeedback) solverStockFeedback(sim, item, dt);
+		if (priceEngine.stockFeedback && !solverPricesStockInPath()) solverStockFeedback(sim, item, dt);
 	}
 }
 
@@ -315,6 +362,7 @@ if (typeof module !== 'undefined') {
 	module.exports = {
 		SOLVER_DIFFUSE, SOLVER_GAS, SOLVER_TELEGRAPH, SOLVER_DIJKSTRA, SOLVER_BELLMAN,
 		SOLVER_IDS, SOLVER_LABEL, SOLVER_NOTE, SOLVER_STEP, SOLVER_LEAK,
-		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverClear, solverStep
+		priceEngine, priceEngineState, solverReset, solverSet, solverBid, solverRelocate, solverClear, solverStep,
+		solverStockField, SOLVER_STOCK
 	};
 }

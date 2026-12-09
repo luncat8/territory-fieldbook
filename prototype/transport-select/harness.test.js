@@ -361,10 +361,61 @@ test('optional stock feedback depresses local price, and leaves stock unchanged'
 	const price = pricePlane(item), amount = amountPlane(item);
 	price.fill(1); amount.fill(0); amount[cell] = CELL_CAP;
 	priceEngine.stockFeedback = false;
+	solverStockField(sim, item);
 	solverStockFeedback(sim, item, 1);
 	assert.ok(price[cell] < price[gridCell(1, 0)]);
 	assert.equal(amount[cell], CELL_CAP);
 	priceEngine.stockFeedback = false;
+});
+
+test('the stock field counts cell stock, depot books and parcels at their cells', () => {
+	runReset(SOLVER_DIFFUSE, PLACE_PARCELS);
+	const sim = simRun.sim, item = ITEM_COAL;
+	const amount = amountPlane(item);
+	amount.fill(0);
+	parcel.count = 1;
+	parcel.x[0] = 3; parcel.y[0] = 4; parcel.item[0] = item; parcel.amount[0] = 2;
+	const stock = solverStockField(sim, item);
+	assert.equal(stock[gridCell(3, 4)], 2);
+	const works = sim.cells[0];
+	assert.ok(stock[works] >= sim.stock[itemIndex(item, 0)]);
+});
+
+test('a held Dijkstra field is re-solved once its bid or its stock moves', () => {
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	const sim = simRun.sim, item = ITEM_COAL;
+	const price = pricePlane(item), amount = amountPlane(item);
+	for (let n = 0; n < 30; n++) runStep();
+	const solved = priceEngineState.solves;
+	// Nothing moved: the field is free to hold, bit for bit.
+	for (let n = 0; n < 30; n++) solverStep(sim, RUN_DT);
+	assert.equal(priceEngineState.solves, solved);
+	// A bid that drifts past its epsilon re-solves without any relocation.
+	amount[sim.cells[inputSite(item)]] = CELL_CAP / 2;
+	solverStep(sim, RUN_DT);
+	assert.ok(priceEngineState.solves > solved);
+});
+
+test('stock feedback does not decay a held Dijkstra field into a wrong one', () => {
+	const run = feedback => {
+		runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+		priceEngine.stockFeedback = feedback;
+		for (let n = 0; n < Math.round(60 / RUN_DT); n++) runStep();
+		const summary = scenarioSummary(simRun.sim);
+		priceEngine.stockFeedback = false;
+		return summary.coal;
+	};
+	const plain = run(false), sink = run(true);
+	assert.ok(sink > 0.8 * plain, `feedback kept ${sink.toFixed(1)} of ${plain.toFixed(1)} coal`);
+	// The corridor stays a delivered price: it rises monotonically towards the buyer.
+	runReset(SOLVER_DIJKSTRA, PLACE_CELL);
+	priceEngine.stockFeedback = true;
+	for (let n = 0; n < Math.round(60 / RUN_DT); n++) runStep();
+	priceEngine.stockFeedback = false;
+	const price = pricePlane(ITEM_COAL);
+	const mine = simRun.sim.cells[outputSite(ITEM_COAL)];
+	const buyer = simRun.sim.cells[inputSite(ITEM_COAL)];
+	assert.ok(price[buyer] > price[mine] + 0.1, 'the buyer still pays more than the mine');
 });
 
 test('clearing products clears hidden solver state', () => {

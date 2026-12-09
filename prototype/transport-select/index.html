@@ -72,7 +72,9 @@
 					<label class="field">Price solver<select id="solver" aria-label="Price solver"></select></label>
 					<p id="solver-note" class="note"></p>
 					<label class="flow-option"><input id="stock-feedback" type="checkbox"> Experimental: stock lowers local price</label>
-					<p class="note">Local cell, depot and parcel stock depresses price over time. Not used by unified amount = price.</p>
+					<p class="note">Local cell, depot and parcel stock depresses the price there. Not used by unified amount = price. A decaying field pays it as a leak per tick; a delivered-price field (Dijkstra, Bellman) pays it as extra haul cost, and re-solves when the stock moves.</p>
+					<label class="field">Price field rate<select id="solver-rate" aria-label="Price field rate"></select></label>
+					<p class="note">Stride for the price solve only; transport still runs every tick. Holding a field is exact in shape and N× slower to arrive (plan.md T.9).</p>
 					<label class="field">Item placement<select id="placement" aria-label="Item placement"></select></label>
 					<p id="placement-note" class="note"></p>
 					<label class="field">Map size<select id="grid-mode" aria-label="Map size">
@@ -145,7 +147,7 @@
 				<h3>Moving and clearing</h3>
 				<p>Dragging a marker moves that facility on the running cycle: every product keeps its cell, its depot or its flight, and only the routes change — a held Dijkstra field is re-solved from the new buyer, parcels re-aim at it, and the trucks carry their load onto the rebuilt lane. <b>Clear products</b> is the separate control: it empties the cells, both depots and every load in flight, and restarts the clock. Nothing is seeded back, so a cleared map starves — no stock, no conversion — until <b>Restart this pair</b> seeds the cycle again.</p>
 				<h3>Two orthogonal selectors</h3>
-				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a damped wave, a Dijkstra delivered price, or a Bellman soft-min. <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
+				<p><b>Price solver</b> decides how a buyer's bid becomes a field: diffusion, a compressible gas, a Dijkstra delivered price, a Bellman soft-min, or a damped wave (last in the list because it is the one that rings). <b>Item placement</b> decides where stock lives and how it moves: on amount cells beside a price map, in depots behind a price map, in one unified plane, on parcels, or behind a fixed road fleet.</p>
 				<h3>What already fell out of the measurements</h3>
 				<p>The two-map cell placement settles at about <b>0.56 units/s</b> per item at 60 s and <b>0.55–0.59/s</b> at 180 s — a little over half of the 1/s each facility could run, because both directions share one map and each depot only releases what sits above its safety floor. Parcels reach <b>0.40/s</b> with a 12 s mean flight and a pool of ~14 coalesced loads.</p>
 				<p>The <b>unified</b> placement (price = amount, one plane) is an order of magnitude slower than the two-map placement. With no separate bid there is nothing to climb: stock spreads off full cells and the buyer can only skim what happens to land on its own cell. That is the draft's predicted failure of the one-map idea, reproduced rather than described.</p>

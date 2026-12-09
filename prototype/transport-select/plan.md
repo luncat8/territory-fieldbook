@@ -48,7 +48,9 @@ Design source: `draft.md` in this folder. Standing data: `plan-transfer-engines.
 ## T.2 Selectors
 
 Two orthogonal selectors; the solver and placement are fixed for a run, and switching either
-starts a fresh run. Facility positions and work speeds change live so production and routing
+starts a fresh run. A third control, **Price field rate**, strides the *solve* only (every 1st, 2nd,
+4th or 8th tick) while transport keeps every tick — the knob behind T.9, there to watch a held field
+lag rather than to ship. Facility positions and work speeds change live so production and routing
 response can be observed without discarding the cycle; only **Clear products** and the restart
 button reset it.
 
@@ -58,11 +60,35 @@ button reset it.
 |---|---|
 | `diffusion` | buyer bid spreads by one Jacobi pass per tick and decays 0.03/s |
 | `gas` | compressible density, conservative edge flux with a donor cap, density clip, uniform leak |
-| `telegraph` | damped wave `∂²u/∂t² + γ∂u/∂t = c²∇²u`, one stencil pass, velocity buffer |
-| `dijkstra` | delivered price: buyer bid discounted by haul cost, multi-source max-heap, held |
+| `dijkstra` | delivered price: buyer bid discounted by haul cost, multi-source max-heap, held until an input moves |
 | `bellman` | soft-min `F ← m − log(Σw·e^(−β(F+c−m)))/β` with **normalized** weights (`Σw = 1`) |
+| `telegraph` | damped wave `∂²u/∂t² + γ∂u/∂t = c²∇²u`, one stencil pass, velocity buffer |
 
-By default, a solver reads stock only through the buyer bid. The optional live stock-feedback checkbox applies a local exponential price sink based on cell stock, depot inventory and parcels in flight (one capacity of stock gives a 1/s sink). It is experimental, does not change stock, and does not apply to unified placement or cargo on road trucks.
+`telegraph` is listed and raced last on purpose: it is the only solver whose field rings (T.9 measures
+18 up-down reversals on the corridor against 0 for `dijkstra`), so it reads as the odd one out when
+it sits in the middle of a list of four settling laws.
+
+By default, a solver reads stock only through the buyer bid. The optional live stock-feedback
+checkbox applies a local price sink based on cell stock, depot inventory and parcels in flight, and it
+does not change stock. It is experimental, and it is one experiment with two laws, because a sink is
+not the same operation on a field that persists between ticks and on one that is rebuilt from scratch:
+
+| field family | solvers | what the sink is |
+|---|---|---|
+| persistent | `diffusion`, `gas`, `telegraph` | a decay *rate*: `price ×= exp(−dt·stock/CELL_CAP)`, a local leak the source keeps feeding |
+| path | `dijkstra`, `bellman` | a step *cost*: a cell holding `CELL_CAP` is as expensive to haul out of as `SOLVER_STOCK = 1` slow cells, which lowers the delivered price at and beyond it |
+
+A full cell of stock on the corridor prices the map behind it exactly one step lower — at x = 12 on
+the `cell` row, x = 10/11/12 read 0.760/0.790/0.820 without the pile and 0.730/0.760/0.790 with one,
+while x ≥ 13 and the buyer are unchanged. That is what a glut should do to a delivered price: the
+haul out of it costs more, and every cell further from the buyer inherits the discount.
+
+Multiplying a solved path field instead is what made `dijkstra` + feedback look broken: the sink
+compounded on a field nothing re-solved, so the corridor's prices decayed away from the buyer's bid and
+throughput fell to a quarter (0.589 → 0.148 items/s over 180 s, measured before the fix). A path solver now re-solves when its inputs move
+— the bid drifts past `1e-3`, or (under feedback) any cell's stock past `2e-3` — and never charges the
+sink twice. T.9 has the cost of that.
+
 `dijkstra` holds its field between solves and recomputes instantly when demand vanishes; the time-stepping solvers retain and relax their fields. Bellman fades its exposed field when its source disappears. Parcels stop without an uphill edge; their heading only resolves ties.
 `bellman` exposes `bid/(1 + cost)` so its field rises toward the buyer like every other price.
 
@@ -99,14 +125,14 @@ tracks coal within 0.02 everywhere. Full 25-pair table: `node bench.js [seconds]
 
 | placement | coal/s | ms/tick | solver spread | mean flight | waste |
 |---|---:|---:|---:|---:|---:|
-| `depot` | **1.000** | 0.059 | 0.000 | — | 0.00 |
-| `cell` | 0.586 | 0.057 | 0.037 | — | 0.00 |
-| `road` | 0.477 | 0.057 | 0.000 | 9.6 s | 0.00 |
-| `parcels` | 0.470 | 0.056 | 0.018 | 12.1 s | 0.00 |
-| `unified` | 0.016 | 0.071 | 0.000 | — | 8.12 |
+| `depot` | **1.000** | 0.043 | 0.000 | — | 0.00 |
+| `cell` | 0.585 | 0.044 | 0.039 | — | 0.00 |
+| `road` | 0.477 | 0.043 | 0.000 | 9.6 s | 0.00 |
+| `parcels` | 0.470 | 0.040 | 0.021 | 12.1 s | 0.00 |
+| `unified` | 0.016 | 0.063 | 0.000 | — | 8.12 |
 
-On the `cell` placement, per solver: `dijkstra` 0.597 (0.054 ms/tick) ≥ `bellman` 0.597 (0.159)
-≈ `diffusion` 0.596 (0.019) > `telegraph` 0.578 (0.016) > `gas` 0.560 (0.039). On `depot`, `road`
+On the `cell` placement, per solver: `dijkstra` 0.597 (0.006 ms/tick, held) ≥ `bellman` 0.597 (0.146)
+≈ `diffusion` 0.596 (0.015) > `telegraph` 0.578 (0.019) > `gas` 0.558 (0.034). On `depot`, `road`
 and `unified` all five solvers return identical numbers — those designs only need a positive
 price gap, so a better field buys them nothing.
 
@@ -133,9 +159,10 @@ What the numbers say, and what they do **not** say:
    delivered item on every design. Throughput differences come from *when* stock moves, not from
    how far: `road` pays for a schedule, `cell` pays for a corridor, `parcels` pays for a search.
 6. **Conservation is exact everywhere**: worst residual 8.8e-13 over 25 pairs, against a 1e-6 gate.
-7. **Cost**: 0.013–0.079 ms/tick for four of the five solvers; `bellman` is 0.16–0.17 ms/tick
-   because it runs a four-neighbour soft-min per cell per tick, and it buys +0.001 items/s over
-   `diffusion` on the placement that cares. All are far inside the lab's 2 ms budget.
+7. **Cost**: 0.002–0.065 ms/tick for four of the five solvers; `bellman` is 0.14–0.16 ms/tick
+   because it runs a four-neighbour soft-min per cell per tick (four `exp` calls per cell), and it buys
+   +0.001 items/s over `diffusion` on the placement that cares. All are far inside the lab's 2 ms
+   budget. T.9 splits that cost into solve and tick, and asks what a stride would buy.
 
 ## T.4 Architecture
 
@@ -160,6 +187,7 @@ carries the 2-line `// Owns:` header. One owner per file, no junk drawers.
 | `ui.test.js` | stub-DOM boot, pickers, stepping, race table |
 | `probe.js` | headless probe: run one pair and print the planes, the rate windows, the residual |
 | `bench.js` | headless benchmark: all solver × placement pairs, timed, as a markdown table |
+| `rate.js` | headless rate lab: solve cost, field rise time, stride error (held and coarse), move response, ringing |
 
 ### Tick order
 
@@ -190,7 +218,11 @@ produce     burn input, make output, on the same dt every engine paid for
   the homogenization T.7 describes, asserted so it cannot silently change.
 - **Cost**: every pair under 2 ms/tick.
 - **Solvers**: finite non-negative price fields on every cell; telegraph stable at γ ∈ {0.2, 1.2, 4};
-  the soft-min β sweep monotone in throughput.
+  the soft-min β sweep monotone in throughput; a held `dijkstra` field is re-solved once its bid or
+  its stock moves; the stock field counts cell stock, depot books and parcels at their cells.
+- **Stock feedback**: the decay still depresses the local price and still leaves stock alone, and
+  `dijkstra` under feedback keeps >80 % of its no-feedback throughput with the buyer still worth more
+  than the mine — the regression gate for the decayed-field bug in T.2.
 - **Scenario controls**: distinct facility coordinates and work rates conserve stock across all five
   placements; zero work speed closes input acceptance; live speed changes do not reset stored stock.
 - **Move**: two live moves kept running for a further minute on every solver × placement conserve
@@ -269,15 +301,16 @@ replace `potential[i] = plane[i]` with `plane[i] − funnel[i]` and the film bec
 
 | question | answer |
 |---|---|
-| fastest real transport here | **`cell`** — 0.586 items/s mean, 0.057 ms/tick |
-| cheapest solver that gets the full throughput | **`diffusion`** — 0.596 at 0.019 ms/tick; `dijkstra` ties at 0.054, `bellman` at 0.159 |
+| fastest real transport here | **`cell`** — 0.585 items/s mean, 0.044 ms/tick |
+| cheapest solver that gets the full throughput | **`dijkstra`** — 0.597 at 0.006 ms/tick (a held field, re-solved on change); `diffusion` is 0.596 at 0.015, `bellman` 0.597 at 0.146 |
+| cheapest solver with no input to hold | **`diffusion`** — 0.596 at 0.015 ms/tick, 62 % of its tick, and it strides safely (T.9) |
 | best second design | **`road`** — 0.477 items/s, 9.6 s flight (the physical minimum), solver-independent, throughput tunable by fleet size |
 | keep for unit identity (money, settlement) | **`parcels`** — 0.470 items/s, 12.1 s, the only design where an item has an owner and an arrival time |
 | ceiling only | **`depot`** — 1.000 items/s because transport is free; it is a yardstick, not a competitor |
 | reject | **`unified`** — 0.016 items/s and falling; T.7 |
 
-The solver choice only matters where a field does the hauling (`cell`, `parcels`: spreads of 0.037
-and 0.018 items/s across solvers). Designs that match through the price map and then move stock
+The solver choice only matters where a field does the hauling (`cell`, `parcels`: spreads of 0.039
+and 0.021 items/s across solvers). Designs that match through the price map and then move stock
 some other way (`depot`, `road`) are flat at 0.000 — for them the field is a yes/no market test,
 and any of the five will do; `diffusion` is the cheap one.
 
@@ -286,3 +319,103 @@ default with the `diffusion` price law, keep `'particles'` where settlement need
 build `'road'` as the road-graph mode — it is the design that turns distance into a schedule
 instead of into a search, and its ceiling formula (fleet × load ÷ round trip) is the one a player
 can reason about.
+
+## T.9 Multi-rate: which solver can run every Nth frame
+
+The question was which price law costs least CPU for the same work, so that it can be stepped every
+frame or every Nth frame without the map looking wrong or the game playing wrong. `node rate.js
+[seconds]` produces every number below (`cell` and `parcels`; `depot` and `road` are left out because
+their transport is instant or timetable-bound, so a price stride cannot move them).
+
+**The trap in the first reading.** Coal/s is the same for all five solvers (0.599 / 0.601 / 0.600 /
+0.579 / 0.558) because this fixture is production-limited: a slower field still fills the depots, it
+just arrives in a lumpier shape. So throughput cannot rank the solvers, and a stride that halves the
+CPU without touching coal/s is not "free" — the field has to be judged on the map and on its response
+to a move, not on the total. Hence four measurements: cost per solve, cost per tick, how wrong the
+field is at the same *solver* time, and how much of a dragged buyer's new map has arrived 4 s later.
+
+### What one solve costs (both items, 1024 cells)
+
+| solver | solve µs/call | tick ms, every frame | tick ms, field held | solve share of the tick |
+|---|---:|---:|---:|---:|
+| `dijkstra` (`cell`) | 0.1–0.4 | **0.006** | 0.006 | 2 % |
+| `diffusion` (`cell`) | 9.6 | 0.015 | 0.006 | 62 % |
+| `telegraph` (`cell`) | 12.1 | 0.018 | 0.006 | 68 % |
+| `gas` (`cell`) | 28.1 | 0.034 | 0.007 | 83 % |
+| `bellman` (`cell`) | 141.7 | 0.147 | 0.010 | 96 % |
+
+`dijkstra` is not cheap because its law is cheap — a full two-item solve is 54 µs — it is cheap
+because it is *not a time-stepping solver*: the field is a function of the current bid and map, so it
+is held and re-solved only when an input moves. On a settled map that is 0.1 µs per tick. `bellman` is
+the expensive one for the opposite reason: four `exp` calls per cell per tick, 97 % of its frame.
+
+### Holding the field between solves (mode B)
+
+A held field is the *same* field sampled N× less often: at every stride N the rms difference against
+the every-frame field at the same solver time is 0.00 %, for all five solvers and all N up to 30. What
+it costs is response time, and that is exactly N×:
+
+| solver | field arrives 4 s after a drag, every frame | held @2 | held @4 |
+|---|---:|---:|---:|
+| `dijkstra` | 100 % | 100 % | 100 % |
+| `bellman` | 100 % | 100 % | 100 % |
+| `diffusion` | 71 % | 60 % | 55 % |
+| `telegraph` | 62 % | 52 % | 49 % |
+| `gas` | 61 % | 51 % | 45 % |
+
+So a held field is *never* wrong-looking in shape — it is late. At stride 4, four seconds after a drag,
+55 % of the new map has arrived where the every-frame field has 71 %, and the shortfall grows with N.
+The every-frame field itself is no speedster: `diffusion` needs 7.0 s to reach 90 % of its settled
+total, `telegraph` and `gas` 7.5 s, while the two path solvers have it whole in 0.5 s because they
+re-solve instead of relaxing. Holding is the safe way to save CPU; it buys lag, not errors.
+
+### Stepping the solver at `dt × N` (mode A, no hold)
+
+This is the tempting way — same number of field updates per second of *simulated* time — and it is
+where the small-dt requirement shows up. rms against the every-frame field at the same wall time:
+
+| solver | @2 | @4 | @8 | @16 | @30 |
+|---|---:|---:|---:|---:|---:|
+| `dijkstra` | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| `bellman` | 0.0 % | 0.1 % | 0.1 % | 6.8 % | 19.4 % |
+| `diffusion` | 0.4 % | **breaks** | **breaks** | **breaks** | **breaks** |
+| `telegraph` | 5.0 % | **breaks** | **breaks** | **breaks** | **breaks** |
+| `gas` | 22.5 % | 36.6 % | 57.0 % | 73.5 % | 76.7 % |
+
+`diffusion` runs one explicit Jacobi pass at `D = 9 cells²/s`, so it needs `D·dt < 0.25`: at 60 fps
+that is 0.15 and it is already two-thirds of the way to the wall, and 4× dt puts it at 0.60 — the
+field does not decay gracefully, it goes non-physical and the corridor dies. `telegraph` has the same
+wall for the same reason (`c²·dt²` terms), and `gas` is the worst of the three even at 2×: its clipped
+donor flux is nonlinear, so a coarse step does not just lag, it mis-prices (22 % error with the front
+still standing). Neither `dijkstra` (a heap solve, no dt in the law) nor `bellman` (one relaxation
+pass, no CFL condition) cares at all — the draft's claim that the soft-min has no CFL budget holds
+up to 8×, and it only distorts (6.8 %) where β is close to a hard min.
+
+### Ringing, which is why `telegraph` is last
+
+After a live drag, watching one mid-corridor cell for 12 s: `telegraph` reverses direction 18 times,
+`diffusion` and `bellman` twice, `gas` once, `dijkstra` never. Peak-to-final overshoot is 1.66 for
+`diffusion`, 1.64 for `bellman`, 1.09 for `gas`, 1.00 for `dijkstra`. `telegraph`'s 1.00 overshoot is
+the tell: it is not converging slowly, it is *oscillating* — the field is right on average and wrong
+at any given moment, which is exactly the wave the picker was reporting by eye.
+
+### Recommendation
+
+| solver | ship at | why |
+|---|---|---|
+| `dijkstra` | every frame | costs nothing held (2 % of a tick); re-solves on change, so the 54 µs solve lands only on the frames that need it |
+| `diffusion` | every frame; hold at stride ≤ 4 if CPU ever matters | 62 % of a tick, and the only solver that is cheap enough to stride without visible loss — but never at `dt × N` |
+| `telegraph` | every frame, small dt, last in the list | rings at every frame; dies at `dt × 4`; its 18 reversals are the waves in the report |
+| `gas` | every frame, small dt | mis-prices at `dt × 2`; striding is safe (shape exact) but it is the least accurate field of the five |
+| `bellman` | stride 4–8, or every frame if 0.147 ms does not matter | the only solver where a stride buys anything real (96 % of the tick), and it survives a coarse step |
+
+The **Price field rate** control in the page is exactly this stride (`runStep(dt, n)`); it defaults to
+every tick, which is the recommendation for all five solvers at this map size.
+
+At 1024 cells **no solver needs a stride** — the whole frame is 0.006–0.147 ms against a 2 ms budget,
+so the 60 fps cost of the most expensive law is 7 % of one frame and the cheapest is 0.3 %. The stride
+question matters when the map grows (cost is linear in cells: `bellman` at 4096 cells is ~0.6 ms, a
+third of the frame) or when several fields run at once. The one case where CPU forced the issue is
+`dijkstra` under stock feedback: re-solving on every stock move takes it from 0.006 to 0.012 ms/tick
+on `cell` and to 0.056 on `parcels` (3 766 solves in 60 s), still far below `bellman`, and it is the
+price of a field that is not lying. Holding it longer than its inputs hold is how the T.2 bug happened.
