@@ -6,6 +6,30 @@ coal, gold, and two facilities: gold works consumes coal to make gold; a mine co
 
 Keep the live test to the item/price/transport cycle. Let the user drag either facility to a map cell and set its work speed independently from 0 to 2 items/s. Speed changes and movement apply live; button to clean items (and cells) from map.
 
+## price
+
+cell size 1km
+
+transportation cost 0.1/km  (may variable by map). not 10% but 0.1 gold
+
+### settings: buying price
+
+buyer set desired price on map
+
+each 1km (cell size) price decrease -=0.1
+price reach seller. if price is ok, seller place items to map
+items move by gradient
+once items reach buyer he buy
+
+### settings: direct selling price
+
+mine set price 1 (1 gold per 1 coal for example) to map
+each 1km (cell size) price increases +=0.1
+
+price reach buyer. if price is ok, buyer set his own increment to make gradient better and items moving to him.
+item do not change his price after placement on map
+once items reach buyer he buy them if price is ok
+
 ## experiment 1
 
 without workers, wages, money

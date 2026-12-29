@@ -259,14 +259,6 @@ after prototype done next is, add Oxygen to co2 cycle. so o2 is another need and
 
 i suggest firstly do all plan with one of engine : diffusion or sites. to choose what should be first think what result will be more easy to get and will be useful as starting for another, or what will be more helpful to solve possible pitfalls that is general for both engines.
 
-#### transportation speed map
-
-so i.e. diffusion of products amount over swamp will be slower
-
-##### transport company
-
-map has end price of item by design as price fade during time. who receive this money? this is open question. transport company single on whole map who live in towns and facilities and receive cost.
-next possible to make few transport companies to faction of player or be managed by player himself as his business. but need to think how companies compete: divide map by zones according to influence or use additional layer (cell engine) or particles properties (in case of particle-based item movement engine).
 
 
 ##### deferred: if ships enabled diffusion over deep enough surface water and sea will be faster

@@ -1,4 +1,4 @@
-# transfer engines (approved 2026-12-06)
+# transfer engines
 
 After the prototype labs settled the rules, the game economy is rebuilt around three
 orthogonal transfer selectors. Any combination is valid; each selector lists only the
